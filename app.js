@@ -31,7 +31,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.38.001";
+const VERSION = "2.39.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -120,6 +120,7 @@ function defaultSettings() {
     skipInterest: [],
     boardSkip: [],
     skipAttend: [],
+    dealerIds: [],
   };
 }
 
@@ -175,6 +176,7 @@ function normalizeSettings(value) {
       : [],
     boardSkip: cleanIdList(value?.boardSkip, 40),
     skipAttend: cleanIdList(value?.skipAttend, 40),
+    dealerIds: cleanIdList(value?.dealerIds, 40),
   };
 }
 
@@ -512,6 +514,8 @@ function publishLedger(applied, answered) {
     amount: item.amount,
     cashOut: item.cashOut || "",
     tax: item.tax || "0",
+    tip: item.tip || "0",
+    dealerName: item.dealerName || "",
     status: item.status,
     ts: item.ts,
   }));
@@ -555,6 +559,8 @@ function publishActivity() {
     amount: item.amount,
     cashOut: item.cashOut || "",
     tax: item.tax || "0",
+    tip: item.tip || "0",
+    dealerName: item.dealerName || "",
     status: item.status,
     ts: item.ts,
   }));
@@ -591,6 +597,8 @@ function publishPlay(play) {
     amount: play.amount,
     cashOut: play.cashOut || "",
     tax: play.tax || "0",
+    tip: play.tip || "0",
+    dealerName: play.dealerName || "",
     status: play.status,
     ts: Date.now(),
   }).catch(() => {});
@@ -1956,7 +1964,6 @@ function fillSessionFacts(record) {
   $("session-duration").textContent = sessionDurationText(record);
   $("attended-count").textContent = String((record.present || []).length);
   $("absent-count").textContent = String((record.absent || []).length);
-  fillExtremes(record);
   const pen = $("session-edit");
   if (!record.live) attendEdit = false;
   if (pen) {
@@ -2021,22 +2028,9 @@ function rosterLine(id, record, kind) {
   return li;
 }
 
-function fillExtremes(record) {
-  const node = $("session-extremes");
-  if (!node) return;
-  const rows = bookRows(record);
-  const gainers = rows.filter((row) => row.diff > 0n);
-  const losers = rows.filter((row) => row.diff < 0n);
-  const lines = [];
-  if (gainers.length) {
-    const best = gainers.reduce((top, row) => row.diff > top.diff ? row : top);
-    lines.push(`Biggest gainer ${best.name} · ${formatLoose(best.diff)} ₲`);
-  }
-  if (losers.length) {
-    const worst = losers.reduce((top, row) => row.diff < top.diff ? row : top);
-    lines.push(`Biggest loser ${worst.name} · ${formatLoose(-worst.diff)} ₲`);
-  }
-  node.textContent = lines.join("\n");
+function floorFive(ts) {
+  const step = 5 * 60 * 1000;
+  return Math.floor(ts / step) * step;
 }
 
 function fillRoster(record, kind) {
@@ -2167,7 +2161,7 @@ function startSession() {
   attendReasons.forEach((text, id) => {
     if (absent.includes(id) && text) reasons[id] = text;
   });
-  sessionLive = { id: uid(), started: Date.now(), opening: snapshotBooks(), present, absent, reasons };
+  sessionLive = { id: uid(), started: floorFive(Date.now()), opening: snapshotBooks(), present, absent, reasons };
   saveSession();
   if (interest.joined) {
     interest.mark = Date.now();
@@ -2185,7 +2179,7 @@ function endSession() {
   sessions.unshift({
     id,
     started: sessionLive.started,
-    ended: Date.now(),
+    ended: floorFive(Date.now()),
     opening: sessionLive.opening,
     closing: snapshotBooks(),
     present: sessionLive.present || [],
@@ -2970,7 +2964,7 @@ function render() {
   paintSessions();
   renderInterestRows();
   renderAssetList();
-  renderGaming();
+  renderResort();
   renderLoans();
   fillLoanAccount();
 }
@@ -4694,25 +4688,51 @@ function cashOutPlay(id) {
     fail("Choose a different account for tax payments.");
     return;
   }
-  const nextPlayer = BigInt(player.bal) + net;
+  const tipNode = document.querySelector(`[data-play="${id}"] [data-tip]`);
+  const dealerNode = document.querySelector(`[data-play="${id}"] [data-dealer]`);
+  let tip = 0n;
+  if (tipNode && tipNode.value.trim()) {
+    const tipText = moneyText(tipNode.value, false);
+    if (tipText == null) {
+      fail("Enter the tip.");
+      return;
+    }
+    tip = BigInt(tipText);
+  }
+  const dealer = dealerNode ? state.accounts.find((item) => item.id === dealerNode.value) : null;
+  if (tip > 0n && (!dealer || !(state.settings.dealerIds || []).includes(dealer.id))) {
+    fail("Choose a dealer for the tip.");
+    return;
+  }
+  if (tip > net) {
+    fail("The tip is more than they are cashing out.");
+    return;
+  }
+  const playerNet = net - tip;
+  const nextPlayer = BigInt(player.bal) + playerNet;
   const nextTax = taxAccount ? BigInt(taxAccount.bal) + tax : 0n;
-  if (nextPlayer > MAX || nextTax > MAX) {
+  const nextDealer = dealer && tip > 0n ? BigInt(dealer.bal) + tip : 0n;
+  if (nextPlayer > MAX || nextTax > MAX || nextDealer > MAX) {
     fail("That account cannot hold that much.");
     return;
   }
   sink.bal = (BigInt(sink.bal) - gross).toString();
   player.bal = nextPlayer.toString();
   if (taxAccount) taxAccount.bal = nextTax.toString();
+  if (dealer && tip > 0n) dealer.bal = nextDealer.toString();
   play.status = "out";
   play.cashOut = amount;
   play.tax = tax.toString();
-  if (net > 0n) {
+  play.tip = tip.toString();
+  play.dealerId = dealer && tip > 0n ? dealer.id : "";
+  play.dealerName = dealer && tip > 0n ? dealer.name : "";
+  if (playerNet > 0n) {
     requests.unshift({
       id: `${play.id}-out`,
       accountId: sink.id,
       name: sink.name,
       op: "transfer",
-      amount: net.toString(),
+      amount: playerNet.toString(),
       status: "done",
       applied: net.toString(),
       toId: player.id,
@@ -4733,6 +4753,21 @@ function cashOutPlay(id) {
       toId: taxAccount.id,
       toName: taxAccount.name,
       memo: "Tax on gaming profits",
+      ts: Date.now(),
+    });
+  }
+  if (tip > 0n && dealer) {
+    requests.unshift({
+      id: `${play.id}-tip`,
+      accountId: sink.id,
+      name: sink.name,
+      op: "transfer",
+      amount: tip.toString(),
+      status: "done",
+      applied: tip.toString(),
+      toId: dealer.id,
+      toName: dealer.name,
+      memo: "Dealer tip",
       ts: Date.now(),
     });
   }
@@ -4762,7 +4797,7 @@ function cashOutPlay(id) {
       });
     }
   }
-  if (net > 0n || tax > 0n || cut > 0n) {
+  if (playerNet > 0n || tax > 0n || tip > 0n || cut > 0n) {
     requests.splice(80);
     saveRequests();
   }
@@ -4830,6 +4865,10 @@ function fillPlaySheet(id) {
     figBody.append(moneyRow("Cashed out", out.toString()));
     figBody.append(moneyRow("Profit", profit.toString()));
     figBody.append(sheetRow(["Tax", `${formatAmount(tax.toString())} ₲`], true));
+    if (BigInt(play.tip || "0") > 0n) {
+      figBody.append(moneyRow("Tip", play.tip));
+      if (play.dealerName) figBody.append(sheetRow(["Dealer", play.dealerName]));
+    }
     if (BigInt(play.cut || "0") > 0n) {
       figBody.append(moneyRow("Profit share", play.cut));
       if (play.cutName) figBody.append(sheetRow(["Share paid to", play.cutName]));
@@ -4855,12 +4894,50 @@ function fillPlaySheet(id) {
     input.autocomplete = "off";
     input.placeholder = "Amount";
     label.append(span, input);
+    const tipLabel = document.createElement("label");
+    tipLabel.className = "field";
+    const tipSpan = document.createElement("span");
+    tipSpan.textContent = "Tip";
+    const tipInput = document.createElement("input");
+    tipInput.dataset.tip = "1";
+    tipInput.inputMode = "numeric";
+    tipInput.autocomplete = "off";
+    tipInput.placeholder = "Optional";
+    tipLabel.append(tipSpan, tipInput);
+    const dealerLabel = document.createElement("label");
+    dealerLabel.className = "field";
+    const dealerSpan = document.createElement("span");
+    dealerSpan.textContent = "Dealer";
+    const dealerPick = document.createElement("select");
+    dealerPick.dataset.dealer = "1";
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Choose a dealer";
+    dealerPick.append(blank);
+    state.accounts.filter((account) => (state.settings.dealerIds || []).includes(account.id)).forEach((account) => {
+      const option = document.createElement("option");
+      option.value = account.id;
+      option.textContent = account.name;
+      dealerPick.append(option);
+    });
+    dealerLabel.append(dealerSpan, dealerPick);
     const save = document.createElement("button");
     save.type = "button";
     save.className = "btn";
-    save.textContent = "Save cash out";
+    save.textContent = "Cash out";
     save.addEventListener("click", () => cashOutPlay(play.id));
-    body.append(label, save);
+    tipLabel.hidden = true;
+    dealerLabel.hidden = true;
+    const tipBtn = document.createElement("button");
+    tipBtn.type = "button";
+    tipBtn.className = "btn ghost";
+    tipBtn.textContent = "Tip";
+    tipBtn.addEventListener("click", () => {
+      tipLabel.hidden = false;
+      dealerLabel.hidden = false;
+      tipInput.focus();
+    });
+    body.append(label, tipBtn, tipLabel, dealerLabel, save);
   }
   const error = document.createElement("p");
   error.className = "game-error error";
@@ -4880,49 +4957,149 @@ function openPlayDetail(id) {
   setSide("play-sheet", true);
 }
 
-function renderGaming() {
-  const list = $("gaming-list");
-  const empty = $("gaming-empty");
-  if (!list || !empty) return;
+function houseTake(play) {
+  if (!play || play.status !== "out") return 0n;
+  const inn = BigInt(play.amount || "0");
+  const out = BigInt(play.cashOut || "0");
+  return inn > out ? inn - out : 0n;
+}
+
+function renderResort() {
+  const figure = $("resort-profit");
+  const bar = $("resort-bar");
+  const rows = $("resort-stats");
+  const list = $("resort-list");
+  const empty = $("resort-empty");
+  if (!figure || !bar || !rows || !list || !empty) return;
+  const finished = plays.filter((play) => play.status === "out");
+  const profit = finished.reduce((sum, play) => sum + houseTake(play), 0n);
+  figure.textContent = `${formatAmount(profit.toString())} ₲`;
+  const byName = new Map();
+  finished.forEach((play) => {
+    const take = houseTake(play);
+    if (take <= 0n) return;
+    const key = play.accountId || play.name;
+    const current = byName.get(key) || { name: play.name || "Account", amount: 0n };
+    current.amount += take;
+    byName.set(key, current);
+  });
+  const slices = [...byName.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+  bar.replaceChildren();
+  if (!slices.length) bar.hidden = true;
+  else {
+    bar.hidden = false;
+    const total = slices.reduce((sum, slice) => sum + slice.amount, 0n);
+    slices.forEach((slice, index) => {
+      const seg = document.createElement("span");
+      const share = Number((slice.amount * 10000n) / total) / 100;
+      seg.style.width = `${Math.max(share, 4)}%`;
+      seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
+      bar.append(seg);
+    });
+  }
+  const disbursed = plays.filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + BigInt(play.amount || "0"), 0n);
+  const received = finished.reduce((sum, play) => sum + BigInt(play.cashOut || "0"), 0n);
+  const tax = finished.reduce((sum, play) => sum + BigInt(play.tax || "0"), 0n);
+  const tips = finished.reduce((sum, play) => sum + BigInt(play.tip || "0"), 0n);
+  rows.replaceChildren();
+  [
+    ["Tax on gaming profits", tax],
+    ["Disbursed", disbursed],
+    ["Received", received],
+    ["Tips", tips],
+    ["House profit", profit],
+  ].forEach(([label, amount]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = withColon(label);
+    const money = document.createElement("td");
+    money.textContent = `${formatAmount(amount.toString())} ₲`;
+    row.append(name, money);
+    rows.append(row);
+  });
   list.classList.toggle("is-bin", gamingBin);
   list.replaceChildren();
-  empty.hidden = plays.length > 0;
-  plays.forEach((play) => {
+  const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  empty.hidden = ordered.length > 0;
+  ordered.forEach((play) => {
     const swipe = document.createElement("div");
-    swipe.className = "game-swipe";
+    swipe.className = "swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
     const bin = document.createElement("button");
     bin.type = "button";
-    bin.className = "game-bin";
+    bin.className = "swipe-trash";
     bin.setAttribute("aria-label", `Delete ${play.name}`);
     bin.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     bin.addEventListener("click", () => deletePlay(play.id));
-    const card = document.createElement("article");
-    card.className = "game-card";
+    actions.append(bin);
     const open = document.createElement("button");
     open.type = "button";
-    open.className = "game-open";
-    const grid = document.createElement("span");
-    grid.className = "tax-card";
-    const person = document.createElement("strong");
-    person.className = "biz";
-    person.textContent = play.name;
+    open.className = play.status === "review" ? "log-row resort-row is-wait" : "log-row resort-row";
+    const who = document.createElement("span");
+    who.textContent = play.name;
     const when = document.createElement("span");
-    when.className = "when";
     when.textContent = sessionDateLong(play.ts || Date.now());
-    const money = document.createElement("span");
-    money.className = "sum";
-    money.textContent = `${formatAmount(play.amount)} ₲`;
-    const spacer = document.createElement("span");
-    grid.append(person, when, spacer, money);
-    open.append(grid);
+    const money = document.createElement("strong");
+    money.textContent = `${formatAmount(play.status === "out" ? (play.cashOut || play.amount) : play.amount)} ₲`;
+    open.append(who, when, money);
     open.addEventListener("click", () => {
       if (gamingBin) return;
       openPlayDetail(play.id);
     });
-    card.append(open);
-    swipe.append(bin, card);
+    swipe.append(actions, open);
     list.append(swipe);
   });
+}
+
+function openResortPie() {
+  const pie = $("resort-pie-chart");
+  const key = $("resort-pie-key");
+  const empty = $("resort-pie-empty");
+  if (!pie || !key || !empty) return;
+  const byName = new Map();
+  plays.forEach((play) => {
+    const take = houseTake(play);
+    if (take <= 0n) return;
+    const id = play.accountId || play.name;
+    const current = byName.get(id) || { name: play.name || "Account", amount: 0n };
+    current.amount += take;
+    byName.set(id, current);
+  });
+  const slices = [...byName.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+  key.replaceChildren();
+  if (!slices.length) {
+    pie.hidden = true;
+    empty.hidden = false;
+    setSide("resort-pie", true);
+    return;
+  }
+  empty.hidden = true;
+  pie.hidden = false;
+  const percents = sharePercents(slices.map((slice) => slice.amount));
+  let cursor = 0;
+  const stops = [];
+  slices.forEach((slice, index) => {
+    const color = TAX_COLORS[index % TAX_COLORS.length];
+    const next = cursor + percents[index];
+    stops.push(`${color} ${cursor}% ${next}%`);
+    cursor = next;
+    const row = document.createElement("p");
+    const swatch = document.createElement("i");
+    swatch.style.background = color;
+    const label = document.createElement("span");
+    label.textContent = withColon(slice.name);
+    const share = document.createElement("strong");
+    share.textContent = `${formatAmount(slice.amount.toString())} ₲`;
+    row.append(swatch, label, share);
+    key.append(row);
+  });
+  pie.style.background = `conic-gradient(${stops.join(", ")})`;
+  setSide("resort-pie", true);
+}
+
+function renderGaming() {
+  renderResort();
 }
 
 function showIncoming(text, dest) {
@@ -5301,6 +5478,27 @@ function fillMarkRows(fromSaved) {
   });
 }
 
+function fillDealerRows() {
+  const box = $("dealer-rows");
+  if (!box) return;
+  const picked = new Set(state.settings.dealerIds || []);
+  box.replaceChildren();
+  state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach((account) => {
+    const row = document.createElement("label");
+    row.className = "check";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.dealerId = "1";
+    input.value = account.id;
+    input.checked = picked.has(account.id);
+    input.addEventListener("change", commitSettings);
+    const name = document.createElement("span");
+    name.textContent = account.name;
+    row.append(input, name);
+    box.append(row);
+  });
+}
+
 function presetRow(value) {
   const label = document.createElement("label");
   label.className = "field";
@@ -5421,6 +5619,9 @@ function commitSettings() {
     next.boardSkip = [...document.querySelectorAll("[data-board]:checked")].map((input) => input.value);
     next.skipAttend = [...document.querySelectorAll("[data-attend]:checked")].map((input) => input.value);
   }
+  if ($("dealer-rows") && $("dealer-rows").childElementCount) {
+    next.dealerIds = [...document.querySelectorAll("[data-dealer-id]:checked")].map((input) => input.value);
+  }
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
   saveAccounts();
@@ -5451,6 +5652,7 @@ function fillSettings() {
   fillInterestAccount();
   fillLoanAccount();
   fillMarkRows(true);
+  fillDealerRows();
 }
 
 function bindViewport() {
@@ -5657,9 +5859,8 @@ $("incoming").addEventListener("click", () => {
   $("incoming").classList.remove("is-down");
   $("incoming").dataset.goto = "";
   if (dest === "gaming") {
-    showTab("government");
-    renderGaming();
-    openArchive("gaming-archive");
+    showTab("resort");
+    renderResort();
     return;
   }
   showTab("home");
@@ -5733,24 +5934,100 @@ $("delete-no").addEventListener("click", () => {
   $("delete-all").hidden = false;
 });
 $("delete-yes").addEventListener("click", () => deleteEverything());
-$("sync-go").addEventListener("click", async () => {
+function syncLeftText(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  if (total <= 0) return "Finished";
+  if (total < 60) return `${total} second${total === 1 ? "" : "s"} left`;
+  const minutes = Math.ceil(total / 60);
+  return `${minutes} minute${minutes === 1 ? "" : "s"} left`;
+}
+
+function paintSyncBar(done, total) {
+  const sheet = $("syncing");
+  const fill = $("sync-fill");
+  const left = $("sync-left");
+  if (!sheet || !fill || !left) return;
+  sheet.hidden = false;
+  const ratio = total > 0 ? Math.min(1, done / total) : 0;
+  fill.style.width = `${Math.round(ratio * 100)}%`;
+  left.textContent = done >= total ? "Finished" : syncLeftText((total - done) * 2000);
+}
+
+function thinSyncRow(item) {
+  const row = {
+    id: item.id,
+    accountId: item.accountId,
+    name: item.name,
+    op: item.op,
+    amount: item.amount,
+    status: item.status,
+    applied: item.applied || "",
+    ts: item.ts,
+  };
+  if (item.toId) row.toId = item.toId;
+  if (item.toName) row.toName = item.toName;
+  if (item.memo) row.memo = String(item.memo).slice(0, 40);
+  return row;
+}
+
+async function runFullSync() {
   const button = $("sync-go");
   button.disabled = true;
+  const steps = [() => publishLedger([])];
+  for (let index = 0; index < requests.length; index += 8) {
+    const slice = requests.slice(index, index + 8).map(thinSyncRow);
+    steps.push(() => publish("Syncing exchanges", { v: 1, kind: "sync", requests: slice, ts: Date.now() }));
+  }
+  for (let index = 0; index < plays.length; index += 8) {
+    const slice = plays.slice(index, index + 8).map((item) => ({
+      id: item.id,
+      accountId: item.accountId,
+      name: item.name,
+      amount: item.amount,
+      cashOut: item.cashOut || "",
+      tax: item.tax || "0",
+      tip: item.tip || "0",
+      dealerName: item.dealerName || "",
+      status: item.status,
+      ts: item.ts,
+    }));
+    steps.push(() => publish("Syncing gaming", { v: 1, kind: "sync", plays: slice, ts: Date.now() }));
+  }
+  if (assets.length) steps.push(() => publishAssets());
+  if (!steps.length) steps.push(() => publishLedger([]));
+  paintSyncBar(0, steps.length);
   try {
-    await publishLedger([]);
+    for (let index = 0; index < steps.length; index += 1) {
+      const last = index === steps.length - 1;
+      await publish(last ? "Sync finished" : "Syncing", {
+        v: 1,
+        kind: "sync",
+        step: index + 1,
+        total: steps.length,
+        done: last,
+        ts: Date.now(),
+      });
+      await steps[index]();
+      paintSyncBar(index + 1, steps.length);
+      if (!last) await new Promise((resolve) => setTimeout(resolve, 700));
+    }
     announced = true;
     lastAnnounce = Date.now();
-    toast("Synced with the terminal");
-    if (streamOpen) setStatus("Listening for the other phone");
   } catch {
-    toast("Couldn't reach the terminal. Try again.");
-    setStatus("Saved on this phone. The other phone will catch up when the connection is back.");
+    const left = $("sync-left");
+    if (left) left.textContent = "Could not finish. Try again.";
   } finally {
     button.disabled = false;
+    setTimeout(() => {
+      if ($("syncing")) $("syncing").hidden = true;
+    }, 900);
   }
+}
+$("sync-go").addEventListener("click", () => {
+  runFullSync();
 });
 function openSetting(id) {
-  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-bank"].forEach((name) => setSide(name, name === id));
+  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers", "set-bank"].forEach((name) => setSide(name, name === id));
   fillSettings();
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
@@ -5758,6 +6035,7 @@ $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
 $("open-terms").addEventListener("click", () => openSetting("set-terms"));
 $("open-roles").addEventListener("click", () => openSetting("set-roles"));
 $("open-marks").addEventListener("click", () => openSetting("set-marks"));
+$("open-dealers").addEventListener("click", () => openSetting("set-dealers"));
 $("open-bank").addEventListener("click", () => openSetting("set-bank"));
 [
   ["presets-back", "set-presets"],
@@ -5765,6 +6043,7 @@ $("open-bank").addEventListener("click", () => openSetting("set-bank"));
   ["terms-back", "set-terms"],
   ["roles-back", "set-roles"],
   ["marks-back", "set-marks"],
+  ["dealers-back", "set-dealers"],
   ["bank-back", "set-bank"],
 ].forEach(([id, page]) => {
   $(id).addEventListener("click", () => {
@@ -5800,7 +6079,7 @@ document.addEventListener("pointerdown", (event) => {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "loans-page", "contracts-page", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-bank"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers", "set-bank"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -5819,6 +6098,7 @@ function openArchive(id) {
   setSide("play-sheet", false);
   ["tax-archive", "earnings", "assets-archive", "gaming-archive"].forEach((name) => {
     const node = $(name);
+    if (!node) return;
     const on = name === id;
     node.classList.toggle("is-open", on);
     node.setAttribute("aria-hidden", on ? "false" : "true");
@@ -5875,11 +6155,8 @@ $("tax-sheet-sign").addEventListener("click", () => {
 });
 $("earnings-back").addEventListener("click", () => openArchive(""));
 $("assets-back").addEventListener("click", () => openArchive(""));
-$("view-gaming").addEventListener("click", () => {
-  renderGaming();
-  openArchive("gaming-archive");
-});
-$("gaming-back").addEventListener("click", () => openArchive(""));
+$("resort-profit").addEventListener("click", openResortPie);
+$("resort-pie-back").addEventListener("click", () => setSide("resort-pie", false));
 $("gaming-bin").addEventListener("click", () => {
   gamingBin = !gamingBin;
   $("gaming-bin").classList.toggle("is-on", gamingBin);
@@ -6150,12 +6427,8 @@ $("lock-go").addEventListener("click", async () => {
 });
 $("tax-collected").addEventListener("click", () => openTaxSplit("total"));
 $("tax-split-back").addEventListener("click", () => setSide("tax-split", false));
-$("tax-tab-income").addEventListener("click", () => {
+if ($("tax-tab-income")) $("tax-tab-income").addEventListener("click", () => {
   taxPane = "income";
-  renderGovernment();
-});
-$("tax-tab-gaming").addEventListener("click", () => {
-  taxPane = "gaming";
   renderGovernment();
 });
 $("ring-go").addEventListener("click", async () => {

@@ -18,7 +18,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.34.000";
+const VERSION = "2.35.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -187,6 +187,7 @@ function defaultSettings() {
     skipInterest: [],
     boardSkip: [],
     skipAttend: [],
+    dealerIds: [],
   };
 }
 
@@ -242,6 +243,7 @@ function normalizeSettings(value) {
       : [],
     boardSkip: cleanIdList(value?.boardSkip, 40),
     skipAttend: cleanIdList(value?.skipAttend, 40),
+    dealerIds: cleanIdList(value?.dealerIds, 40),
   };
 }
 
@@ -463,6 +465,8 @@ function sanitizePlays(value) {
       amount,
       cashOut,
       tax: moneyText(item.tax, false) || "0",
+      tip: moneyText(item.tip, false) || "0",
+      dealerName: String(item.dealerName || "").slice(0, 40),
       status,
       ts: Number(item.ts) || 0,
     };
@@ -482,6 +486,8 @@ function acceptPlay(body) {
     amount,
     cashOut: body.cashOut == null || body.cashOut === "" ? "" : (moneyText(body.cashOut, false) || ""),
     tax: moneyText(body.tax, false) || "0",
+    tip: moneyText(body.tip, false) || "0",
+    dealerName: String(body.dealerName || "").slice(0, 40),
     status,
     ts: Number(body.ts) || Date.now(),
   };
@@ -657,6 +663,22 @@ async function handleMessage(data) {
     if (ring) ring.hidden = false;
   }
   if (body.kind === "activity") acceptActivity(body);
+  if (body.kind === "sync") {
+    if (Array.isArray(body.requests) || Array.isArray(body.plays)) acceptActivity(body);
+    const sheet = $("syncing");
+    const fill = $("sync-fill");
+    const left = $("sync-left");
+    if (sheet && fill && left && (body.step || body.done)) {
+      sheet.hidden = false;
+      const step = Number(body.step) || 0;
+      const total = Number(body.total) || 1;
+      fill.style.width = body.done ? "100%" : `${Math.min(100, Math.round((step / total) * 100))}%`;
+      const remain = body.done ? 0 : Math.max(0, total - step) * 2000;
+      const seconds = Math.ceil(remain / 1000);
+      left.textContent = body.done || seconds <= 0 ? "Finished" : seconds < 60 ? `${seconds} seconds left` : `${Math.ceil(seconds / 60)} minutes left`;
+      if (body.done) setTimeout(() => { sheet.hidden = true; }, 900);
+    }
+  }
   if (body.kind === "loans") acceptLoans(body);
   if (body.kind === "call") takeTerminalCall(body);
   if (body.kind === "play") acceptPlay(body);

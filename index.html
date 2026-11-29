@@ -122,6 +122,7 @@
             <button type="button" id="open-terms" class="btn">Terms and conditions</button>
             <button type="button" id="open-roles" class="btn">Accounts</button>
             <button type="button" id="open-marks" class="btn">Leaderboard</button>
+            <button type="button" id="open-dealers" class="btn">Dealers</button>
             <button type="button" id="open-bank" class="btn">Bank capacity</button>
             <button type="button" id="lock-go" class="btn sync-btn" aria-label="Lock terminal">
               <svg class="lock-shut" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -176,6 +177,28 @@
           </div>
         </section>
 
+        <section id="resort" class="page" role="tabpanel" hidden>
+          <div class="page-head">
+            <img class="resort-logo" src="casino-mark.png" alt="">
+            <h1>Diamond Resort Casino</h1>
+          </div>
+          <hr />
+          <p class="resort-kicker">Total profit</p>
+          <button type="button" id="resort-profit" class="resort-figure">0 ₲</button>
+          <div id="resort-bar" class="tax-bar" hidden></div>
+          <table id="resort-stats" class="resort-stats"></table>
+          <div class="resort-list-head">
+            <h2>Cash ins</h2>
+            <button type="button" id="gaming-bin" class="head-bin" aria-label="Delete listings">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+          <p id="resort-empty" class="empty">Cash ins from a terminal show up here.</p>
+          <div id="resort-list"></div>
+        </section>
+
         <section id="government" class="page" role="tabpanel" hidden>
           <div class="page-head">
             <h1>My Gov Centre</h1>
@@ -200,7 +223,6 @@
             <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all Tax returns</button>
             <button type="button" id="view-earnings" class="btn">Government earnings</button>
             <button type="button" id="view-assets" class="btn">Assets</button>
-            <button type="button" id="view-gaming" class="btn">Gaming Profits</button>
           </div>
         </section>
       </main>
@@ -244,6 +266,11 @@
               <path fill="currentColor" d="M7 37h9v2.4H7zm13 0h9v2.4h-9zm13 0h9v2.4h-9zm13 0h9v2.4h-9z"/>
               <path fill="currentColor" d="M6 40.2h52v2.6H6zM2 43.2h60v2.4H2zM0 46h64v2H0z"/>
             </svg>
+          </span>
+        </button>
+        <button type="button" role="tab" data-tab="resort" aria-selected="false" aria-label="Diamond Resort Casino">
+          <span class="tab-mark" aria-hidden="true">
+            <img src="casino-mark.png" alt="" width="28" height="28">
           </span>
         </button>
         <button type="button" role="tab" data-tab="settings" aria-selected="false" aria-label="Settings">
@@ -369,7 +396,6 @@
           </div>
           <p id="session-clock" class="session-clock" hidden>0:00</p>
           <button type="button" id="session-books-go" class="btn"><span class="pl-mark" aria-hidden="true">↑↓</span> Profits and losses</button>
-          <p id="session-extremes" class="session-extremes"></p>
           <button type="button" id="end-session" class="btn" hidden>End session</button>
           <h2>Exchanges</h2>
           <p id="session-exchange-empty" class="empty">No exchanges in this session.</p>
@@ -410,26 +436,20 @@
           <div id="session-book-rows"></div>
         </div>
       </section>
-      <section id="gaming-archive" class="archive" aria-hidden="true">
+      <section id="resort-pie" class="side-page" aria-hidden="true">
         <div class="archive-head">
-          <button type="button" id="gaming-back" class="archive-back">
+          <button type="button" id="resort-pie-back" class="side-back">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             Back
           </button>
-          <div class="archive-title-row">
-            <button type="button" id="gaming-bin" class="head-bin" aria-label="Delete listings">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
-            <h1>Gaming Profits</h1>
-          </div>
+          <h1>Total profit</h1>
         </div>
         <div class="archive-body">
-          <p id="gaming-empty" class="empty">Cash ins from a terminal show up here.</p>
-          <div id="gaming-list"></div>
+          <div id="resort-pie-chart" class="pie" hidden></div>
+          <div id="resort-pie-key" class="pie-key"></div>
+          <p id="resort-pie-empty" class="empty">No profit has been taken yet.</p>
         </div>
       </section>
       <section id="play-sheet" class="archive above" aria-hidden="true">
@@ -471,15 +491,8 @@
           <h1>Tax returns</h1>
         </div>
         <div class="archive-body">
-          <div id="tax-switch" class="tax-switch" role="tablist" aria-label="Tax return type">
-            <span class="tax-switch-pill" aria-hidden="true"></span>
-            <button type="button" id="tax-tab-income" role="tab" aria-selected="true">Income tax</button>
-            <button type="button" id="tax-tab-gaming" role="tab" aria-selected="false">Tax on gaming profits</button>
-          </div>
           <p id="gov-empty" class="empty">Tax returns filed from a terminal show up here.</p>
           <div id="gov-list" class="tax-files"></div>
-          <p id="gaming-tax-empty" class="empty" hidden>No tax on gaming profits yet.</p>
-          <div id="gaming-tax-list" class="tax-files" hidden></div>
         </div>
       </section>
       <section id="tax-sheet" class="archive above" aria-hidden="true">
@@ -708,6 +721,16 @@
         <div id="mark-rows"></div>
       </div>
     </section>
+    <section id="set-dealers" class="side-page" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="dealers-back" class="side-back">Back</button>
+        <h1>Dealers</h1>
+      </div>
+      <div class="archive-body">
+        <p class="quiet">Tips at cash out are paid to a dealer chosen here.</p>
+        <div id="dealer-rows"></div>
+      </div>
+    </section>
     <section id="set-bank" class="side-page" aria-hidden="true">
       <div class="archive-head">
         <button type="button" id="bank-back" class="side-back">Back</button>
@@ -764,8 +787,9 @@
     <audio id="success-sound" src="success.mp3" preload="auto"></audio>
     <div id="syncing" class="sheet syncing" hidden>
       <div class="sync-card">
-        <p class="sync-dots" aria-hidden="true"><span></span><span></span><span></span></p>
-        <p>Syncing with terminal</p>
+        <p>Syncing</p>
+        <div class="sync-track" aria-hidden="true"><span id="sync-fill"></span></div>
+        <p id="sync-left" class="sync-left">Starting</p>
       </div>
     </div>
     <button type="button" id="incoming" class="incoming" aria-hidden="true"></button>
