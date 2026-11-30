@@ -18,7 +18,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.35.000";
+const VERSION = "2.36.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -188,6 +188,7 @@ function defaultSettings() {
     boardSkip: [],
     skipAttend: [],
     dealerIds: [],
+    defaultDealerId: "",
   };
 }
 
@@ -244,6 +245,7 @@ function normalizeSettings(value) {
     boardSkip: cleanIdList(value?.boardSkip, 40),
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
+    defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
   };
 }
 
@@ -3488,7 +3490,23 @@ $("open-game").addEventListener("click", () => {
 $("game-back").addEventListener("click", () => showHome());
 $("game-tab-dash").addEventListener("click", () => showGameTab("dash"));
 $("game-tab-play").addEventListener("click", () => showGameTab("play"));
-$("game-amount").addEventListener("input", paintGameSend);
+$("game-amount").addEventListener("input", () => {
+  const input = $("game-amount");
+  const shown = formatTyping(input.value);
+  if (input.value !== shown) {
+    const caret = input.selectionStart == null ? input.value.length : input.selectionStart;
+    const keep = input.value.slice(0, caret).replace(/\D/g, "").replace(/^0+(?=\d)/, "").length;
+    input.value = shown;
+    let pos = 0;
+    let seen = 0;
+    while (pos < shown.length && seen < keep) {
+      if (/\d/.test(shown[pos])) seen += 1;
+      pos += 1;
+    }
+    input.setSelectionRange(pos, pos);
+  }
+  paintGameSend();
+});
 $("game-agree").addEventListener("change", () => {
   gamePad.setEnabled($("game-agree").checked);
   paintGameSend();

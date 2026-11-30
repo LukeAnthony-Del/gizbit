@@ -118,12 +118,11 @@
           <hr />
           <div class="panel settings-menu">
             <button type="button" id="open-presets" class="btn">Preset amounts</button>
-            <button type="button" id="open-taxes" class="btn">Tax settings</button>
+            <button type="button" id="open-taxes" class="btn">Statistics</button>
             <button type="button" id="open-terms" class="btn">Terms and conditions</button>
             <button type="button" id="open-roles" class="btn">Accounts</button>
             <button type="button" id="open-marks" class="btn">Leaderboard</button>
             <button type="button" id="open-dealers" class="btn">Dealers</button>
-            <button type="button" id="open-bank" class="btn">Bank capacity</button>
             <button type="button" id="lock-go" class="btn sync-btn" aria-label="Lock terminal">
               <svg class="lock-shut" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 <rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -146,13 +145,6 @@
                 <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
               </svg>
               Sync
-            </button>
-            <button type="button" id="ring-go" class="btn sync-btn">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                <path d="M10 18a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-              Ring
             </button>
           </div>
           <div class="panel">
@@ -179,7 +171,6 @@
 
         <section id="resort" class="page" role="tabpanel" hidden>
           <div class="page-head">
-            <img class="resort-logo" src="casino-mark.png" alt="">
             <h1>Diamond Resort Casino</h1>
           </div>
           <hr />
@@ -269,9 +260,7 @@
           </span>
         </button>
         <button type="button" role="tab" data-tab="resort" aria-selected="false" aria-label="Diamond Resort Casino">
-          <span class="tab-mark" aria-hidden="true">
-            <img src="casino-mark.png" alt="" width="28" height="28">
-          </span>
+          <span class="tab-mark tab-img tab-resort" aria-hidden="true"></span>
         </button>
         <button type="button" role="tab" data-tab="settings" aria-selected="false" aria-label="Settings">
           <span class="tab-mark" aria-hidden="true">
@@ -491,8 +480,15 @@
           <h1>Tax returns</h1>
         </div>
         <div class="archive-body">
+          <div id="tax-switch" class="tax-switch" role="tablist" aria-label="Tax return type">
+            <span class="tax-switch-pill" aria-hidden="true"></span>
+            <button type="button" id="tax-tab-income" role="tab" aria-selected="true">Income tax</button>
+            <button type="button" id="tax-tab-gaming" role="tab" aria-selected="false">Tax on gaming profits</button>
+          </div>
           <p id="gov-empty" class="empty">Tax returns filed from a terminal show up here.</p>
           <div id="gov-list" class="tax-files"></div>
+          <p id="gaming-tax-empty" class="empty" hidden>No tax on gaming profits yet.</p>
+          <div id="gaming-tax-list" class="tax-files" hidden></div>
         </div>
       </section>
       <section id="tax-sheet" class="archive above" aria-hidden="true">
@@ -674,7 +670,7 @@
     <section id="set-taxes" class="side-page" aria-hidden="true">
       <div class="archive-head">
         <button type="button" id="taxes-back" class="side-back">Back</button>
-        <h1>Tax settings</h1>
+        <h1>Statistics</h1>
       </div>
       <div class="archive-body">
         <table class="tax-table">
@@ -686,6 +682,8 @@
           <tr><th>1 euro equals (₲)</th><td><input id="euro-rate" inputmode="numeric" autocomplete="off" /></td></tr>
         </table>
         <p id="tax-error" class="error" role="status"></p>
+        <label class="field"><span>Bank capacity limit (₲)</span><input id="bank-limit" inputmode="numeric" autocomplete="off" /></label>
+        <p id="bank-error" class="error" role="status"></p>
       </div>
     </section>
     <section id="set-terms" class="side-page" aria-hidden="true">
@@ -727,20 +725,17 @@
         <h1>Dealers</h1>
       </div>
       <div class="archive-body">
-        <p class="quiet">Tips at cash out are paid to a dealer chosen here.</p>
+        <p class="quiet">Tick the dealers. The default one is used when a tip is added.</p>
         <div id="dealer-rows"></div>
       </div>
     </section>
-    <section id="set-bank" class="side-page" aria-hidden="true">
-      <div class="archive-head">
-        <button type="button" id="bank-back" class="side-back">Back</button>
-        <h1>Bank capacity</h1>
+    <div id="dealer-pick" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="dealer-pick-title">
+        <h2 id="dealer-pick-title">Dealer</h2>
+        <div id="dealer-pick-list" class="dealer-pick-list"></div>
+        <button type="button" id="dealer-pick-close" class="btn ghost">Cancel</button>
       </div>
-      <div class="archive-body">
-        <label class="field"><span>Bank capacity limit (₲)</span><input id="bank-limit" inputmode="numeric" autocomplete="off" /></label>
-        <p id="bank-error" class="error" role="status"></p>
-      </div>
-    </section>
+    </div>
 
     <div id="filter-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="filter-title">

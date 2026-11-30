@@ -31,7 +31,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.39.000";
+const VERSION = "2.40.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -121,6 +121,7 @@ function defaultSettings() {
     boardSkip: [],
     skipAttend: [],
     dealerIds: [],
+    defaultDealerId: "",
   };
 }
 
@@ -177,6 +178,7 @@ function normalizeSettings(value) {
     boardSkip: cleanIdList(value?.boardSkip, 40),
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
+    defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
   };
 }
 
@@ -4842,7 +4844,7 @@ function fillPlaySheet(id) {
   body.dataset.play = play.id;
   body.replaceChildren();
   const who = document.createElement("table");
-  who.className = "tax-sheet-table";
+  who.className = "play-table";
   const whoBody = document.createElement("tbody");
   [
     ["Name", play.name || ""],
@@ -4858,7 +4860,7 @@ function fillPlaySheet(id) {
   const tax = BigInt(play.tax || "0");
   const profit = out > inn ? out - inn : 0n;
   const figures = document.createElement("table");
-  figures.className = "tax-sheet-table";
+  figures.className = "play-table";
   const figBody = document.createElement("tbody");
   figBody.append(moneyRow("Cashed in", inn.toString()));
   if (play.status === "out") {
@@ -4879,20 +4881,24 @@ function fillPlaySheet(id) {
   if (play.status === "review") {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn";
-    button.textContent = "Casino cash in";
-    button.addEventListener("click", () => disburseChips(play.id));
+    button.className = "btn play-go";
+    button.textContent = `Cash in (${formatAmount(play.amount)} ₲)`;
+    button.addEventListener("click", () => {
+      setSide("play-sheet", false);
+      disburseChips(play.id);
+    });
     body.append(button);
   } else if (play.status === "chips") {
     const label = document.createElement("label");
-    label.className = "field";
+    label.className = "field play-amount";
     const span = document.createElement("span");
-    span.textContent = "Cashing out";
+    span.textContent = "Cash out";
     const input = document.createElement("input");
     input.id = "play-cash";
     input.inputMode = "numeric";
     input.autocomplete = "off";
     input.placeholder = "Amount";
+    input.addEventListener("input", () => placeGroupedCaret(input));
     label.append(span, input);
     const tipLabel = document.createElement("label");
     tipLabel.className = "field";
@@ -4903,27 +4909,31 @@ function fillPlaySheet(id) {
     tipInput.inputMode = "numeric";
     tipInput.autocomplete = "off";
     tipInput.placeholder = "Optional";
+    tipInput.addEventListener("input", () => placeGroupedCaret(tipInput));
     tipLabel.append(tipSpan, tipInput);
-    const dealerLabel = document.createElement("label");
+    const dealers = state.accounts.filter((account) => (state.settings.dealerIds || []).includes(account.id));
+    const dealerValue = document.createElement("input");
+    dealerValue.type = "hidden";
+    dealerValue.dataset.dealer = "1";
+    const dealerBtn = document.createElement("button");
+    dealerBtn.type = "button";
+    dealerBtn.className = "dealer-chosen";
+    const dealerCaption = document.createElement("span");
+    dealerCaption.textContent = "Dealer";
+    const dealerName = document.createElement("strong");
+    const useDealer = (account) => {
+      dealerValue.value = account ? account.id : "";
+      dealerName.textContent = account ? account.name : "No dealer set";
+    };
+    useDealer(dealers.find((account) => account.id === state.settings.defaultDealerId) || dealers[0] || null);
+    dealerBtn.append(dealerCaption, dealerName);
+    dealerBtn.addEventListener("click", () => openDealerPick(dealerValue.value, useDealer));
+    const dealerLabel = document.createElement("div");
     dealerLabel.className = "field";
-    const dealerSpan = document.createElement("span");
-    dealerSpan.textContent = "Dealer";
-    const dealerPick = document.createElement("select");
-    dealerPick.dataset.dealer = "1";
-    const blank = document.createElement("option");
-    blank.value = "";
-    blank.textContent = "Choose a dealer";
-    dealerPick.append(blank);
-    state.accounts.filter((account) => (state.settings.dealerIds || []).includes(account.id)).forEach((account) => {
-      const option = document.createElement("option");
-      option.value = account.id;
-      option.textContent = account.name;
-      dealerPick.append(option);
-    });
-    dealerLabel.append(dealerSpan, dealerPick);
+    dealerLabel.append(dealerBtn, dealerValue);
     const save = document.createElement("button");
     save.type = "button";
-    save.className = "btn";
+    save.className = "btn play-go";
     save.textContent = "Cash out";
     save.addEventListener("click", () => cashOutPlay(play.id));
     tipLabel.hidden = true;
@@ -4938,11 +4948,19 @@ function fillPlaySheet(id) {
       tipInput.focus();
     });
     body.append(label, tipBtn, tipLabel, dealerLabel, save);
+    if (play.sign && play.sign.length) {
+      const sign = document.createElement("button");
+      sign.type = "button";
+      sign.className = "btn ghost";
+      sign.textContent = "Signature";
+      sign.addEventListener("click", () => showSignature(play));
+      body.append(sign);
+    }
   }
   const error = document.createElement("p");
   error.className = "game-error error";
   body.append(error);
-  if (play.sign && play.sign.length) {
+  if (play.sign && play.sign.length && play.status !== "chips") {
     const sign = document.createElement("button");
     sign.type = "button";
     sign.className = "btn ghost";
@@ -4950,6 +4968,32 @@ function fillPlaySheet(id) {
     sign.addEventListener("click", () => showSignature(play));
     body.append(sign);
   }
+}
+
+function openDealerPick(currentId, onPick) {
+  const sheet = $("dealer-pick");
+  const list = $("dealer-pick-list");
+  if (!sheet || !list) return;
+  list.replaceChildren();
+  const others = state.accounts.filter((account) => (state.settings.dealerIds || []).includes(account.id) && account.id !== currentId);
+  if (!others.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No other dealers are set.";
+    list.append(empty);
+  }
+  others.forEach((account) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn";
+    button.textContent = account.name;
+    button.addEventListener("click", () => {
+      sheet.hidden = true;
+      onPick(account);
+    });
+    list.append(button);
+  });
+  sheet.hidden = false;
 }
 
 function openPlayDetail(id) {
@@ -5003,15 +5047,16 @@ function renderResort() {
   const tips = finished.reduce((sum, play) => sum + BigInt(play.tip || "0"), 0n);
   rows.replaceChildren();
   [
+    ["Money received", disbursed],
+    ["Money paid", received],
     ["Tax on gaming profits", tax],
-    ["Disbursed", disbursed],
-    ["Received", received],
     ["Tips", tips],
     ["House profit", profit],
-  ].forEach(([label, amount]) => {
+  ].forEach(([label, amount], index, all) => {
     const row = document.createElement("tr");
+    if (index === all.length - 1) row.className = "is-house";
     const name = document.createElement("td");
-    name.textContent = withColon(label);
+    name.textContent = label;
     const money = document.createElement("td");
     money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -5041,7 +5086,16 @@ function renderResort() {
     const when = document.createElement("span");
     when.textContent = sessionDateLong(play.ts || Date.now());
     const money = document.createElement("strong");
-    money.textContent = `${formatAmount(play.status === "out" ? (play.cashOut || play.amount) : play.amount)} ₲`;
+    if (play.status === "out") {
+      const delta = BigInt(play.cashOut || "0") - BigInt(play.amount || "0");
+      if (delta > 0n) {
+        money.textContent = `+${formatAmount(delta.toString())} ₲`;
+        money.classList.add("is-win");
+      } else if (delta < 0n) {
+        money.textContent = `-${formatAmount((-delta).toString())} ₲`;
+        money.classList.add("is-loss");
+      } else money.textContent = "0 ₲";
+    } else money.textContent = `${formatAmount(play.amount)} ₲`;
     open.append(who, when, money);
     open.addEventListener("click", () => {
       if (gamingBin) return;
@@ -5482,19 +5536,37 @@ function fillDealerRows() {
   const box = $("dealer-rows");
   if (!box) return;
   const picked = new Set(state.settings.dealerIds || []);
+  const fallback = picked.has(state.settings.defaultDealerId) ? state.settings.defaultDealerId : [...picked][0] || "";
   box.replaceChildren();
   state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach((account) => {
-    const row = document.createElement("label");
-    row.className = "check";
+    const row = document.createElement("div");
+    row.className = "dealer-row";
+    const name = document.createElement("span");
+    name.textContent = account.name;
+    const dealer = document.createElement("label");
     const input = document.createElement("input");
     input.type = "checkbox";
     input.dataset.dealerId = "1";
     input.value = account.id;
     input.checked = picked.has(account.id);
-    input.addEventListener("change", commitSettings);
-    const name = document.createElement("span");
-    name.textContent = account.name;
-    row.append(input, name);
+    dealer.append(input, document.createTextNode(" Dealer"));
+    const star = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "default-dealer";
+    radio.dataset.defaultDealer = "1";
+    radio.value = account.id;
+    radio.checked = account.id === fallback && input.checked;
+    radio.disabled = !input.checked;
+    star.append(radio, document.createTextNode(" Default"));
+    input.addEventListener("change", () => {
+      radio.disabled = !input.checked;
+      if (input.checked && ![...document.querySelectorAll("[data-default-dealer]")].some((item) => item.checked && !item.disabled)) radio.checked = true;
+      if (!input.checked) radio.checked = false;
+      commitSettings();
+    });
+    radio.addEventListener("change", commitSettings);
+    row.append(name, dealer, star);
     box.append(row);
   });
 }
@@ -5621,6 +5693,8 @@ function commitSettings() {
   }
   if ($("dealer-rows") && $("dealer-rows").childElementCount) {
     next.dealerIds = [...document.querySelectorAll("[data-dealer-id]:checked")].map((input) => input.value);
+    const chosen = document.querySelector("[data-default-dealer]:checked");
+    next.defaultDealerId = chosen && next.dealerIds.includes(chosen.value) ? chosen.value : (next.dealerIds[0] || "");
   }
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
@@ -6027,7 +6101,7 @@ $("sync-go").addEventListener("click", () => {
   runFullSync();
 });
 function openSetting(id) {
-  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers", "set-bank"].forEach((name) => setSide(name, name === id));
+  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((name) => setSide(name, name === id));
   fillSettings();
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
@@ -6036,7 +6110,6 @@ $("open-terms").addEventListener("click", () => openSetting("set-terms"));
 $("open-roles").addEventListener("click", () => openSetting("set-roles"));
 $("open-marks").addEventListener("click", () => openSetting("set-marks"));
 $("open-dealers").addEventListener("click", () => openSetting("set-dealers"));
-$("open-bank").addEventListener("click", () => openSetting("set-bank"));
 [
   ["presets-back", "set-presets"],
   ["taxes-back", "set-taxes"],
@@ -6044,7 +6117,6 @@ $("open-bank").addEventListener("click", () => openSetting("set-bank"));
   ["roles-back", "set-roles"],
   ["marks-back", "set-marks"],
   ["dealers-back", "set-dealers"],
-  ["bank-back", "set-bank"],
 ].forEach(([id, page]) => {
   $(id).addEventListener("click", () => {
     commitSettings();
@@ -6070,16 +6142,30 @@ $("preset-add").addEventListener("click", () => {
   node.addEventListener("input", queueSettings);
   node.addEventListener("change", commitSettings);
 });
+let buzz = null;
 document.addEventListener("pointerdown", (event) => {
   const node = event.target && event.target.closest ? event.target : event.target && event.target.parentElement;
   const hit = node && node.closest ? node.closest("button") : null;
-  if (!hit || hit.disabled) return;
+  if (!hit || hit.disabled) {
+    buzz = null;
+    return;
+  }
+  buzz = { id: event.pointerId, x: event.clientX, y: event.clientY };
+}, true);
+document.addEventListener("pointerup", (event) => {
+  if (!buzz || event.pointerId !== buzz.id) return;
+  const moved = Math.hypot(event.clientX - buzz.x, event.clientY - buzz.y);
+  buzz = null;
+  if (moved > 12) return;
   if (typeof navigator.vibrate === "function") navigator.vibrate(50);
+}, true);
+document.addEventListener("pointercancel", () => {
+  buzz = null;
 }, true);
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers", "set-bank"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -6431,17 +6517,15 @@ if ($("tax-tab-income")) $("tax-tab-income").addEventListener("click", () => {
   taxPane = "income";
   renderGovernment();
 });
-$("ring-go").addEventListener("click", async () => {
-  const button = $("ring-go");
-  button.disabled = true;
-  try {
-    await publish("Ringing", { v: 1, kind: "ring", id: uid(), ts: Date.now() });
-    toast("Ringing the terminal");
-  } catch {
-    toast("Couldn't reach the terminal. Try again.");
-  } finally {
-    button.disabled = false;
-  }
+if ($("tax-tab-gaming")) $("tax-tab-gaming").addEventListener("click", () => {
+  taxPane = "gaming";
+  renderGovernment();
+});
+if ($("dealer-pick-close")) $("dealer-pick-close").addEventListener("click", () => {
+  $("dealer-pick").hidden = true;
+});
+if ($("dealer-pick")) $("dealer-pick").addEventListener("click", (event) => {
+  if (event.target === $("dealer-pick")) $("dealer-pick").hidden = true;
 });
 if ($("loan-formula")) $("loan-formula").addEventListener("click", saveLoanFormula);
 if ($("loan-add")) $("loan-add").addEventListener("click", () => {
