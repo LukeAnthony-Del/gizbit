@@ -888,6 +888,17 @@
     <audio id="ringtone" src="ringtone.mp3" preload="auto" loop></audio>
     <p id="toast" class="toast" role="status" hidden></p>
     <noscript>Gizbit Network needs JavaScript.</noscript>
+    <script>
+      (function () {
+        var boot = document.getElementById("boot");
+        function done() {
+          if (boot) boot.hidden = true;
+        }
+        addEventListener("error", done);
+        addEventListener("unhandledrejection", done);
+        setTimeout(done, 4000);
+      })();
+    </script>
     <script src="app.js"></script>
   </body>
 </html>

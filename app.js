@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.000";
+const VERSION = "2.42.002";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -6109,8 +6109,15 @@ function fillSettings() {
 function bindViewport() {
   const apply = () => {
     const viewport = window.visualViewport;
-    const height = viewport ? viewport.height : window.innerHeight;
-    const top = viewport ? viewport.offsetTop : 0;
+    let height = viewport ? viewport.height : window.innerHeight;
+    let top = viewport ? viewport.offsetTop : 0;
+    // Android Chrome (Samsung and others) can report visualViewport.height as 0,
+    // which collapses .app to nothing and leaves only the navy page — looking stuck on boot.
+    if (!Number.isFinite(height) || height <= 0) {
+      height = window.innerHeight || document.documentElement.clientHeight || 1;
+      top = 0;
+    }
+    if (!Number.isFinite(top) || top < 0) top = 0;
     document.documentElement.style.setProperty("--vvh", `${height}px`);
     document.documentElement.style.setProperty("--vvtop", `${top}px`);
   };
@@ -6188,6 +6195,13 @@ function setupInstall() {
       ? "Tap Share, then Add to Home Screen."
       : "Open the browser menu, then choose Install app or Add to Home Screen.";
   });
+}
+
+// Drop the splash before wiring controls. A missing node from a stale HTML/JS
+// pair must not leave the navy boot screen up on Android Chrome.
+{
+  const boot = $("boot");
+  if (boot) boot.hidden = true;
 }
 
 $("add-account").addEventListener("click", openSheet);
@@ -6573,34 +6587,34 @@ $("view-taxes").addEventListener("click", () => {
   renderGovernment();
   openArchive("tax-archive");
 });
-$("gov-tab-dash").addEventListener("click", () => {
+if ($("gov-tab-dash")) $("gov-tab-dash").addEventListener("click", () => {
   govPane = "dash";
   renderGovernment();
   $("main").scrollTop = 0;
 });
-$("gov-tab-taxes").addEventListener("click", () => {
+if ($("gov-tab-taxes")) $("gov-tab-taxes").addEventListener("click", () => {
   govPane = "taxes";
   renderGovernment();
   $("main").scrollTop = 0;
 });
-$("spend-add").addEventListener("click", openSpendForm);
-$("spend-new-back").addEventListener("click", () => setSide("spend-new", false));
-$("spend-confirm").addEventListener("click", confirmSpend);
-$("spend-clear").addEventListener("click", () => {
+if ($("spend-add")) $("spend-add").addEventListener("click", openSpendForm);
+if ($("spend-new-back")) $("spend-new-back").addEventListener("click", () => setSide("spend-new", false));
+if ($("spend-confirm")) $("spend-confirm").addEventListener("click", confirmSpend);
+if ($("spend-clear")) $("spend-clear").addEventListener("click", () => {
   spendInk = [];
   const pad = $("spend-pad");
   if (pad) drawSignature(pad, spendInk);
 });
-$("spend-amount").addEventListener("input", () => placeGroupedCaret($("spend-amount")));
-$("spend-bin").addEventListener("click", () => {
+if ($("spend-amount")) $("spend-amount").addEventListener("input", () => placeGroupedCaret($("spend-amount")));
+if ($("spend-bin")) $("spend-bin").addEventListener("click", () => {
   spendBin = !spendBin;
   renderFunds();
 });
-$("spend-view-back").addEventListener("click", () => {
+if ($("spend-view-back")) $("spend-view-back").addEventListener("click", () => {
   spendOpenId = "";
   setSide("spend-view", false);
 });
-$("gov-tab-assets").addEventListener("click", () => {
+if ($("gov-tab-assets")) $("gov-tab-assets").addEventListener("click", () => {
   govPane = "assets";
   renderGovernment();
   $("main").scrollTop = 0;
@@ -7023,8 +7037,6 @@ stopOverscroll(document.querySelector(".sheet-card"));
 lockGestures();
 setupInstall();
 fillSettings();
-const boot = $("boot");
-if (boot) boot.hidden = true;
 document.addEventListener("pointerdown", (event) => {
   if (showAccountTrash && !event.target.closest(".acct-trash, .acct-name")) {
     showAccountTrash = false;
