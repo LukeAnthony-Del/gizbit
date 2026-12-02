@@ -14,6 +14,7 @@ const INTEREST_MS = 5 * 60 * 60 * 1000;
 const LISTED = "gizbit-assets";
 const ASSET_BUYS = "gizbit-asset-buys";
 const PLAYS = "gizbit-gaming";
+const SPENDS = "gizbit-spends";
 const LOANS = "gizbit-loans";
 const CONTRACTS = "gizbit-contracts";
 const SEEN = "gizbit-seen";
@@ -31,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.40.002";
+const VERSION = "2.41.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -48,6 +49,11 @@ const taxes = loadList(TAXES);
 const assets = loadList(LISTED);
 const assetBuys = loadList(ASSET_BUYS);
 const plays = loadList(PLAYS);
+const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
+let govPane = "dash";
+let spendBin = false;
+let spendInk = [];
+let spendOpenId = "";
 const loans = loadList(LOANS);
 const contracts = loadList(CONTRACTS);
 const sessions = loadList(SESSIONS);
@@ -3430,6 +3436,293 @@ function taxCollected() {
   return taxBuckets().total;
 }
 
+function cleanSpend(item) {
+  if (!item || typeof item.id !== "string" || !/^[\w-]{8,}$/.test(item.id)) return null;
+  const name = String(item.name || "").trim().slice(0, 40);
+  const note = String(item.note || "").trim().slice(0, 160);
+  const amount = moneyText(item.amount, false);
+  if (!name || !note || amount == null) return null;
+  const floored = floorBillion(amount);
+  if (floored <= 0n) return null;
+  return {
+    id: item.id,
+    name,
+    note,
+    amount: floored.toString(),
+    sign: cleanSign(item.sign),
+    ts: Number(item.ts) || Date.now(),
+    session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
+  };
+}
+
+function saveSpends() {
+  localStorage.setItem(SPENDS, JSON.stringify(spends.slice(0, 80)));
+}
+
+function fundSources() {
+  const sales = assetBuys.reduce((sum, item) => item.status === "done" ? sum + BigInt(item.amount || "0") : sum, 0n);
+  return [
+    { label: "Taxes", amount: taxCollected(), color: "#8ec5ff" },
+    { label: "Asset sales", amount: sales, color: "#7dcea0" },
+  ];
+}
+
+function spendTotal() {
+  return spends.reduce((sum, item) => sum + BigInt(item.amount || "0"), 0n);
+}
+
+function fundsLeft() {
+  const gross = fundSources().reduce((sum, item) => sum + item.amount, 0n);
+  const spent = spendTotal();
+  return gross > spent ? gross - spent : 0n;
+}
+
+function paintGovPane() {
+  const dash = $("gov-dash");
+  const taxPaneNode = $("gov-taxes");
+  const dashTab = $("gov-tab-dash");
+  const taxTab = $("gov-tab-taxes");
+  const onDash = govPane !== "taxes";
+  if (dash) dash.hidden = !onDash;
+  if (taxPaneNode) taxPaneNode.hidden = onDash;
+  if (dashTab) {
+    dashTab.classList.toggle("is-on", onDash);
+    dashTab.setAttribute("aria-selected", onDash ? "true" : "false");
+  }
+  if (taxTab) {
+    taxTab.classList.toggle("is-on", !onDash);
+    taxTab.setAttribute("aria-selected", onDash ? "false" : "true");
+  }
+}
+
+function renderFunds() {
+  paintGovPane();
+  const figure = $("gov-funds");
+  const bar = $("gov-funds-bar");
+  const key = $("gov-funds-key");
+  const list = $("spend-list");
+  const empty = $("spend-empty");
+  if (!figure || !bar || !key || !list || !empty) return;
+  const sources = fundSources();
+  const gross = sources.reduce((sum, item) => sum + item.amount, 0n);
+  const spent = spendTotal();
+  figure.textContent = `${formatAmount(fundsLeft().toString())} ₲`;
+  const parts = sources.filter((item) => item.amount > 0n);
+  bar.replaceChildren();
+  bar.hidden = !parts.length;
+  parts.forEach((item) => {
+    const seg = document.createElement("span");
+    const share = Number((item.amount * 10000n) / gross) / 100;
+    seg.style.width = `${parts.length === 1 ? 100 : Math.max(share, 4)}%`;
+    seg.style.background = item.color;
+    bar.append(seg);
+  });
+  key.replaceChildren();
+  const table = document.createElement("table");
+  table.className = "tax-key";
+  const percents = sharePercents(sources.map((item) => item.amount));
+  sources.forEach((item, index) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    const swatch = document.createElement("i");
+    swatch.style.background = item.color;
+    name.append(swatch, document.createTextNode(withColon(item.label)));
+    const money = document.createElement("td");
+    money.textContent = gross > 0n
+      ? `${formatAmount(item.amount.toString())} ₲ (${percents[index]}%)`
+      : `${formatAmount(item.amount.toString())} ₲`;
+    row.append(name, money);
+    table.append(row);
+  });
+  const expenseRow = document.createElement("tr");
+  const expenseName = document.createElement("td");
+  expenseName.textContent = withColon("Expenses");
+  const expenseMoney = document.createElement("td");
+  expenseMoney.textContent = spent > 0n ? `-${formatAmount(spent.toString())} ₲` : `${formatAmount("0")} ₲`;
+  expenseRow.append(expenseName, expenseMoney);
+  table.append(expenseRow);
+  key.append(table);
+  list.classList.toggle("is-bin", spendBin);
+  const bin = $("spend-bin");
+  if (bin) bin.classList.toggle("is-on", spendBin);
+  list.replaceChildren();
+  const ordered = spends.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  empty.hidden = ordered.length > 0;
+  ordered.forEach((item) => {
+    const swipe = document.createElement("div");
+    swipe.className = "swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "swipe-trash";
+    trash.setAttribute("aria-label", `Delete ${item.name}`);
+    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    trash.addEventListener("click", () => deleteSpend(item.id));
+    actions.append(trash);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "log-row spend-row";
+    const who = document.createElement("span");
+    who.textContent = item.name;
+    const when = document.createElement("span");
+    when.textContent = sessionDateLong(item.ts || Date.now());
+    const money = document.createElement("strong");
+    money.textContent = `-${formatAmount(item.amount)} ₲`;
+    open.append(who, when, money);
+    open.addEventListener("click", () => {
+      if (spendBin) return;
+      openSpend(item.id);
+    });
+    swipe.append(actions, open);
+    list.append(swipe);
+  });
+}
+
+function openSpendForm() {
+  spendInk = [];
+  const name = $("spend-name");
+  const note = $("spend-note");
+  const amount = $("spend-amount");
+  const error = $("spend-error");
+  if (name) name.value = "";
+  if (note) note.value = "";
+  if (amount) amount.value = "";
+  if (error) error.textContent = "";
+  setSide("spend-new", true);
+  const pad = $("spend-pad");
+  if (pad) requestAnimationFrame(() => drawSignature(pad, spendInk));
+}
+
+function confirmSpend() {
+  const error = $("spend-error");
+  if (!error) return;
+  error.textContent = "";
+  const name = String($("spend-name").value || "").trim().slice(0, 40);
+  const note = String($("spend-note").value || "").trim().slice(0, 160);
+  const raw = parseAmount($("spend-amount").value);
+  if (!name) {
+    error.textContent = "Enter the name of the expense.";
+    return;
+  }
+  if (!note) {
+    error.textContent = "Enter a description.";
+    return;
+  }
+  if (raw == null) {
+    error.textContent = "Enter the funds allocated.";
+    return;
+  }
+  const amount = floorBillion(raw);
+  if (amount <= 0n) {
+    error.textContent = "Funds are rounded down to 1 billion gizbits.";
+    return;
+  }
+  if (amount > fundsLeft()) {
+    error.textContent = "That is more than the funds on hand.";
+    return;
+  }
+  const sign = cleanSign(spendInk);
+  if (!sign.length) {
+    error.textContent = "Sign the expense.";
+    return;
+  }
+  spends.unshift({
+    id: uid(),
+    name,
+    note,
+    amount: amount.toString(),
+    sign,
+    ts: Date.now(),
+    session: currentSessionLabel(),
+  });
+  spends.splice(80);
+  saveSpends();
+  setSide("spend-new", false);
+  renderGovernment();
+}
+
+function deleteSpend(id) {
+  const index = spends.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  spends.splice(index, 1);
+  saveSpends();
+  if (spendOpenId === id) {
+    spendOpenId = "";
+    setSide("spend-view", false);
+  }
+  renderGovernment();
+}
+
+function openSpend(id) {
+  const item = spends.find((entry) => entry.id === id);
+  const table = $("spend-view-table");
+  const title = $("spend-view-name");
+  if (!item || !table) return;
+  spendOpenId = id;
+  if (title) title.textContent = item.name;
+  table.replaceChildren();
+  [
+    ["Description", item.note],
+    ["Funds allocated", `${formatAmount(item.amount)} ₲`],
+    ["Date", sessionDateLong(item.ts)],
+    ["Time", sessionClockTime(item.ts)],
+    ["Session", item.session],
+  ].forEach(([label, value]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = label;
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(name, cell);
+    table.append(row);
+  });
+  setSide("spend-view", true);
+  const canvas = $("spend-sign");
+  const missing = $("spend-sign-empty");
+  const strokes = item.sign || [];
+  if (missing) missing.hidden = strokes.length > 0;
+  if (canvas) {
+    canvas.hidden = !strokes.length;
+    if (strokes.length) requestAnimationFrame(() => drawSignature(canvas, strokes));
+  }
+}
+
+function bindSpendPad() {
+  const canvas = $("spend-pad");
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = "1";
+  let drawing = false;
+  let stroke = [];
+  const point = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.round(((event.clientX - rect.left) / Math.max(rect.width, 1)) * 999);
+    const y = Math.round(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 999);
+    return [Math.max(0, Math.min(999, x)), Math.max(0, Math.min(999, y))];
+  };
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* A synthetic tap still draws. */ }
+    drawing = true;
+    const [x, y] = point(event);
+    stroke = [x, y, x, y];
+    spendInk.push(stroke);
+    drawSignature(canvas, spendInk);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drawing) return;
+    const [x, y] = point(event);
+    stroke.push(x, y);
+    drawSignature(canvas, spendInk);
+  });
+  const stop = () => {
+    drawing = false;
+    stroke = [];
+  };
+  canvas.addEventListener("pointerup", stop);
+  canvas.addEventListener("pointercancel", stop);
+}
+
 const TAX_COLORS = ["#8ec5ff", "#f08a8a", "#f2c14e", "#7dcea0", "#c39bd3", "#f5b041", "#85c1e9", "#e6b0aa"];
 
 function addPayer(map, id, name, amount) {
@@ -4172,6 +4465,7 @@ function fillTaxSheet() {
 }
 
 function renderGovernment() {
+  renderFunds();
   const collected = $("tax-collected");
   if (collected) collected.textContent = `${formatAmount(taxCollected().toString())} ₲`;
   renderTaxBar();
@@ -5964,6 +6258,8 @@ function deleteEverything() {
   assets.splice(0, assets.length);
   assetBuys.splice(0, assetBuys.length);
   plays.splice(0, plays.length);
+  spends.splice(0, spends.length);
+  localStorage.removeItem(SPENDS);
   loans.splice(0, loans.length);
   contracts.splice(0, contracts.length);
   localStorage.removeItem(LOANS);
@@ -6165,7 +6461,7 @@ document.addEventListener("pointercancel", () => {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -6193,6 +6489,33 @@ function openArchive(id) {
 $("view-taxes").addEventListener("click", () => {
   renderGovernment();
   openArchive("tax-archive");
+});
+$("gov-tab-dash").addEventListener("click", () => {
+  govPane = "dash";
+  renderGovernment();
+  $("main").scrollTop = 0;
+});
+$("gov-tab-taxes").addEventListener("click", () => {
+  govPane = "taxes";
+  renderGovernment();
+  $("main").scrollTop = 0;
+});
+$("spend-add").addEventListener("click", openSpendForm);
+$("spend-new-back").addEventListener("click", () => setSide("spend-new", false));
+$("spend-confirm").addEventListener("click", confirmSpend);
+$("spend-clear").addEventListener("click", () => {
+  spendInk = [];
+  const pad = $("spend-pad");
+  if (pad) drawSignature(pad, spendInk);
+});
+$("spend-amount").addEventListener("input", () => placeGroupedCaret($("spend-amount")));
+$("spend-bin").addEventListener("click", () => {
+  spendBin = !spendBin;
+  renderFunds();
+});
+$("spend-view-back").addEventListener("click", () => {
+  spendOpenId = "";
+  setSide("spend-view", false);
 });
 $("view-earnings").addEventListener("click", () => openArchive("earnings"));
 $("view-assets").addEventListener("click", () => {
@@ -6264,6 +6587,7 @@ $("tax-review-clear").addEventListener("click", () => {
   if (pad) drawSignature(pad, reviewInk);
 });
 bindReviewPad();
+bindSpendPad();
 $("list-asset").addEventListener("click", () => {
   $("asset-error").textContent = "";
   $("asset-sheet").hidden = false;
