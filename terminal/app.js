@@ -18,7 +18,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.36.002";
+const VERSION = "2.36.003";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -116,7 +116,8 @@ async function flushOutbox() {
       }
       try {
         await publish(item.sentence, payload);
-        dropOutbox(payload.id);
+        // Tax stays until Network sends tax-ack (or reject).
+        if (payload.kind !== "tax") dropOutbox(payload.id);
       } catch {
         break;
       }
@@ -657,20 +658,47 @@ async function messageText(data) {
   const text = typeof data?.message === "string" ? data.message : "";
   const url = data?.attachment && typeof data.attachment.url === "string" ? data.attachment.url : "";
   if (!url || !url.startsWith(`${NTFY}/`) || decode(text)) return text;
-  try {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return text;
-    return await res.text();
-  } catch {
-    return text;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) {
+        const body = await res.text();
+        if (decode(body)) return body;
+      }
+    } catch {
+      /* Try the attachment again before giving up. */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
   }
+  return text;
+}
+
+const attachFails = new Map();
+function attachmentPending(data, text) {
+  const url = data?.attachment && typeof data.attachment.url === "string" ? data.attachment.url : "";
+  if (!url || !url.startsWith(`${NTFY}/`) || decode(text)) return false;
+  const key = String(data?.id || url);
+  const n = (attachFails.get(key) || 0) + 1;
+  attachFails.set(key, n);
+  if (n >= 5) {
+    attachFails.delete(key);
+    return false;
+  }
+  return true;
 }
 
 async function handleMessage(data) {
+  if (data.event && data.event !== "message") {
+    noteCursor(data);
+    return;
+  }
+  const text = await messageText(data);
+  const body = decode(text);
+  if (!body || body.v !== 1) {
+    if (!attachmentPending(data, text)) noteCursor(data);
+    return;
+  }
   noteCursor(data);
-  if (data.event && data.event !== "message") return;
-  const body = decode(await messageText(data));
-  if (!body || body.v !== 1) return;
   if (body.kind === "reset") {
     acceptReset(body);
     return;
@@ -728,7 +756,10 @@ async function handleMessage(data) {
     }
   }
   if (body.kind === "decision") finishExchange(body.id, body.status);
-  if (body.kind === "tax-ack" && body.id) resolveWait(body.id, "ok");
+  if (body.kind === "tax-ack" && body.id) {
+    dropOutbox(body.id);
+    resolveWait(body.id, "ok");
+  }
   if (body.kind === "reject" && body.id) {
     reasons.set(body.id, body.reason || "The main phone refused that.");
     if (body.id === pendingExchangeId) finishExchange(body.id, "denied");
@@ -742,6 +773,9 @@ async function handleMessage(data) {
       pendingPassword = null;
       $("pass-sheet").hidden = false;
       $("pass-msg").textContent = body.reason || "The main phone could not change that password.";
+    }
+    if (body.id === pendingTaxId || loadOutbox().some((item) => item.payload?.id === body.id && item.payload?.kind === "tax")) {
+      dropOutbox(body.id);
     }
     resolveWait(body.id, "reject");
     if (/asset/i.test(body.reason || "")) toast(body.reason);
@@ -3187,7 +3221,7 @@ async function commitTax() {
   $("tax-wait").hidden = false;
   $("tax-thanks-body").hidden = true;
   pendingTaxId = id;
-  const resultPromise = waitFor(id, 8000);
+  const resultPromise = waitFor(id, 20000);
   let sent = false;
   try {
     await publish(sentence, payload);
@@ -3203,10 +3237,13 @@ async function commitTax() {
   }
   if (!sent) {
     taxBusy = false;
-    pendingTaxId = "";
-    $("tax-thanks").hidden = true;
+    pendingTaxId = id;
+    $("tax-thanks").hidden = false;
+    $("tax-wait").hidden = false;
+    $("tax-thanks-body").hidden = true;
     paintTaxCommit();
     $("tax-msg").textContent = "The network did not take that return. It will try again while this page is open.";
+    flushOutbox().catch(() => {});
     return;
   }
   const result = await resultPromise;
@@ -3219,9 +3256,41 @@ async function commitTax() {
     $("tax-msg").textContent = reasons.get(id) || "The network did not accept that return.";
     return;
   }
+  if (result !== "ok") {
+    // Keep the outbox entry and keep waiting — do not pretend Network got it.
+    taxBusy = false;
+    pendingTaxId = id;
+    paintTaxCommit();
+    $("tax-thanks").hidden = false;
+    $("tax-wait").hidden = false;
+    $("tax-thanks-body").hidden = true;
+    $("tax-msg").textContent = "Waiting for the network to confirm that return…";
+    waitFor(id, 120000).then((later) => {
+      if (later === "reject") {
+        dropOutbox(id);
+        pendingTaxId = "";
+        $("tax-thanks").hidden = true;
+        paintTaxCommit();
+        $("tax-msg").textContent = reasons.get(id) || "The network did not accept that return.";
+        return;
+      }
+      if (later !== "ok") {
+        $("tax-msg").textContent = "Still waiting for the network. Keep this page open.";
+        flushOutbox().catch(() => {});
+        return;
+      }
+      finishTaxOk(id, account, totals, ts);
+    });
+    flushOutbox().catch(() => {});
+    return;
+  }
+  finishTaxOk(id, account, totals, ts);
+}
+
+function finishTaxOk(id, account, totals, ts) {
   dropOutbox(id);
   pendingTaxId = "";
-  const stored = loadTaxes();
+  const stored = loadTaxes().filter((item) => item.id !== id);
   stored.unshift({
     id,
     accountId: account.id,
@@ -3237,6 +3306,8 @@ async function commitTax() {
   $("tax-thanks").hidden = false;
   $("tax-wait").hidden = true;
   $("tax-thanks-body").hidden = false;
+  $("tax-msg").textContent = "";
+  paintTaxCommit();
 }
 
 $("open-prefs").addEventListener("click", () => showSide("prefs"));

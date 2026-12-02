@@ -596,6 +596,48 @@ body.gov-theme #gov-centre-tabs {
   bottom: calc(134px + env(safe-area-inset-bottom));
 }
 #spend-pad { touch-action: none; }
+#spend-new.side-page,
+#spend-view.side-page {
+  background: #2a2a2a;
+  color: #f4f4f4;
+}
+#spend-new .archive-head,
+#spend-view .archive-head { background: #2a2a2a; }
+#spend-new h1,
+#spend-view h1,
+#spend-new .side-back,
+#spend-view .side-back { color: #fff; }
+#spend-new .field,
+#spend-view .field,
+#spend-view .quiet { color: #f4f4f4; }
+#spend-new input,
+#spend-new textarea {
+  background: #161616;
+  color: #fff;
+  border-color: #555;
+}
+#spend-new .btn,
+#spend-view .btn { background: #111; color: #fff; }
+#spend-new .btn.ghost { background: #3d3d3d; color: #fff; }
+#spend-view .play-table td {
+  color: #f4f4f4;
+  border-bottom-color: #555;
+}
+#asset-sheet .sheet-card {
+  background: #2a2a2a;
+  color: #f4f4f4;
+  border-color: #444;
+}
+#asset-sheet h2,
+#asset-sheet .field { color: #fff; }
+#asset-sheet input,
+#asset-sheet textarea {
+  background: #161616;
+  color: #fff;
+  border-color: #555;
+}
+#asset-sheet .btn { background: #111; color: #fff; }
+#asset-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
 .gov-kicker { margin: 0; color: #c8c8c8; font-size: 13px; font-weight: 700; }
 .gov-figure {
   margin: 2px 0 6px;
@@ -1585,8 +1627,24 @@ textarea {
 .attend-row .sq.absent { background: #f8dcd8; box-shadow: inset 0 0 0 2px #c0392b; }
 .attend-row .sq.present[aria-pressed="true"] { background: #1f7a3a; box-shadow: none; }
 .attend-row .sq.absent[aria-pressed="true"] { background: #c0392b; box-shadow: none; }
-.tax-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: #3a3a3a; }
-.tax-bar button { display: block; height: 100%; min-width: 8px; padding: 0; border: 0; }
+.tax-bar {
+  display: flex;
+  align-items: stretch;
+  height: 18px;
+  min-height: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #3a3a3a;
+}
+.tax-bar > * {
+  display: block;
+  flex: 0 0 auto;
+  height: 100%;
+  min-width: 8px;
+  box-sizing: border-box;
+}
+.tax-bar button { padding: 0; border: 0; cursor: pointer; }
+#resort .tax-bar { background: #d5dee7; }
 .tax-bar-key { margin-top: 8px; }
 .tax-key { width: 100%; border-collapse: collapse; }
 .tax-key td { border: 1px solid #555; padding: 6px 8px; color: #f4f4f4; font-size: 13px; font-weight: 700; }

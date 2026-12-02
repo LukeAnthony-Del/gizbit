@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.011";
+const VERSION = "2.42.013";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -3023,13 +3023,33 @@ async function messageText(data) {
   const text = typeof data?.message === "string" ? data.message : "";
   const url = data?.attachment && typeof data.attachment.url === "string" ? data.attachment.url : "";
   if (!url || !url.startsWith(`${NTFY}/`) || decode(text)) return text;
-  try {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return text;
-    return await res.text();
-  } catch {
-    return text;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) {
+        const body = await res.text();
+        if (decode(body)) return body;
+      }
+    } catch {
+      /* Try the attachment again before giving up. */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
   }
+  return text;
+}
+
+const attachFails = new Map();
+function attachmentPending(data, text) {
+  const url = data?.attachment && typeof data.attachment.url === "string" ? data.attachment.url : "";
+  if (!url || !url.startsWith(`${NTFY}/`) || decode(text)) return false;
+  const key = String(data?.id || url);
+  const n = (attachFails.get(key) || 0) + 1;
+  attachFails.set(key, n);
+  if (n >= 5) {
+    attachFails.delete(key);
+    return false;
+  }
+  return true;
 }
 
 function acceptLedgerRestore(body) {
@@ -3072,10 +3092,18 @@ function askLedgerRestore() {
 }
 
 async function handleMessage(data, bucket) {
+  if (data.event && data.event !== "message") {
+    noteCursor(data);
+    return;
+  }
+  const text = await messageText(data);
+  const body = decode(text);
+  if (!body || body.v !== 1) {
+    // Keep the cursor back when an attachment still needs another try.
+    if (!attachmentPending(data, text)) noteCursor(data);
+    return;
+  }
   noteCursor(data);
-  if (data.event && data.event !== "message") return;
-  const body = decode(await messageText(data));
-  if (!body || body.v !== 1) return;
   if (body.kind === "ledger" || body.kind === "ledger-restore") {
     if (acceptLedgerRestore(body)) bucket.restored = true;
     return;
@@ -3178,9 +3206,9 @@ function sanitizeExpenses(value) {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 12).map((item) => {
     const name = String(item?.name || "").trim().slice(0, 40);
-    const note = String(item?.note || "").trim().slice(0, 120);
+    const note = String(item?.note || "").trim().slice(0, 120) || "Filed";
     const amount = moneyText(item?.amount, false);
-    if (!name || !note || amount == null) return null;
+    if (!name || amount == null) return null;
     const floored = floorBillion(amount);
     if (floored <= 0n) return null;
     return { name, note, amount: floored.toString() };
@@ -3205,7 +3233,11 @@ function sanitizeTaxLines(value) {
 
 function takeTax(body) {
   if (!body || typeof body.id !== "string") return false;
-  if (taxes.some((item) => item.id === body.id)) return false;
+  if (taxes.some((item) => item.id === body.id)) {
+    // Confirm again so a terminal that missed the first ack can finish.
+    publish("Tax return received", { v: 1, kind: "tax-ack", id: body.id, ts: Date.now() }).catch(() => {});
+    return false;
+  }
   let account = state.accounts.find((item) => item.id === body.accountId);
   const ph = String(body.ph || "").toLowerCase();
   if (!account && ph) {
@@ -3213,10 +3245,8 @@ function takeTax(body) {
     if (same.length === 1) account = same[0];
   }
   if (!account || ph !== String(account.ph || "").toLowerCase()) {
-    if (remember(`tax-bad:${body.id}`)) {
-      logActivity("A tax return was not filed. The password did not match.");
-      publishReject(body.id, "The password did not match.");
-    }
+    publishReject(body.id, "The password did not match.");
+    logActivity("A tax return was not filed. The password did not match.");
     return false;
   }
   const business = String(body.business || "").trim().slice(0, 60);
@@ -3229,14 +3259,25 @@ function takeTax(body) {
     return false;
   }
   if (!sheet) sheet = String(taxes.length + 1);
-  if (!remember(body.id)) return false;
-  const rates = {
-    vat: percentText(body.vatRate, state.settings.vatRate),
-    low: percentText(body.lowRate, state.settings.profitLow),
-    high: percentText(body.highRate, state.settings.profitHigh),
-    threshold: moneyText(body.threshold, false) || state.settings.profitThreshold,
-  };
-  const totals = taxTotals(lines, rates, expenses);
+  if (!remember(body.id)) {
+    publish("Tax return received", { v: 1, kind: "tax-ack", id: body.id, ts: Date.now() }).catch(() => {});
+    return false;
+  }
+  let rates;
+  let totals;
+  try {
+    rates = {
+      vat: percentText(body.vatRate, state.settings.vatRate),
+      low: percentText(body.lowRate, state.settings.profitLow),
+      high: percentText(body.highRate, state.settings.profitHigh),
+      threshold: moneyText(body.threshold, false) || state.settings.profitThreshold,
+    };
+    totals = taxTotals(lines, rates, expenses);
+  } catch {
+    logActivity("A tax return was not filed. The amounts could not be read.");
+    publishReject(body.id, "That tax return could not be read.");
+    return false;
+  }
   taxes.unshift({
     id: body.id,
     accountId: account.id,
@@ -3258,7 +3299,7 @@ function takeTax(body) {
   saveTaxes();
   noteSign(account.id, body.id, body.sign);
   renderGovernment();
-  toast(`${business} filed a tax return`);
+  showIncoming(`${business} filed a tax return`, "government");
   publish("Tax return received", { v: 1, kind: "tax-ack", id: body.id, ts: Date.now() }).catch(() => {});
   return true;
 }
@@ -3518,7 +3559,13 @@ function spendTotal() {
 function fundsLeft() {
   const gross = fundSources().reduce((sum, item) => sum + item.amount, 0n);
   const spent = spendTotal();
-  return gross > spent ? gross - spent : 0n;
+  return gross - spent;
+}
+
+function formatFunds(value) {
+  const amount = typeof value === "bigint" ? value : BigInt(String(value || "0"));
+  if (amount < 0n) return `-${formatAmount((-amount).toString())}`;
+  return formatAmount(amount.toString());
 }
 
 function paintGovPane() {
@@ -3568,7 +3615,9 @@ function renderGovAssets() {
   rows.forEach((item, index) => {
     const seg = document.createElement("span");
     const share = Number((item.amount * 10000n) / total) / 100;
-    seg.style.width = `${rows.length === 1 ? 100 : Math.max(share, 4)}%`;
+    const weight = rows.length === 1 ? 100 : Math.max(share, 4);
+    seg.style.flex = `${weight} 0 0`;
+    seg.style.width = `${weight}%`;
     seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
     bar.append(seg);
     const row = document.createElement("tr");
@@ -3632,14 +3681,16 @@ function renderFunds() {
   const sources = fundSources();
   const gross = sources.reduce((sum, item) => sum + item.amount, 0n);
   const spent = spendTotal();
-  figure.textContent = `${formatAmount(fundsLeft().toString())} ₲`;
+  figure.textContent = `${formatFunds(fundsLeft())} ₲`;
   const parts = sources.filter((item) => item.amount > 0n);
   bar.replaceChildren();
   bar.hidden = !parts.length;
   parts.forEach((item) => {
     const seg = document.createElement("span");
     const share = Number((item.amount * 10000n) / gross) / 100;
-    seg.style.width = `${parts.length === 1 ? 100 : Math.max(share, 4)}%`;
+    const weight = parts.length === 1 ? 100 : Math.max(share, 4);
+    seg.style.flex = `${weight} 0 0`;
+    seg.style.width = `${weight}%`;
     seg.style.background = item.color;
     bar.append(seg);
   });
@@ -3742,10 +3793,6 @@ function confirmSpend() {
   const amount = floorBillion(raw);
   if (amount <= 0n) {
     error.textContent = "Funds are rounded down to 1 billion gizbits.";
-    return;
-  }
-  if (amount > fundsLeft()) {
-    error.textContent = "That is more than the funds on hand.";
     return;
   }
   const sign = cleanSign(spendInk);
@@ -3989,7 +4036,9 @@ function renderTaxBar() {
     const seg = document.createElement("button");
     seg.type = "button";
     const share = Number((amount * 10000n) / total) / 100;
-    seg.style.width = `${Math.max(share, 4)}%`;
+    const weight = Math.max(share, 4);
+    seg.style.flex = `${weight} 0 0`;
+    seg.style.width = `${weight}%`;
     seg.style.background = color;
     seg.setAttribute("aria-label", label);
     seg.addEventListener("click", () => openTaxSplit(kind));
@@ -5467,7 +5516,9 @@ function renderResort() {
     slices.forEach((slice, index) => {
       const seg = document.createElement("span");
       const share = Number((slice.amount * 10000n) / total) / 100;
-      seg.style.width = `${Math.max(share, 4)}%`;
+      const weight = Math.max(share, 4);
+      seg.style.flex = `${weight} 0 0`;
+      seg.style.width = `${weight}%`;
       seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
       bar.append(seg);
     });
@@ -6396,6 +6447,13 @@ $("incoming").addEventListener("click", () => {
   if (dest === "gaming") {
     showTab("resort");
     renderResort();
+    return;
+  }
+  if (dest === "government") {
+    showTab("government");
+    govPane = "taxes";
+    paintGovPane();
+    openArchive("tax-archive");
     return;
   }
   showTab("home");
