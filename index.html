@@ -146,6 +146,8 @@
               </svg>
               Sync
             </button>
+            <button type="button" id="repair-phone" class="btn ghost">Repair this phone’s cache</button>
+            <p class="quiet">Samsung tip: if this phone stays broken while others work, long-press the home-screen icon → Site settings → Delete and reset, then open Network again.</p>
           </div>
           <div class="panel">
             <button type="button" id="delete-returns" class="btn danger">Delete all returns</button>
@@ -887,6 +889,11 @@
     </div>
     <audio id="ringtone" src="ringtone.mp3" preload="auto" loop></audio>
     <p id="toast" class="toast" role="status" hidden></p>
+    <div id="phone-stuck" class="phone-stuck" hidden>
+      <p>This Samsung/Chrome copy is stuck on an old shell. Other phones can be fine while this one is not.</p>
+      <p>Long-press the Network home-screen icon → <strong>Site settings</strong> → <strong>Delete and reset</strong>. Then open Network again. Settings should show 2.42.011.</p>
+      <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
+    </div>
     <noscript>Gizbit Network needs JavaScript.</noscript>
     <script>
       // Keep tabs usable even if app.js fails to load or throws on a phone with a stale cache.
@@ -918,6 +925,35 @@
             showTab(button.getAttribute("data-tab"));
           });
         });
+
+        if (sessionStorage.getItem("gizbit-repaired") === "1") {
+          sessionStorage.removeItem("gizbit-repaired");
+        }
+
+        async function repairPhone() {
+          try {
+            if ("caches" in window) {
+              var keys = await caches.keys();
+              await Promise.all(keys.map(function (key) { return caches.delete(key); }));
+            }
+            if ("serviceWorker" in navigator) {
+              var regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+            }
+          } catch (err) { /* Still reload so Chrome fetches a fresh shell. */ }
+          sessionStorage.setItem("gizbit-repaired", "1");
+          location.reload();
+        }
+
+        window.__gizbitRepairPhone = repairPhone;
+        var stuckBtn = document.getElementById("phone-stuck-repair");
+        if (stuckBtn) stuckBtn.addEventListener("click", function () { repairPhone(); });
+
+        setTimeout(function () {
+          if (window.__gizbitAppReady) return;
+          var banner = document.getElementById("phone-stuck");
+          if (banner) banner.hidden = false;
+        }, 4000);
       })();
     </script>
     <script src="app.js"></script>

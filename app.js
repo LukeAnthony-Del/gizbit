@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.010";
+const VERSION = "2.42.011";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -6569,6 +6569,11 @@ $("sync-go").addEventListener("click", () => {
   }
   runFullSync();
 });
+if ($("repair-phone")) {
+  $("repair-phone").addEventListener("click", () => {
+    if (typeof window.__gizbitRepairPhone === "function") window.__gizbitRepairPhone();
+  });
+}
 function openSetting(id) {
   ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((name) => setSide(name, name === id));
   fillSettings();
@@ -7131,6 +7136,12 @@ try {
   console.error(err);
   try { render(); } catch { /* Keep going so restore can still run. */ }
   try { showTab("home"); } catch { /* Inline tabs still work. */ }
+}
+
+window.__gizbitAppReady = true;
+{
+  const stuck = $("phone-stuck");
+  if (stuck) stuck.hidden = true;
 }
 
 if ("serviceWorker" in navigator) {
