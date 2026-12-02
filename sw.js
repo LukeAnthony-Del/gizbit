@@ -1,4 +1,4 @@
-const CACHE = "gizbit-v72";
+const CACHE = "gizbit-v73";
 const ASSETS = [
   "index.html",
   "styles.css",
@@ -67,7 +67,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
   const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "72");
+  freshUrl.searchParams.set("gv", "73");
   event.respondWith(
     fetch(new Request(freshUrl, { cache: "no-store" }))
       .then((response) => {
