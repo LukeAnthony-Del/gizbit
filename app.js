@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.007";
+const VERSION = "2.42.008";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -6107,18 +6107,18 @@ function fillSettings() {
 }
 
 function bindViewport() {
-  // Overlays/sheets only. .app uses plain 100dvh and must not follow --vvh.
   const apply = () => {
     const viewport = window.visualViewport;
     let height = viewport ? viewport.height : window.innerHeight;
     let top = viewport ? viewport.offsetTop : 0;
+    // Avoid --vvh:0 which collapses the shell on some Android Chrome builds.
     if (!Number.isFinite(height) || height <= 0) {
       height = window.innerHeight || document.documentElement.clientHeight || 1;
       top = 0;
     }
     if (!Number.isFinite(top) || top < 0) top = 0;
-    document.documentElement.style.setProperty("--vvh", `${Math.round(height)}px`);
-    document.documentElement.style.setProperty("--vvtop", `${Math.round(top)}px`);
+    document.documentElement.style.setProperty("--vvh", `${height}px`);
+    document.documentElement.style.setProperty("--vvtop", `${top}px`);
   };
   apply();
   if (window.visualViewport) {
@@ -7057,23 +7057,8 @@ showTab("home");
 maybeOpenLinked();
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
-    reg.update().catch(() => {});
-  }).catch(() => {});
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloading || sessionStorage.getItem("gizbit-sw-reload") === VERSION) return;
-    sessionStorage.setItem("gizbit-sw-reload", VERSION);
-    reloading = true;
-    location.reload();
-  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
   navigator.serviceWorker.addEventListener("message", (event) => {
-    if (event.data?.type === "sw-updated") {
-      if (sessionStorage.getItem("gizbit-sw-reload") === VERSION) return;
-      sessionStorage.setItem("gizbit-sw-reload", VERSION);
-      location.reload();
-      return;
-    }
     if (event.data?.type !== "open-request") return;
     showTab("home");
     if (assetBuys.some((item) => item.id === event.data.id && item.status === "pending")) openAssetBuy(event.data.id);
