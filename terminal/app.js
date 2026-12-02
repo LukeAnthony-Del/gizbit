@@ -18,7 +18,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.36.000";
+const VERSION = "2.36.001";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -2115,7 +2115,11 @@ function revealTaxField() {
 function bindViewport() {
   const apply = () => {
     const viewport = window.visualViewport;
-    const height = viewport ? viewport.height : window.innerHeight;
+    let height = viewport ? viewport.height : window.innerHeight;
+    // Android Chrome can report visualViewport.height as 0 and collapse the shell.
+    if (!Number.isFinite(height) || height <= 0) {
+      height = window.innerHeight || document.documentElement.clientHeight || 1;
+    }
     document.documentElement.style.setProperty("--vvh", `${Math.round(height)}px`);
     document.documentElement.style.setProperty("--vvtop", "0px");
     if (window.scrollY) window.scrollTo(0, 0);
