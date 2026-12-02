@@ -25,7 +25,6 @@ html, body { height: 100%; }
 html {
   background: #1f4d76;
   height: 100%;
-  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: manipulation;
@@ -35,7 +34,6 @@ html {
 body {
   margin: 0;
   height: 100%;
-  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   background: #1f4d76;
@@ -54,11 +52,10 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 [hidden] { display: none !important; }
 
 .app {
-  /* Normal document shell again. Never size this from --vvh — that made the
-     tab bar jump on Android after paint. html/body are already height 100%. */
+  /* Simple pre-experiment shell: fixed 100dvh, never driven by --vvh. */
   position: relative;
   width: min(480px, 100%);
-  height: 100%;
+  height: 100dvh;
   margin: 0 auto;
   background: var(--paper);
   display: flex;

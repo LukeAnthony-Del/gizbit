@@ -14,7 +14,7 @@
     <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2.42.007" />
   </head>
   <body>
     <div id="boot" class="boot">
@@ -891,14 +891,6 @@
     <script>
       (function () {
         var boot = document.getElementById("boot");
-        function pinShell() {
-          var vv = window.visualViewport;
-          var height = vv && vv.height > 50 ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 0);
-          var top = vv && vv.height > 50 ? Math.max(0, vv.offsetTop || 0) : 0;
-          if (height) document.documentElement.style.setProperty("--vvh", Math.round(height) + "px");
-          document.documentElement.style.setProperty("--vvtop", Math.round(top) + "px");
-        }
-        pinShell();
         function done() {
           if (boot) boot.hidden = true;
         }
@@ -926,6 +918,6 @@
         }, 4000);
       })();
     </script>
-    <script src="app.js"></script>
+    <script src="app.js?v=2.42.007"></script>
   </body>
 </html>

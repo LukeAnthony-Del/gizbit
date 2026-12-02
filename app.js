@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.006";
+const VERSION = "2.42.007";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -6107,24 +6107,16 @@ function fillSettings() {
 }
 
 function bindViewport() {
-  let lastHeight = 0;
+  // Overlays/sheets only. .app uses plain 100dvh and must not follow --vvh.
   const apply = () => {
     const viewport = window.visualViewport;
-    const fallback = Math.min(
-      ...[window.innerHeight, document.documentElement.clientHeight]
-        .filter((value) => Number.isFinite(value) && value > 0)
-    ) || lastHeight || 1;
-    let height = fallback;
-    let top = 0;
-    // Size the fixed shell to the visual viewport only. Using the larger layout
-    // viewport after first paint makes the tab bar jump down off-screen on Android.
-    if (viewport && Number.isFinite(viewport.height) && viewport.height > 50) {
-      height = viewport.height;
-      top = Number.isFinite(viewport.offsetTop) ? Math.max(0, viewport.offsetTop) : 0;
-    } else if (lastHeight > 0) {
-      height = lastHeight;
+    let height = viewport ? viewport.height : window.innerHeight;
+    let top = viewport ? viewport.offsetTop : 0;
+    if (!Number.isFinite(height) || height <= 0) {
+      height = window.innerHeight || document.documentElement.clientHeight || 1;
+      top = 0;
     }
-    lastHeight = height;
+    if (!Number.isFinite(top) || top < 0) top = 0;
     document.documentElement.style.setProperty("--vvh", `${Math.round(height)}px`);
     document.documentElement.style.setProperty("--vvtop", `${Math.round(top)}px`);
   };
