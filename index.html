@@ -206,6 +206,7 @@
             </div>
           </div>
           <hr />
+          <p id="gov-subhead" class="gov-subhead">Dashboard</p>
           <div id="gov-dash">
             <p class="gov-kicker">Funds</p>
             <p id="gov-funds" class="gov-figure">0 ₲</p>
@@ -230,16 +231,32 @@
               <div id="tax-bar" class="tax-bar" hidden></div>
               <div id="tax-bar-key" class="tax-bar-key" hidden></div>
               <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all Tax returns</button>
-              <button type="button" id="view-earnings" class="btn">Government earnings</button>
-              <button type="button" id="view-assets" class="btn">Assets</button>
             </div>
+          </div>
+          <div id="gov-assets" hidden>
+            <p class="gov-kicker">Assets claimed</p>
+            <p id="assets-claimed" class="gov-figure">0</p>
+            <p class="gov-kicker">Total revenue</p>
+            <p id="assets-revenue" class="gov-figure">0 ₲</p>
+            <div id="assets-bar" class="tax-bar" hidden></div>
+            <div id="assets-key" class="tax-bar-key"></div>
+            <button type="button" id="list-asset" class="btn">List asset</button>
+            <p id="asset-empty" class="empty">No assets listed yet.</p>
+            <div id="asset-list" class="asset-list"></div>
           </div>
         </section>
       </main>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
-        <button type="button" id="gov-tab-dash" role="tab" aria-selected="true">Dashboard</button>
-        <button type="button" id="gov-tab-taxes" role="tab" aria-selected="false">Taxes</button>
+        <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Dashboard">
+          <span class="gov-mark gov-wallet" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="gov-tab-taxes" role="tab" aria-selected="false" aria-label="Taxes">
+          <span class="gov-mark gov-tax" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="gov-tab-assets" role="tab" aria-selected="false" aria-label="Assets">
+          <span class="gov-mark gov-safe" aria-hidden="true"></span>
+        </button>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
         <button type="button" role="tab" data-tab="home" aria-selected="true" aria-label="Dashboard">
@@ -326,20 +343,19 @@
         </div>
         <div class="archive-body" id="earnings-body"></div>
       </section>
-      <section id="assets-archive" class="archive" aria-hidden="true">
+      <section id="gaming-tax-sheet" class="archive above" aria-hidden="true">
         <div class="archive-head">
-          <button type="button" id="assets-back" class="archive-back">
+          <button type="button" id="gaming-tax-back" class="archive-back">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             Back
           </button>
-          <h1>Assets</h1>
+          <h1 id="gaming-tax-title">Tax on gaming profits</h1>
         </div>
         <div class="archive-body">
-          <button type="button" id="list-asset" class="btn">List asset</button>
-          <p id="asset-empty" class="empty">No assets listed yet.</p>
-          <div id="asset-list" class="asset-list"></div>
+          <table id="gaming-tax-who" class="gov-detail"></table>
+          <table id="gaming-tax-money" class="gov-detail"></table>
         </div>
       </section>
       <section id="session-attend" class="side-page" aria-hidden="true">

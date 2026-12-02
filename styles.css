@@ -483,21 +483,79 @@ input, select {
 #gov-centre-tabs { display: none; }
 body.gov-theme #gov-centre-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 8px 12px;
   background: #2a2a2a;
   border-top: 1px solid #111;
 }
 #gov-centre-tabs button {
-  min-height: 40px;
+  min-height: 44px;
   border: 0;
   border-radius: 12px;
   background: #161616;
-  color: #c8c8c8;
+  color: #f4f4f4;
   font-weight: 700;
+  display: grid;
+  place-items: center;
 }
 #gov-centre-tabs button.is-on { background: #fff; color: #1f4d76; }
+.gov-mark {
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+}
+.gov-wallet {
+  -webkit-mask-image: url("gov-wallet.png");
+  mask-image: url("gov-wallet.png");
+}
+.gov-tax {
+  -webkit-mask-image: url("gov-tax.png");
+  mask-image: url("gov-tax.png");
+}
+.gov-safe {
+  -webkit-mask-image: url("gov-safe.png");
+  mask-image: url("gov-safe.png");
+}
+.gov-subhead { margin: 0 0 12px; color: #fff; font-size: 20px; font-weight: 800; }
+#gov-assets .btn { width: 100%; margin-top: 14px; background: #111; color: #fff; }
+#gov-assets .empty { color: #c8c8c8; }
+#assets-key .tax-key tr { cursor: default; }
+.gov-detail { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
+.gov-detail td {
+  border: 1px solid #555;
+  padding: 8px 10px;
+  color: #f4f4f4;
+  font-size: 14px;
+  font-weight: 700;
+}
+.gov-detail td:last-child { text-align: right; }
+#tax-sheet.archive,
+#gaming-tax-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
+#tax-sheet .archive-head,
+#gaming-tax-sheet .archive-head { background: #2a2a2a; }
+#tax-sheet h1,
+#tax-sheet .archive-back,
+#tax-sheet .tax-sheet-title p,
+#gaming-tax-sheet h1,
+#gaming-tax-sheet .archive-back { color: #fff; }
+#tax-sheet .tax-sheet-table th,
+#tax-sheet .tax-sheet-table td { color: #f4f4f4; background: #161616; border-color: #4a4a4a; }
+#tax-sheet .tax-figures,
+#tax-sheet .tax-invoice,
+#tax-sheet .tax-kicker,
+#tax-sheet .tax-star-note { color: #f4f4f4; }
+#tax-sheet .btn,
+#gaming-tax-sheet .btn { background: #111; color: #fff; }
+#tax-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
 #gov-dash .resort-list-head { margin-top: 16px; color: #f4f4f4; }
 #gov-dash .resort-list-head h2 { color: #f4f4f4; }
 #gov-dash .head-bin { color: #f4f4f4; }

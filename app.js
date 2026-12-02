@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.41.000";
+const VERSION = "2.42.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -3478,21 +3478,103 @@ function fundsLeft() {
 }
 
 function paintGovPane() {
-  const dash = $("gov-dash");
-  const taxPaneNode = $("gov-taxes");
-  const dashTab = $("gov-tab-dash");
-  const taxTab = $("gov-tab-taxes");
-  const onDash = govPane !== "taxes";
-  if (dash) dash.hidden = !onDash;
-  if (taxPaneNode) taxPaneNode.hidden = onDash;
-  if (dashTab) {
-    dashTab.classList.toggle("is-on", onDash);
-    dashTab.setAttribute("aria-selected", onDash ? "true" : "false");
+  const names = { dash: "Dashboard", taxes: "Taxes", assets: "Assets" };
+  const pane = names[govPane] ? govPane : "dash";
+  const head = $("gov-subhead");
+  if (head) head.textContent = names[pane];
+  [
+    ["dash", "gov-dash", "gov-tab-dash"],
+    ["taxes", "gov-taxes", "gov-tab-taxes"],
+    ["assets", "gov-assets", "gov-tab-assets"],
+  ].forEach(([key, pageId, tabId]) => {
+    const page = $(pageId);
+    const tab = $(tabId);
+    const on = pane === key;
+    if (page) page.hidden = !on;
+    if (tab) {
+      tab.classList.toggle("is-on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    }
+  });
+}
+
+function renderGovAssets() {
+  const count = $("assets-claimed");
+  const revenue = $("assets-revenue");
+  const bar = $("assets-bar");
+  const key = $("assets-key");
+  if (!count || !revenue || !bar || !key) return;
+  const claimed = assets.filter((item) => item.claimed);
+  count.textContent = String(claimed.length);
+  const rows = claimed.map((item) => ({
+    name: item.name || "Asset",
+    amount: BigInt(item.paid || item.price || "0"),
+  })).filter((item) => item.amount > 0n);
+  const total = rows.reduce((sum, item) => sum + item.amount, 0n);
+  revenue.textContent = `${formatAmount(total.toString())} ₲`;
+  bar.replaceChildren();
+  key.replaceChildren();
+  if (total <= 0n) {
+    bar.hidden = true;
+    return;
   }
-  if (taxTab) {
-    taxTab.classList.toggle("is-on", !onDash);
-    taxTab.setAttribute("aria-selected", onDash ? "false" : "true");
-  }
+  bar.hidden = false;
+  const table = document.createElement("table");
+  table.className = "tax-key";
+  rows.forEach((item, index) => {
+    const seg = document.createElement("span");
+    const share = Number((item.amount * 10000n) / total) / 100;
+    seg.style.width = `${rows.length === 1 ? 100 : Math.max(share, 4)}%`;
+    seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
+    bar.append(seg);
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    const swatch = document.createElement("i");
+    swatch.style.background = TAX_COLORS[index % TAX_COLORS.length];
+    name.append(swatch, document.createTextNode(withColon(item.name)));
+    const money = document.createElement("td");
+    money.textContent = `${formatAmount(item.amount.toString())} ₲`;
+    row.append(name, money);
+    table.append(row);
+  });
+  key.append(table);
+}
+
+function fillGovTable(table, rows) {
+  if (!table) return;
+  table.replaceChildren();
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    name.textContent = withColon(label);
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(name, cell);
+    table.append(row);
+  });
+}
+
+function openGamingTax(id) {
+  const play = plays.find((item) => item.id === id);
+  if (!play) return;
+  const stake = BigInt(play.amount || "0");
+  const out = BigInt(play.cashOut || "0");
+  const profit = out > stake ? out - stake : 0n;
+  const title = $("gaming-tax-title");
+  if (title) title.textContent = "Tax on gaming profits";
+  fillGovTable($("gaming-tax-who"), [
+    ["Name", play.name || ""],
+    ["Time", sessionClockTime(play.ts || Date.now())],
+    ["Date", sessionDateLong(play.ts || Date.now())],
+    ["Session no.", play.session || ""],
+  ]);
+  fillGovTable($("gaming-tax-money"), [
+    ["Cashed in", `${formatAmount(stake.toString())} ₲`],
+    ["Cashed out", `${formatAmount(out.toString())} ₲`],
+    ["Profit", `${formatAmount(profit.toString())} ₲`],
+    ["Tax on gaming profits", `${formatAmount(play.tax || "0")} ₲`],
+  ]);
+  setSide("gaming-tax-sheet", true);
 }
 
 function renderFunds() {
@@ -4466,6 +4548,7 @@ function fillTaxSheet() {
 
 function renderGovernment() {
   renderFunds();
+  renderGovAssets();
   const collected = $("tax-collected");
   if (collected) collected.textContent = `${formatAmount(taxCollected().toString())} ₲`;
   renderTaxBar();
@@ -4547,7 +4630,7 @@ function renderGovernment() {
     const spacer = document.createElement("span");
     grid.append(business, when, spacer, money);
     main.append(grid);
-    main.addEventListener("click", () => openPlayDetail(item.id));
+    main.addEventListener("click", () => openGamingTax(item.id));
     card.append(main);
     gamingList.append(card);
   });
@@ -6461,7 +6544,7 @@ document.addEventListener("pointercancel", () => {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -6517,10 +6600,10 @@ $("spend-view-back").addEventListener("click", () => {
   spendOpenId = "";
   setSide("spend-view", false);
 });
-$("view-earnings").addEventListener("click", () => openArchive("earnings"));
-$("view-assets").addEventListener("click", () => {
-  renderAssetList();
-  openArchive("assets-archive");
+$("gov-tab-assets").addEventListener("click", () => {
+  govPane = "assets";
+  renderGovernment();
+  $("main").scrollTop = 0;
 });
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
@@ -6563,7 +6646,7 @@ $("tax-sheet-sign").addEventListener("click", () => {
   if (item) showSignature(item);
 });
 $("earnings-back").addEventListener("click", () => openArchive(""));
-$("assets-back").addEventListener("click", () => openArchive(""));
+$("gaming-tax-back").addEventListener("click", () => setSide("gaming-tax-sheet", false));
 $("resort-profit").addEventListener("click", openResortPie);
 $("resort-pie-back").addEventListener("click", () => setSide("resort-pie", false));
 $("gaming-bin").addEventListener("click", () => {
