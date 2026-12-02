@@ -1128,8 +1128,8 @@ textarea {
   mask-image: url("tab-sessions.png");
 }
 .tab-resort {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   -webkit-mask-image: url("casino-tab.png");
   mask-image: url("casino-tab.png");
 }
