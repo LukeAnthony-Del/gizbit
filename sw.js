@@ -1,6 +1,5 @@
-const CACHE = "gizbit-v69";
+const CACHE = "gizbit-v70";
 const ASSETS = [
-  "./",
   "index.html",
   "styles.css",
   "app.js",
@@ -26,7 +25,17 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // Add one-by-one so a single missing asset cannot block the new SW.
+    await Promise.all(ASSETS.map(async (asset) => {
+      try {
+        await cache.add(asset);
+      } catch {
+        /* Keep installing so phones can leave a broken older cache. */
+      }
+    }));
+  })());
   self.skipWaiting();
 });
 
@@ -58,7 +67,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
   const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "69");
+  freshUrl.searchParams.set("gv", "70");
   event.respondWith(
     fetch(new Request(freshUrl, { cache: "no-store" }))
       .then((response) => {

@@ -889,11 +889,37 @@
     <p id="toast" class="toast" role="status" hidden></p>
     <noscript>Gizbit Network needs JavaScript.</noscript>
     <script>
+      // Keep tabs usable even if app.js fails to load or throws on a phone with a stale cache.
       (function () {
         var boot = document.getElementById("boot");
+        if (boot) boot.hidden = true;
         setTimeout(function () { if (boot) boot.hidden = true; }, 2500);
+        function showTab(name) {
+          if (!name) return;
+          document.querySelectorAll(".page").forEach(function (page) {
+            var on = page.id === name;
+            page.classList.toggle("is-active", on);
+            page.hidden = !on;
+          });
+          document.querySelectorAll(".tabs button").forEach(function (button) {
+            var on = button.getAttribute("data-tab") === name;
+            button.classList.toggle("is-active", on);
+            button.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          var add = document.getElementById("add-account");
+          if (add) add.hidden = name !== "balances";
+          document.body.classList.toggle("gov-theme", name === "government");
+          var main = document.getElementById("main");
+          if (main) main.scrollTop = 0;
+        }
+        window.__gizbitShowTab = showTab;
+        document.querySelectorAll(".tabs button").forEach(function (button) {
+          button.addEventListener("click", function () {
+            showTab(button.getAttribute("data-tab"));
+          });
+        });
       })();
     </script>
-    <script src="app.js"></script>
+    <script src="app.js?v=2.42.009"></script>
   </body>
 </html>
