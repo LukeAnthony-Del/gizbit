@@ -894,9 +894,28 @@
         function done() {
           if (boot) boot.hidden = true;
         }
-        addEventListener("error", done);
-        addEventListener("unhandledrejection", done);
-        setTimeout(done, 4000);
+        function heal() {
+          done();
+          if (sessionStorage.getItem("gizbit-boot-heal")) return;
+          sessionStorage.setItem("gizbit-boot-heal", "1");
+          if (!("serviceWorker" in navigator)) return;
+          navigator.serviceWorker.getRegistrations()
+            .then(function (regs) {
+              return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+            })
+            .then(function () { return caches.keys(); })
+            .then(function (keys) {
+              return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+            })
+            .then(function () { location.reload(); })
+            .catch(function () {});
+        }
+        addEventListener("error", heal);
+        addEventListener("unhandledrejection", heal);
+        setTimeout(function () {
+          if (boot && !boot.hidden) heal();
+          else done();
+        }, 4000);
       })();
     </script>
     <script src="app.js"></script>

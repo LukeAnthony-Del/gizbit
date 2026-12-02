@@ -54,6 +54,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .app {
   width: min(480px, 100%);
   height: var(--vvh, 100dvh);
+  min-height: 240px;
   margin: 0 auto;
   background: var(--paper);
   display: flex;

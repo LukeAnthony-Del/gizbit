@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.002";
+const VERSION = "2.42.003";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -7058,8 +7058,23 @@ showTab("home");
 maybeOpenLinked();
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+    reg.update().catch(() => {});
+  }).catch(() => {});
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading || sessionStorage.getItem("gizbit-sw-reload") === VERSION) return;
+    sessionStorage.setItem("gizbit-sw-reload", VERSION);
+    reloading = true;
+    location.reload();
+  });
   navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type === "sw-updated") {
+      if (sessionStorage.getItem("gizbit-sw-reload") === VERSION) return;
+      sessionStorage.setItem("gizbit-sw-reload", VERSION);
+      location.reload();
+      return;
+    }
     if (event.data?.type !== "open-request") return;
     showTab("home");
     if (assetBuys.some((item) => item.id === event.data.id && item.status === "pending")) openAssetBuy(event.data.id);
