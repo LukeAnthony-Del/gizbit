@@ -25,6 +25,7 @@ html, body { height: 100%; }
 html {
   background: #1f4d76;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: manipulation;
@@ -34,6 +35,7 @@ html {
 body {
   margin: 0;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   background: #1f4d76;
@@ -52,17 +54,12 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 [hidden] { display: none !important; }
 
 .app {
-  /* Fill the layout viewport with top/bottom anchors. Do not size from --vvh:
-     Android Chrome updates that after paint and shoves the tab bar off-screen. */
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  /* Normal document shell again. Never size this from --vvh — that made the
+     tab bar jump on Android after paint. html/body are already height 100%. */
+  position: relative;
   width: min(480px, 100%);
+  height: 100%;
   margin: 0 auto;
-  height: auto;
-  min-height: 0;
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -1199,7 +1196,7 @@ textarea {
   flex: none;
   background: #fff;
   border-top: 1px solid var(--line);
-  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
   position: relative;
