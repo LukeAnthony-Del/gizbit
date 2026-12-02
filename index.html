@@ -891,6 +891,14 @@
     <script>
       (function () {
         var boot = document.getElementById("boot");
+        function pinShell() {
+          var vv = window.visualViewport;
+          var height = vv && vv.height > 50 ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 0);
+          var top = vv && vv.height > 50 ? Math.max(0, vv.offsetTop || 0) : 0;
+          if (height) document.documentElement.style.setProperty("--vvh", Math.round(height) + "px");
+          document.documentElement.style.setProperty("--vvtop", Math.round(top) + "px");
+        }
+        pinShell();
         function done() {
           if (boot) boot.hidden = true;
         }

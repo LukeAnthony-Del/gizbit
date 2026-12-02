@@ -52,16 +52,21 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 [hidden] { display: none !important; }
 
 .app {
+  /* Fill the layout viewport with top/bottom anchors. Do not size from --vvh:
+     Android Chrome updates that after paint and shoves the tab bar off-screen. */
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
   width: min(480px, 100%);
-  height: var(--vvh, 100dvh);
-  max-height: 100svh;
-  min-height: 240px;
   margin: 0 auto;
+  height: auto;
+  min-height: 0;
   background: var(--paper);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  position: relative;
 }
 
 .top {
