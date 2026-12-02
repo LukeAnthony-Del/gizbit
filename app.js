@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.009";
+const VERSION = "2.42.010";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -3032,11 +3032,55 @@ async function messageText(data) {
   }
 }
 
+function acceptLedgerRestore(body) {
+  if (!body || !Array.isArray(body.accounts) || !body.accounts.length) return false;
+  const rev = Number.isInteger(body.rev) ? body.rev : 0;
+  if (state.accounts.length && rev <= state.rev) return false;
+  const next = body.accounts.map(sanitize).filter(Boolean);
+  if (!next.length) return false;
+  state.accounts = next;
+  if (body.settings) state.settings = normalizeSettings(body.settings);
+  state.rev = Math.max(state.rev, rev || state.rev);
+  localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
+  if (typeof body.locked === "boolean") terminalLocked = body.locked;
+  if (Array.isArray(body.requests) && body.requests.length) {
+    body.requests.forEach((item) => {
+      if (!item || typeof item.id !== "string" || requests.some((row) => row.id === item.id)) return;
+      requests.unshift(item);
+    });
+    saveRequests();
+  }
+  if (Array.isArray(body.plays) && body.plays.length) {
+    body.plays.forEach((item) => {
+      if (!item || typeof item.id !== "string" || plays.some((row) => row.id === item.id)) return;
+      plays.unshift(item);
+    });
+    localStorage.setItem(PLAYS, JSON.stringify(plays.slice(0, 40)));
+  }
+  paintLock();
+  render();
+  toast("Accounts restored");
+  return true;
+}
+
+let lastLedgerAsk = 0;
+function askLedgerRestore() {
+  if (state.accounts.length) return;
+  if (Date.now() - lastLedgerAsk < 15000) return;
+  lastLedgerAsk = Date.now();
+  publish("Need accounts", { v: 1, kind: "ledger-ask", id: uid(), ts: Date.now() }).catch(() => {});
+}
+
 async function handleMessage(data, bucket) {
   noteCursor(data);
   if (data.event && data.event !== "message") return;
   const body = decode(await messageText(data));
   if (!body || body.v !== 1) return;
+  if (body.kind === "ledger" || body.kind === "ledger-restore") {
+    if (acceptLedgerRestore(body)) bucket.restored = true;
+    return;
+  }
+  if (body.kind === "ledger-ask") return;
   if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "call", "loan-apply", "loan-pay", "tx"].includes(body.kind)) {
     lastHear = Date.now();
     paintLink();
@@ -4650,9 +4694,16 @@ async function catchUp() {
       /* Skip a line that is not a message. */
     }
   }
-  const asked = Boolean(bucket.ping || bucket.applied.length || bucket.requests);
+  if (bucket.restored) {
+    announced = true;
+    lastAnnounce = Date.now();
+  }
+  const asked = Boolean(bucket.ping || bucket.applied.length || bucket.requests || bucket.restored);
   if (!asked && announced) return;
-  if (!state.accounts.length && !bucket.applied.length && !bucket.requests) return;
+  if (!state.accounts.length && !bucket.applied.length && !bucket.requests) {
+    askLedgerRestore();
+    return;
+  }
   if (bucket.ping) await publishPong(bucket.ping);
   if (bucket.sync) showSyncing();
   try {
@@ -4689,9 +4740,12 @@ function listen() {
       }
       const bucket = { ping: false, applied: [] };
       await handleMessage(data, bucket);
-      if (!state.accounts.length) return;
+      if (!state.accounts.length) {
+        askLedgerRestore();
+        return;
+      }
       if (bucket.ping) publishPong(bucket.ping);
-      const work = Boolean(bucket.sync || bucket.applied.length || bucket.requests);
+      const work = Boolean(bucket.sync || bucket.applied.length || bucket.requests || bucket.restored);
       if (!work && (!bucket.ping || Date.now() - lastAnnounce < 40000)) return;
       if (bucket.sync) showSyncing();
       try {
@@ -6219,6 +6273,7 @@ document.querySelectorAll(".tabs button").forEach((button) => {
   });
 });
 
+try {
 $("add-account").addEventListener("click", openSheet);
 $("sheet-close").addEventListener("click", closeSheet);
 $("pass-edit").addEventListener("click", () => {
@@ -6506,6 +6561,12 @@ async function runFullSync() {
   }
 }
 $("sync-go").addEventListener("click", () => {
+  if (!state.accounts.length) {
+    lastLedgerAsk = 0;
+    askLedgerRestore();
+    toast("Asking the terminal for accounts…");
+    return;
+  }
   runFullSync();
 });
 function openSetting(id) {
@@ -7029,38 +7090,51 @@ $("filter-clear").addEventListener("click", () => {
   $("filter-sheet").hidden = true;
   renderActivity();
 });
+} catch (err) {
+  console.error(err);
+}
+
 setInterval(() => {
   paintSessionClock();
 }, 1000);
 
-bindViewport();
-stopOverscroll($("main"));
-stopOverscroll(document.querySelector(".sheet-card"));
-lockGestures();
-setupInstall();
-fillSettings();
-document.addEventListener("pointerdown", (event) => {
-  if (showAccountTrash && !event.target.closest(".acct-trash, .acct-name")) {
-    showAccountTrash = false;
-    renderRows();
-  }
-  if (!event.target.closest(".picker")) {
-    document.querySelectorAll(".picker-menu").forEach((node) => {
-      node.hidden = true;
-    });
-  }
-});
-bindBalanceColumn();
-["gizbit-network-name", "gizbit-network-pair", "gizbit-phones", "gizbit-network-device"].forEach((key) => localStorage.removeItem(key));
-$("app-version").textContent = VERSION;
-paintLock();
-absorbStoredSigns();
-render();
-showTab("home");
-maybeOpenLinked();
+try {
+  bindViewport();
+  const main = $("main");
+  if (main) stopOverscroll(main);
+  const sheetCard = document.querySelector(".sheet-card");
+  if (sheetCard) stopOverscroll(sheetCard);
+  lockGestures();
+  setupInstall();
+  fillSettings();
+  document.addEventListener("pointerdown", (event) => {
+    if (showAccountTrash && !event.target.closest(".acct-trash, .acct-name")) {
+      showAccountTrash = false;
+      renderRows();
+    }
+    if (!event.target.closest(".picker")) {
+      document.querySelectorAll(".picker-menu").forEach((node) => {
+        node.hidden = true;
+      });
+    }
+  });
+  bindBalanceColumn();
+  ["gizbit-network-name", "gizbit-network-pair", "gizbit-phones", "gizbit-network-device"].forEach((key) => localStorage.removeItem(key));
+  const versionNode = $("app-version");
+  if (versionNode) versionNode.textContent = VERSION;
+  paintLock();
+  absorbStoredSigns();
+  render();
+  showTab("home");
+  maybeOpenLinked();
+} catch (err) {
+  console.error(err);
+  try { render(); } catch { /* Keep going so restore can still run. */ }
+  try { showTab("home"); } catch { /* Inline tabs still work. */ }
+}
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type !== "open-request") return;
     showTab("home");
@@ -7072,6 +7146,7 @@ if ("serviceWorker" in navigator) {
 catchUp()
   .catch(() => setStatus("Saved on this phone. The other phone connects when this one is online."))
   .finally(() => {
+    if (!state.accounts.length) askLedgerRestore();
     maybeOpenLinked();
     listen();
   });

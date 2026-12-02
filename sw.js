@@ -1,4 +1,4 @@
-const CACHE = "gizbit-v70";
+const CACHE = "gizbit-v71";
 const ASSETS = [
   "index.html",
   "styles.css",
@@ -67,7 +67,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
   const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "70");
+  freshUrl.searchParams.set("gv", "71");
   event.respondWith(
     fetch(new Request(freshUrl, { cache: "no-store" }))
       .then((response) => {
@@ -77,6 +77,11 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        // ignoreSearch covers app.js?v=… misses after a Clear & reset / partial cache.
+        return (await caches.match(event.request, { ignoreSearch: true }))
+          || (await caches.match(url.pathname, { ignoreSearch: true }))
+          || Response.error();
+      })
   );
 });

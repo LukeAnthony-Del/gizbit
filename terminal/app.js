@@ -18,7 +18,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.36.001";
+const VERSION = "2.36.002";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -392,6 +392,28 @@ function publishPing(sync) {
   return publish(sync ? "Syncing with terminal" : "Checking accounts", payload);
 }
 
+function publishLedgerRestore() {
+  if (!ledger || !Array.isArray(ledger.accounts) || !ledger.accounts.length) return Promise.resolve();
+  const payload = {
+    v: 1,
+    kind: "ledger-restore",
+    rev: Number.isInteger(ledger.rev) ? ledger.rev : 0,
+    accounts: ledger.accounts.map((account) => ({
+      id: account.id,
+      name: account.name,
+      type: account.type,
+      bal: account.bal,
+      ph: account.ph,
+    })),
+    settings: ledger.settings,
+    locked: false,
+    requests: Array.isArray(ledger.requests) ? ledger.requests.slice(0, 20) : [],
+    plays: Array.isArray(ledger.plays) ? ledger.plays.slice(0, 12) : [],
+    ts: Date.now(),
+  };
+  return publish("Restoring accounts", payload);
+}
+
 function setLink(on) {
   const mark = $("link-mark");
   if (!mark) return;
@@ -653,6 +675,11 @@ async function handleMessage(data) {
     acceptReset(body);
     return;
   }
+  if (body.kind === "ledger-ask") {
+    publishLedgerRestore().catch(() => {});
+    return;
+  }
+  if (body.kind === "ledger-restore") return;
   if (body.kind === "ledger") acceptLedger(body);
   if (body.kind === "pong" || body.kind === "ledger") {
     lastPong = Date.now();
