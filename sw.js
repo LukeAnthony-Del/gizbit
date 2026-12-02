@@ -1,4 +1,4 @@
-const CACHE = "gizbit-v71";
+const CACHE = "gizbit-v72";
 const ASSETS = [
   "index.html",
   "styles.css",
