@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.012";
+const VERSION = "2.42.013";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -3559,7 +3559,13 @@ function spendTotal() {
 function fundsLeft() {
   const gross = fundSources().reduce((sum, item) => sum + item.amount, 0n);
   const spent = spendTotal();
-  return gross > spent ? gross - spent : 0n;
+  return gross - spent;
+}
+
+function formatFunds(value) {
+  const amount = typeof value === "bigint" ? value : BigInt(String(value || "0"));
+  if (amount < 0n) return `-${formatAmount((-amount).toString())}`;
+  return formatAmount(amount.toString());
 }
 
 function paintGovPane() {
@@ -3675,7 +3681,7 @@ function renderFunds() {
   const sources = fundSources();
   const gross = sources.reduce((sum, item) => sum + item.amount, 0n);
   const spent = spendTotal();
-  figure.textContent = `${formatAmount(fundsLeft().toString())} ₲`;
+  figure.textContent = `${formatFunds(fundsLeft())} ₲`;
   const parts = sources.filter((item) => item.amount > 0n);
   bar.replaceChildren();
   bar.hidden = !parts.length;
@@ -3787,10 +3793,6 @@ function confirmSpend() {
   const amount = floorBillion(raw);
   if (amount <= 0n) {
     error.textContent = "Funds are rounded down to 1 billion gizbits.";
-    return;
-  }
-  if (amount > fundsLeft()) {
-    error.textContent = "That is more than the funds on hand.";
     return;
   }
   const sign = cleanSign(spendInk);
