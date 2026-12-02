@@ -2349,7 +2349,7 @@ function listAsset(event) {
   saveAssets();
   renderAssetList();
   publishAssets();
-  $("asset-sheet").hidden = true;
+  setSide("asset-sheet", false);
   $("asset-form").reset();
   toast("Asset listed");
 }
@@ -3503,11 +3503,18 @@ function saveSpends() {
   localStorage.setItem(SPENDS, JSON.stringify(spends.slice(0, 80)));
 }
 
+function assetSalesTotal() {
+  const listed = new Set(assets.map((item) => item.id));
+  return assetBuys.reduce((sum, item) => {
+    if (item.status !== "done" || !listed.has(item.assetId)) return sum;
+    return sum + BigInt(item.amount || "0");
+  }, 0n);
+}
+
 function fundSources() {
-  const sales = assetBuys.reduce((sum, item) => item.status === "done" ? sum + BigInt(item.amount || "0") : sum, 0n);
   return [
     { label: "Taxes", amount: taxCollected(), color: "#8ec5ff" },
-    { label: "Asset sales", amount: sales, color: "#7dcea0" },
+    { label: "Asset sales", amount: assetSalesTotal(), color: "#7dcea0" },
   ];
 }
 
@@ -3646,17 +3653,14 @@ function renderFunds() {
   key.replaceChildren();
   const table = document.createElement("table");
   table.className = "tax-key";
-  const percents = sharePercents(sources.map((item) => item.amount));
-  sources.forEach((item, index) => {
+  sources.forEach((item) => {
     const row = document.createElement("tr");
     const name = document.createElement("td");
     const swatch = document.createElement("i");
     swatch.style.background = item.color;
     name.append(swatch, document.createTextNode(withColon(item.label)));
     const money = document.createElement("td");
-    money.textContent = gross > 0n
-      ? `${formatAmount(item.amount.toString())} ₲ (${percents[index]}%)`
-      : `${formatAmount(item.amount.toString())} ₲`;
+    money.textContent = `${formatAmount(item.amount.toString())} ₲`;
     row.append(name, money);
     table.append(row);
   });
@@ -3688,7 +3692,7 @@ function renderFunds() {
     actions.append(trash);
     const open = document.createElement("button");
     open.type = "button";
-    open.className = "log-row spend-row";
+    open.className = "spend-row";
     const who = document.createElement("span");
     who.textContent = item.name;
     const when = document.createElement("span");
@@ -3741,7 +3745,7 @@ function confirmSpend() {
   }
   const amount = floorBillion(raw);
   if (amount <= 0n) {
-    error.textContent = "Funds are rounded down to 1 billion gizbits.";
+    error.textContent = "Enter at least 1 billion gizbits.";
     return;
   }
   if (amount > fundsLeft()) {
@@ -3797,21 +3801,19 @@ function openSpend(id) {
   ].forEach(([label, value]) => {
     const row = document.createElement("tr");
     const name = document.createElement("td");
-    name.textContent = label;
+    name.textContent = withColon(label);
     const cell = document.createElement("td");
     cell.textContent = value;
     row.append(name, cell);
     table.append(row);
   });
-  setSide("spend-view", true);
-  const canvas = $("spend-sign");
-  const missing = $("spend-sign-empty");
-  const strokes = item.sign || [];
-  if (missing) missing.hidden = strokes.length > 0;
-  if (canvas) {
-    canvas.hidden = !strokes.length;
-    if (strokes.length) requestAnimationFrame(() => drawSignature(canvas, strokes));
+  const signBtn = $("spend-view-sign");
+  if (signBtn) {
+    const hasSign = cleanSign(item.sign).length > 0;
+    signBtn.hidden = !hasSign;
+    signBtn.disabled = !hasSign;
   }
+  setSide("spend-view", true);
 }
 
 function bindSpendPad() {
@@ -3942,7 +3944,7 @@ function renderEarnings() {
   const income = taxes.reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.tax || "0"), 0n);
   const vat = taxes.reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.vat || "0"), 0n);
   const gaming = plays.reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
-  const sales = assetBuys.reduce((sum, item) => item.status === "done" ? sum + BigInt(item.amount || "0") : sum, 0n);
+  const sales = assetSalesTotal();
   const rows = [
     ["Income tax", income],
     ["VAT", vat],
@@ -5487,7 +5489,7 @@ function renderResort() {
     const row = document.createElement("tr");
     if (index === all.length - 1) row.className = "is-house";
     const name = document.createElement("td");
-    name.textContent = label;
+    name.textContent = withColon(label);
     const money = document.createElement("td");
     money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -6262,7 +6264,7 @@ function setupInstall() {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "asset-sheet", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -6650,13 +6652,19 @@ $("view-taxes").addEventListener("click", () => {
   renderGovernment();
   openArchive("tax-archive");
 });
+function closeGovSheets() {
+  spendOpenId = "";
+  ["spend-new", "spend-view", "asset-sheet"].forEach((id) => setSide(id, false));
+}
 if ($("gov-tab-dash")) $("gov-tab-dash").addEventListener("click", () => {
   govPane = "dash";
+  closeGovSheets();
   renderGovernment();
   $("main").scrollTop = 0;
 });
 if ($("gov-tab-taxes")) $("gov-tab-taxes").addEventListener("click", () => {
   govPane = "taxes";
+  closeGovSheets();
   renderGovernment();
   $("main").scrollTop = 0;
 });
@@ -6677,8 +6685,13 @@ if ($("spend-view-back")) $("spend-view-back").addEventListener("click", () => {
   spendOpenId = "";
   setSide("spend-view", false);
 });
+if ($("spend-view-sign")) $("spend-view-sign").addEventListener("click", () => {
+  const item = spends.find((entry) => entry.id === spendOpenId);
+  if (item) showSignature(item);
+});
 if ($("gov-tab-assets")) $("gov-tab-assets").addEventListener("click", () => {
   govPane = "assets";
+  closeGovSheets();
   renderGovernment();
   $("main").scrollTop = 0;
 });
@@ -6750,14 +6763,12 @@ bindReviewPad();
 bindSpendPad();
 $("list-asset").addEventListener("click", () => {
   $("asset-error").textContent = "";
-  $("asset-sheet").hidden = false;
+  $("asset-form").reset();
+  setSide("asset-sheet", true);
   $("asset-name").focus();
 });
 $("asset-cancel").addEventListener("click", () => {
-  $("asset-sheet").hidden = true;
-});
-$("asset-sheet").addEventListener("click", (event) => {
-  if (event.target === $("asset-sheet")) $("asset-sheet").hidden = true;
+  setSide("asset-sheet", false);
 });
 $("asset-form").addEventListener("submit", listAsset);
 $("asset-buy-close").addEventListener("click", closeAssetBuy);
