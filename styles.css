@@ -54,6 +54,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .app {
   width: min(480px, 100%);
   height: var(--vvh, 100dvh);
+  max-height: 100svh;
   min-height: 240px;
   margin: 0 auto;
   background: var(--paper);
@@ -1190,9 +1191,10 @@ textarea {
 .tabs {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  flex: none;
   background: #fff;
   border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
 }
 .tabs button {
   position: relative;

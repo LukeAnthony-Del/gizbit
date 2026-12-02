@@ -32,7 +32,7 @@ const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm th
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.003";
+const VERSION = "2.42.004";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -6109,15 +6109,18 @@ function fillSettings() {
 function bindViewport() {
   const apply = () => {
     const viewport = window.visualViewport;
-    let height = viewport ? viewport.height : window.innerHeight;
-    let top = viewport ? viewport.offsetTop : 0;
-    // Android Chrome (Samsung and others) can report visualViewport.height as 0,
-    // which collapses .app to nothing and leaves only the navy page — looking stuck on boot.
-    if (!Number.isFinite(height) || height <= 0) {
-      height = window.innerHeight || document.documentElement.clientHeight || 1;
-      top = 0;
+    const layout = Math.min(
+      ...[window.innerHeight, document.documentElement.clientHeight]
+        .filter((value) => Number.isFinite(value) && value > 0)
+    ) || 1;
+    // Prefer the visual viewport, but never size taller than the layout viewport —
+    // an oversized --vvh pushes the tab bar below the fold on Android Chrome.
+    let height = layout;
+    let top = 0;
+    if (viewport && Number.isFinite(viewport.height) && viewport.height > 0) {
+      height = Math.min(viewport.height, layout);
+      top = Number.isFinite(viewport.offsetTop) ? Math.max(0, viewport.offsetTop) : 0;
     }
-    if (!Number.isFinite(top) || top < 0) top = 0;
     document.documentElement.style.setProperty("--vvh", `${height}px`);
     document.documentElement.style.setProperty("--vvtop", `${top}px`);
   };
