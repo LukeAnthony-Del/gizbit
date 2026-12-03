@@ -12,13 +12,15 @@ const DEFAULT_PROFIT_LOW = "25";
 const DEFAULT_PROFIT_HIGH = "40";
 const DEFAULT_PROFIT_THRESHOLD = "8000000000000";
 const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm the amount is correct and that the gizbits will be handed over as agreed.";
+const DEFAULT_TRANSFER_TERMS = "A transfer is recorded on the main phone. You confirm the amount and the account that will receive the gizbits.";
+const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm the amount and that the gizbits will be handed to the casino.";
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.36.003";
+const VERSION = "2.37.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -167,6 +169,8 @@ function defaultSettings() {
   return {
     presets: DEFAULT_PRESETS.slice(),
     terms: DEFAULT_TERMS,
+    transferTerms: DEFAULT_TRANSFER_TERMS,
+    gameTerms: DEFAULT_GAME_TERMS,
     minAmount: DEFAULT_MIN,
     maxAmount: "",
     euroRate: DEFAULT_EURO,
@@ -222,6 +226,8 @@ function normalizeSettings(value) {
   return {
     presets: presets.slice(0, 40),
     terms: String(value?.terms || DEFAULT_TERMS).slice(0, 800),
+    transferTerms: String(value?.transferTerms || value?.terms || DEFAULT_TRANSFER_TERMS).slice(0, 800),
+    gameTerms: String(value?.gameTerms || value?.terms || DEFAULT_GAME_TERMS).slice(0, 800),
     minAmount: moneyText(value?.minAmount, false) || DEFAULT_MIN,
     maxAmount: maxAmount && maxAmount !== "0" ? maxAmount : "",
     euroRate: moneyText(value?.euroRate, false) || DEFAULT_EURO,
@@ -3473,7 +3479,7 @@ function showGameTab(name) {
   $("game-tab-play").setAttribute("aria-selected", name === "play" ? "true" : "false");
   if (name === "play") {
     gamePad.size();
-    $("game-terms").textContent = activeSettings().terms;
+    $("game-terms").textContent = activeSettings().gameTerms;
   }
 }
 
@@ -3789,7 +3795,7 @@ $("send-go").addEventListener("click", () => sendGizbits());
 $("send-terms-open").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
-  $("terms-body").textContent = activeSettings().terms;
+  $("terms-body").textContent = activeSettings().transferTerms;
   $("terms").hidden = false;
 });
 $("sign-close").addEventListener("click", () => {

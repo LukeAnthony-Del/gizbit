@@ -600,7 +600,7 @@ body.gov-theme #gov-centre-tabs {
 #spend-pad { touch-action: none; }
 #spend-new,
 #spend-view,
-#asset-sheet.side-page { background: #2a2a2a; color: #f4f4f4; }
+#asset-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
 #spend-new .archive-head,
 #spend-view .archive-head,
 #asset-sheet .archive-head { background: #2a2a2a; }
@@ -1804,3 +1804,57 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 }
 .interest-stack.is-split .log-swipe { position: relative; right: auto; transform: none; }
 .roster-mark { width: 18px; height: 18px; }
+.preset-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.preset-title-row h1 { margin: 8px 0 0; }
+.preset-row { display: flex; align-items: center; gap: 8px; }
+.preset-row input { flex: 1; min-width: 0; }
+.preset-row .preset-bin {
+  display: none;
+  border: 0;
+  background: transparent;
+  color: #8e3a3a;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  place-items: center;
+}
+#preset-fields.is-bin .preset-bin { display: grid; }
+#preset-bin.is-on { color: #c0392b; }
+#asset-sheet.archive,
+#spend-new.archive,
+#spend-view.archive,
+#asset-sheet .archive-head,
+#spend-new .archive-head,
+#spend-view .archive-head,
+#asset-sheet .archive-body,
+#spend-new .archive-body,
+#spend-view .archive-body {
+  background: #2a2a2a;
+  color: #f4f4f4;
+}
+#asset-sheet h1,
+#spend-new h1,
+#spend-view h1,
+#asset-sheet .archive-back,
+#spend-new .archive-back,
+#spend-view .archive-back,
+#asset-sheet .field,
+#spend-new .field,
+#spend-view .field { color: #f4f4f4; }
+#asset-sheet input,
+#asset-sheet textarea,
+#spend-new input,
+#spend-new textarea,
+#spend-view input,
+#spend-view textarea {
+  background: #161616;
+  color: #fff;
+  border-color: #555;
+}
+#asset-sheet .btn,
+#spend-new .btn,
+#spend-view .btn { background: #111; color: #fff; }
+#asset-sheet .btn.ghost,
+#spend-new .btn.ghost,
+#spend-view .btn.ghost { background: #3d3d3d; color: #fff; }
+#spend-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }

@@ -29,10 +29,12 @@ const DEFAULT_PROFIT_LOW = "25";
 const DEFAULT_PROFIT_HIGH = "40";
 const DEFAULT_PROFIT_THRESHOLD = "8000000000000";
 const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm the amount is correct and that the gizbits will be handed over as agreed.";
+const DEFAULT_TRANSFER_TERMS = "A transfer is recorded on the main phone. You confirm the amount and the account that will receive the gizbits.";
+const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm the amount and that the gizbits will be handed to the casino.";
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.012";
+const VERSION = "2.43.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -52,6 +54,7 @@ const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
 let govPane = "dash";
 let spendBin = false;
+let presetBin = false;
 let spendInk = [];
 let spendOpenId = "";
 const loans = loadList(LOANS);
@@ -105,6 +108,8 @@ function defaultSettings() {
   return {
     presets: DEFAULT_PRESETS.slice(),
     terms: DEFAULT_TERMS,
+    transferTerms: DEFAULT_TRANSFER_TERMS,
+    gameTerms: DEFAULT_GAME_TERMS,
     minAmount: DEFAULT_MIN,
     maxAmount: "",
     euroRate: DEFAULT_EURO,
@@ -160,6 +165,8 @@ function normalizeSettings(value) {
   return {
     presets: presets.slice(0, 40),
     terms: String(value?.terms || DEFAULT_TERMS).slice(0, 800),
+    transferTerms: String(value?.transferTerms || value?.terms || DEFAULT_TRANSFER_TERMS).slice(0, 800),
+    gameTerms: String(value?.gameTerms || value?.terms || DEFAULT_GAME_TERMS).slice(0, 800),
     minAmount: moneyText(value?.minAmount, false) || DEFAULT_MIN,
     maxAmount: maxAmount && maxAmount !== "0" ? maxAmount : "",
     euroRate: moneyText(value?.euroRate, false) || DEFAULT_EURO,
@@ -2036,10 +2043,6 @@ function rosterLine(id, record, kind) {
   return li;
 }
 
-function floorFive(ts) {
-  const step = 5 * 60 * 1000;
-  return Math.floor(ts / step) * step;
-}
 
 function fillRoster(record, kind) {
   const list = $("see-roster");
@@ -2169,7 +2172,7 @@ function startSession() {
   attendReasons.forEach((text, id) => {
     if (absent.includes(id) && text) reasons[id] = text;
   });
-  sessionLive = { id: uid(), started: floorFive(Date.now()), opening: snapshotBooks(), present, absent, reasons };
+  sessionLive = { id: uid(), started: Date.now(), opening: snapshotBooks(), present, absent, reasons };
   saveSession();
   if (interest.joined) {
     interest.mark = Date.now();
@@ -2187,7 +2190,7 @@ function endSession() {
   sessions.unshift({
     id,
     started: sessionLive.started,
-    ended: floorFive(Date.now()),
+    ended: Date.now(),
     opening: sessionLive.opening,
     closing: snapshotBooks(),
     present: sessionLive.present || [],
@@ -2377,16 +2380,7 @@ function takeAssetBuy(body) {
   saveAssetBuys();
   renderRequests();
   showIncoming(`${account.name} wants to own ${asset.name}. Tap to open it.`);
-  if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker) {
-    navigator.serviceWorker.ready.then((reg) => {
-      reg.showNotification(`Asset request from ${account.name}`, {
-        body: asset.name,
-        tag: body.id,
-        renotify: true,
-        data: { id: body.id },
-      });
-    }).catch(() => {});
-  }
+  showSystemNote(body.id, `Asset request from ${account.name}`, asset.name);
 }
 
 let assetBuyId = "";
@@ -2975,6 +2969,7 @@ function render() {
   renderResort();
   renderLoans();
   fillLoanAccount();
+  sweepNotifications();
 }
 
 function showTab(name) {
@@ -3568,8 +3563,12 @@ function spendTotal() {
 
 function fundsLeft() {
   const gross = fundSources().reduce((sum, item) => sum + item.amount, 0n);
-  const spent = spendTotal();
-  return gross > spent ? gross - spent : 0n;
+  return gross - spendTotal();
+}
+
+function formatFunds(amount) {
+  if (amount < 0n) return `-${formatAmount((-amount).toString())}`;
+  return formatAmount(amount.toString());
 }
 
 function paintGovPane() {
@@ -3689,7 +3688,7 @@ function renderFunds() {
   const sources = fundSources();
   const gross = sources.reduce((sum, item) => sum + item.amount, 0n);
   const spent = spendTotal();
-  figure.textContent = `${formatAmount(fundsLeft().toString())} ₲`;
+  figure.textContent = `${formatFunds(fundsLeft())} ₲`;
   const parts = sources.filter((item) => item.amount > 0n);
   bar.replaceChildren();
   bar.hidden = !parts.length;
@@ -3795,10 +3794,6 @@ function confirmSpend() {
   const amount = floorBillion(raw);
   if (amount <= 0n) {
     error.textContent = "Enter at least 1 billion gizbits.";
-    return;
-  }
-  if (amount > fundsLeft()) {
-    error.textContent = "That is more than the funds on hand.";
     return;
   }
   const sign = cleanSign(spendInk);
@@ -5060,16 +5055,7 @@ function takeGaming(body) {
   savePlays();
   renderGaming();
   showIncoming(`${account.name} cashed in ${formatAmount(amount)} ₲. Tap to open it.`, "gaming");
-  if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker) {
-    navigator.serviceWorker.ready.then((reg) => {
-      reg.showNotification(`Cash in from ${account.name}`, {
-        body: `${formatAmount(amount)} ₲`,
-        tag: body.id,
-        renotify: true,
-        data: { id: body.id },
-      });
-    }).catch(() => {});
-  }
+  showSystemNote(body.id, `Cash in from ${account.name}`, `${formatAmount(amount)} ₲`);
   return true;
 }
 
@@ -5640,27 +5626,58 @@ function showIncoming(text, dest) {
   showBanner(text, dest);
 }
 
+function noteStillOpen(id) {
+  if (!id) return false;
+  if (requests.some((item) => item.id === id && item.status === "pending")) return true;
+  if (assetBuys.some((item) => item.id === id && item.status === "pending")) return true;
+  if (plays.some((item) => item.id === id && item.status === "review")) return true;
+  if (passNotes.some((item) => item.id === id)) return true;
+  return false;
+}
+
+function showSystemNote(id, title, body) {
+  if (!id || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then((reg) => {
+    if (!noteStillOpen(id)) return null;
+    return reg.showNotification(title, {
+      body,
+      tag: id,
+      renotify: true,
+      data: { id },
+    });
+  }).then(() => {
+    if (!noteStillOpen(id)) clearNotification(id);
+  }).catch(() => {});
+}
+
 function notifyPending(item) {
   const verb = item.op === "withdraw" ? "withdrawal" : "deposit";
   showIncoming(`${item.name} sent a ${verb}. Tap to open it.`);
-  if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
   const title = `Exchange pending from ${item.name}`;
-  navigator.serviceWorker.ready.then((reg) => {
-    reg.showNotification(title, {
-      body: `${item.op === "withdraw" ? "Withdrawal" : "Deposit"} of ${formatAmount(item.amount)} ₲`,
-      tag: item.id,
-      renotify: true,
-      data: { id: item.id },
-    });
-  }).catch(() => {});
+  showSystemNote(item.id, title, `${item.op === "withdraw" ? "Withdrawal" : "Deposit"} of ${formatAmount(item.amount)} ₲`);
+}
+
+function closeMatchedNotes(notes, id) {
+  notes.forEach((note) => {
+    const dataId = note.data && note.data.id;
+    const noteId = dataId || note.tag;
+    if (id) {
+      if (note.tag === id || dataId === id) note.close();
+      return;
+    }
+    if (noteId && !noteStillOpen(noteId)) note.close();
+  });
 }
 
 function clearNotification(id) {
   if (!navigator.serviceWorker) return;
-  navigator.serviceWorker.ready
-    .then((reg) => reg.getNotifications({ tag: id }))
-    .then((notes) => notes.forEach((note) => note.close()))
+  navigator.serviceWorker.getRegistrations()
+    .then((regs) => Promise.all(regs.map((reg) => reg.getNotifications().then((notes) => closeMatchedNotes(notes, id || "")))))
     .catch(() => {});
+}
+
+function sweepNotifications() {
+  clearNotification("");
 }
 
 function takePassword(body) {
@@ -5687,14 +5704,7 @@ function takePassword(body) {
 function notifyPass(note) {
   if (!note) return;
   showIncoming(`${note.name} changed their password. Tap to open it.`);
-  if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
-  navigator.serviceWorker.ready.then((reg) => {
-    reg.showNotification(`Password change from ${note.name}`, {
-      body: "Open the dashboard to see the new password.",
-      tag: note.id,
-      renotify: true,
-    });
-  }).catch(() => {});
+  showSystemNote(note.id, `Password change from ${note.name}`, "Open the dashboard to see the new password.");
 }
 
 function showPassNote(id) {
@@ -5783,6 +5793,7 @@ function renderRequests() {
     notify.hidden = false;
     notify.textContent = Notification.permission === "denied" ? "Notifications are blocked in iPhone Settings" : "Turn on notifications";
   }
+  sweepNotifications();
 }
 
 let decisionId = "";
@@ -6052,12 +6063,13 @@ function fillDealerRows() {
 }
 
 function presetRow(value) {
-  const label = document.createElement("label");
-  label.className = "field";
+  const row = document.createElement("div");
+  row.className = "preset-row";
   const input = document.createElement("input");
   input.inputMode = "numeric";
   input.autocomplete = "off";
   input.dataset.preset = "1";
+  input.setAttribute("aria-label", "Preset amount");
   input.value = groupDigits(String(value || ""));
   input.addEventListener("input", () => {
     placeGroupedCaret(input);
@@ -6065,22 +6077,26 @@ function presetRow(value) {
   });
   const remove = document.createElement("button");
   remove.type = "button";
-  remove.className = "btn slim";
-  remove.textContent = "Remove";
+  remove.className = "preset-bin";
+  remove.setAttribute("aria-label", "Remove amount");
+  remove.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   remove.addEventListener("click", () => {
     if (document.querySelectorAll("[data-preset]").length < 2) return;
-    label.remove();
+    row.remove();
     queueSettings();
   });
-  label.append(input, remove);
-  return label;
+  row.append(input, remove);
+  return row;
 }
 
 function fillPresetFields() {
   const box = $("preset-fields");
   if (!box || document.activeElement && box.contains(document.activeElement)) return;
   box.replaceChildren();
+  box.classList.toggle("is-bin", presetBin);
   state.settings.presets.forEach((value) => box.append(presetRow(value)));
+  const bin = $("preset-bin");
+  if (bin) bin.classList.toggle("is-on", presetBin);
 }
 
 function setGrouped(id, value) {
@@ -6154,6 +6170,8 @@ function commitSettings() {
     next.euroRate = euroRate;
   }
   if ($("terms-text")) next.terms = $("terms-text").value.trim().slice(0, 800) || DEFAULT_TERMS;
+  if ($("transfer-terms")) next.transferTerms = $("transfer-terms").value.trim().slice(0, 800) || DEFAULT_TRANSFER_TERMS;
+  if ($("game-terms")) next.gameTerms = $("game-terms").value.trim().slice(0, 800) || DEFAULT_GAME_TERMS;
   if ($("tax-terms")) next.taxTerms = $("tax-terms").value.trim().slice(0, 400) || DEFAULT_TAX_TERMS;
   if ($("loan-terms")) next.loanTerms = $("loan-terms").value.trim().slice(0, 400) || DEFAULT_LOAN_TERMS;
   if ($("bank-limit")) {
@@ -6196,6 +6214,10 @@ function fillSettings() {
   setGrouped("bank-limit", state.settings.bankLimit);
   const terms = $("terms-text");
   if (terms && document.activeElement !== terms) terms.value = state.settings.terms;
+  const transferTerms = $("transfer-terms");
+  if (transferTerms && document.activeElement !== transferTerms) transferTerms.value = state.settings.transferTerms;
+  const gameTerms = $("game-terms");
+  if (gameTerms && document.activeElement !== gameTerms) gameTerms.value = state.settings.gameTerms;
   const taxTerms = $("tax-terms");
   if (taxTerms && document.activeElement !== taxTerms) taxTerms.value = state.settings.taxTerms;
   const loanTerms = $("loan-terms");
@@ -6311,7 +6333,7 @@ function setupInstall() {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "asset-sheet", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "asset-sheet", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -6625,13 +6647,8 @@ $("sync-go").addEventListener("click", () => {
   }
   runFullSync();
 });
-if ($("repair-phone")) {
-  $("repair-phone").addEventListener("click", () => {
-    if (typeof window.__gizbitRepairPhone === "function") window.__gizbitRepairPhone();
-  });
-}
 function openSetting(id) {
-  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-dealers"].forEach((name) => setSide(name, name === id));
+  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((name) => setSide(name, name === id));
   fillSettings();
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
@@ -6639,14 +6656,12 @@ $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
 $("open-terms").addEventListener("click", () => openSetting("set-terms"));
 $("open-roles").addEventListener("click", () => openSetting("set-roles"));
 $("open-marks").addEventListener("click", () => openSetting("set-marks"));
-$("open-dealers").addEventListener("click", () => openSetting("set-dealers"));
 [
   ["presets-back", "set-presets"],
   ["taxes-back", "set-taxes"],
   ["terms-back", "set-terms"],
   ["roles-back", "set-roles"],
   ["marks-back", "set-marks"],
-  ["dealers-back", "set-dealers"],
 ].forEach(([id, page]) => {
   $(id).addEventListener("click", () => {
     commitSettings();
@@ -6657,6 +6672,14 @@ $("preset-add").addEventListener("click", () => {
   $("preset-fields").append(presetRow(state.settings.minAmount || DEFAULT_MIN));
   queueSettings();
 });
+if ($("preset-bin")) {
+  $("preset-bin").addEventListener("click", () => {
+    presetBin = !presetBin;
+    const box = $("preset-fields");
+    if (box) box.classList.toggle("is-bin", presetBin);
+    $("preset-bin").classList.toggle("is-on", presetBin);
+  });
+}
 ["min-amount", "euro-rate", "vat-rate", "profit-low", "profit-high", "profit-threshold", "gaming-tax", "casino-cut", "bank-limit"].forEach((id) => {
   const node = $(id);
   if (!node) return;
@@ -6666,7 +6689,7 @@ $("preset-add").addEventListener("click", () => {
   });
   node.addEventListener("change", commitSettings);
 });
-["terms-text", "tax-terms"].forEach((id) => {
+["terms-text", "transfer-terms", "game-terms", "tax-terms", "loan-terms"].forEach((id) => {
   const node = $(id);
   if (!node) return;
   node.addEventListener("input", queueSettings);
