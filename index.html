@@ -568,9 +568,13 @@
             <button type="button" id="tax-review-approve-sign" class="btn">Approve signature</button>
           </div>
           <div id="tax-review-own" hidden>
-            <p class="tax-kicker">Your signature</p>
-            <canvas id="tax-review-pad" class="sign-view"></canvas>
-            <button type="button" id="tax-review-clear" class="btn ghost">Clear</button>
+            <div class="sign-block">
+              <div class="sign-head">
+                <p class="tax-kicker">Your signature</p>
+                <button type="button" id="tax-review-clear" class="pad-clear" aria-label="Clear signature">×</button>
+              </div>
+              <canvas id="tax-review-pad" class="sign-view"></canvas>
+            </div>
             <button type="button" id="tax-review-done" class="btn">Done</button>
           </div>
           <div id="tax-review-nav" hidden>
@@ -578,6 +582,66 @@
           </div>
         </div>
       </section>
+    <section id="asset-sheet" class="side-page above" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="asset-cancel" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>List asset</h1>
+      </div>
+      <div class="archive-body">
+        <form id="asset-form">
+          <label class="field"><span>Asset name</span><input id="asset-name" maxlength="40" autocomplete="off" /></label>
+          <label class="field"><span>Asset description</span><textarea id="asset-note" rows="3" maxlength="200"></textarea></label>
+          <label class="field"><span>Asking price</span><input id="asset-price" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+          <p id="asset-error" class="error" role="status"></p>
+          <button type="submit" class="btn">Save and list</button>
+        </form>
+      </div>
+    </section>
+    <section id="spend-new" class="side-page above" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="spend-new-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>New Government expense</h1>
+      </div>
+      <div class="archive-body">
+        <label class="field"><span>Name of expense</span><input id="spend-name" maxlength="40" autocomplete="off" /></label>
+        <label class="field"><span>Expense description</span><textarea id="spend-note" maxlength="160" rows="3"></textarea></label>
+        <label class="field"><span>Funds allocated</span><input id="spend-amount" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+        <div class="sign-block">
+          <div class="sign-head">
+            <p class="field"><span>Signature</span></p>
+            <button type="button" id="spend-clear" class="pad-clear" aria-label="Clear signature">×</button>
+          </div>
+          <canvas id="spend-pad" class="sign-view"></canvas>
+        </div>
+        <p id="spend-error" class="error" role="status"></p>
+        <button type="button" id="spend-confirm" class="btn">Confirm</button>
+      </div>
+    </section>
+    <section id="spend-view" class="side-page above" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="spend-view-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1 id="spend-view-name">Expense</h1>
+      </div>
+      <div class="archive-body">
+        <table class="play-table" id="spend-view-table"></table>
+        <button type="button" id="spend-view-sign" class="btn ghost" hidden>Signature</button>
+      </div>
+    </section>
     </div>
 
     <div id="sheet" class="sheet" hidden>
@@ -612,17 +676,6 @@
       </div>
     </div>
 
-    <div id="asset-sheet" class="sheet" hidden>
-      <form id="asset-form" class="sheet-card">
-        <h2>List asset</h2>
-        <label class="field"><span>Asset name</span><input id="asset-name" maxlength="40" autocomplete="off" /></label>
-        <label class="field"><span>Asset description</span><textarea id="asset-note" rows="3" maxlength="200"></textarea></label>
-        <label class="field"><span>Asking price</span><input id="asset-price" inputmode="numeric" autocomplete="off" /></label>
-        <p id="asset-error" class="error" role="status"></p>
-        <button type="submit" class="btn">Save and list</button>
-        <button type="button" id="asset-cancel" class="btn ghost">Cancel</button>
-      </form>
-    </div>
 
     <div id="asset-buy" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="asset-buy-title">
@@ -768,43 +821,6 @@
       <div class="archive-body">
         <p class="quiet">Tick the dealers. The default one is used when a tip is added.</p>
         <div id="dealer-rows"></div>
-      </div>
-    </section>
-    <section id="spend-new" class="side-page" aria-hidden="true">
-      <div class="archive-head">
-        <button type="button" id="spend-new-back" class="side-back">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Back
-        </button>
-        <h1>New Government expense</h1>
-      </div>
-      <div class="archive-body">
-        <label class="field"><span>Name of expense</span><input id="spend-name" maxlength="40" autocomplete="off" /></label>
-        <label class="field"><span>Expense description</span><textarea id="spend-note" maxlength="160" rows="3"></textarea></label>
-        <label class="field"><span>Funds allocated</span><input id="spend-amount" inputmode="numeric" autocomplete="off" /></label>
-        <label class="field"><span>Signature</span><canvas id="spend-pad" class="sign-view"></canvas></label>
-        <button type="button" id="spend-clear" class="btn ghost">Clear</button>
-        <p id="spend-error" class="error" role="status"></p>
-        <button type="button" id="spend-confirm" class="btn">Confirm</button>
-      </div>
-    </section>
-    <section id="spend-view" class="side-page" aria-hidden="true">
-      <div class="archive-head">
-        <button type="button" id="spend-view-back" class="side-back">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Back
-        </button>
-        <h1 id="spend-view-name">Expense</h1>
-      </div>
-      <div class="archive-body">
-        <table class="play-table" id="spend-view-table"></table>
-        <p class="field"><span>Signature</span></p>
-        <canvas id="spend-sign" class="sign-view"></canvas>
-        <p id="spend-sign-empty" class="quiet" hidden>No signature was saved.</p>
       </div>
     </section>
     <div id="dealer-pick" class="sheet" hidden>

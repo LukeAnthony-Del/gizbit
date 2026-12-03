@@ -565,6 +565,8 @@ body.gov-theme #gov-centre-tabs {
 #spend-list.is-bin .swipe-actions { display: flex; }
 #spend-list.is-bin .spend-row { transform: translateX(56px); }
 .spend-row {
+  position: relative;
+  z-index: 1;
   width: 100%;
   border: 0;
   background: #161616;
@@ -596,6 +598,52 @@ body.gov-theme #gov-centre-tabs {
   bottom: calc(134px + env(safe-area-inset-bottom));
 }
 #spend-pad { touch-action: none; }
+#spend-new,
+#spend-view,
+#asset-sheet.side-page { background: #2a2a2a; color: #f4f4f4; }
+#spend-new .archive-head,
+#spend-view .archive-head,
+#asset-sheet .archive-head { background: #2a2a2a; }
+#spend-new h1,
+#spend-view h1,
+#asset-sheet h1,
+#spend-new .side-back,
+#spend-view .side-back,
+#asset-sheet .side-back { color: #fff; }
+#spend-new .field,
+#spend-view .field,
+#asset-sheet .field { color: #f4f4f4; }
+#spend-new input,
+#spend-new textarea,
+#asset-sheet input,
+#asset-sheet textarea {
+  background: #161616;
+  color: #fff;
+  border-color: #555;
+}
+#spend-new .btn,
+#spend-view .btn,
+#asset-sheet .btn { background: #111; color: #fff; }
+#spend-new .btn.ghost,
+#spend-view .btn.ghost,
+#asset-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
+#spend-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
+.sign-block { display: grid; gap: 8px; margin-top: 8px; }
+.sign-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sign-head .field,
+.sign-head .tax-kicker { margin: 0; }
+.pad-clear {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
 .gov-kicker { margin: 0; color: #c8c8c8; font-size: 13px; font-weight: 700; }
 .gov-figure {
   margin: 2px 0 6px;
@@ -1302,7 +1350,7 @@ textarea {
 .resort-stats { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: #fff; }
 .resort-stats td { padding: 10px 12px; border: 1px solid #d5dee7; font-weight: 700; color: var(--navy); }
 .resort-stats td:last-child { text-align: right; }
-.resort-stats tr.is-house td { color: #9aa6b2; font-weight: 700; }
+.resort-stats tr.is-house td { background: #e8edf2; color: var(--navy); font-weight: 700; }
 .resort-list-head { display: flex; align-items: center; justify-content: space-between; }
 .resort-list-head h2 { margin: 0; font-size: 18px; }
 #resort .head-bin { color: var(--navy); }
@@ -1585,8 +1633,25 @@ textarea {
 .attend-row .sq.absent { background: #f8dcd8; box-shadow: inset 0 0 0 2px #c0392b; }
 .attend-row .sq.present[aria-pressed="true"] { background: #1f7a3a; box-shadow: none; }
 .attend-row .sq.absent[aria-pressed="true"] { background: #c0392b; box-shadow: none; }
-.tax-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: #3a3a3a; }
-.tax-bar button { display: block; height: 100%; min-width: 8px; padding: 0; border: 0; }
+.tax-bar {
+  display: flex;
+  align-items: stretch;
+  height: 18px;
+  min-height: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #3a3a3a;
+}
+.tax-bar > * {
+  display: block;
+  height: 18px;
+  min-width: 8px;
+  padding: 0;
+  border: 0;
+  box-sizing: border-box;
+}
+.tax-bar button { cursor: pointer; }
+#resort .tax-bar { background: #d5dee7; }
 .tax-bar-key { margin-top: 8px; }
 .tax-key { width: 100%; border-collapse: collapse; }
 .tax-key td { border: 1px solid #555; padding: 6px 8px; color: #f4f4f4; font-size: 13px; font-weight: 700; }
