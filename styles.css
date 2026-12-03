@@ -1137,6 +1137,7 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   border: 1px dashed var(--line);
   border-radius: 12px;
   background: #fff;
+  touch-action: none;
 }
 .add-account { width: 100%; margin: 16px 0 8px; }
 .request.is-password { position: relative; padding-right: 64px; }
@@ -1346,7 +1347,21 @@ textarea {
 .sync-track span { display: block; height: 100%; width: 0; background: var(--navy); transition: width 0.7s linear; }
 .sync-left { font-size: 16px; font-weight: 700; color: var(--muted); }
 .resort-kicker { margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; }
-.resort-figure { margin: 2px 0 8px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 34px; font-weight: 800; color: var(--navy); text-align: left; }
+.resort-figure {
+  display: block;
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--navy);
+  text-align: left;
+}
 .resort-stats { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: #fff; }
 .resort-stats td { padding: 10px 12px; border: 1px solid #d5dee7; font-weight: 700; color: var(--navy); }
 .resort-stats td:last-child { text-align: right; }
@@ -1651,7 +1666,10 @@ textarea {
   box-sizing: border-box;
 }
 .tax-bar button { cursor: pointer; }
-#resort .tax-bar { background: #d5dee7; }
+#resort .tax-bar { display: flex; height: 18px; min-height: 18px; background: #d5dee7; }
+#resort .tax-bar > span { display: block; height: 18px; min-height: 18px; }
+#spend-new .archive-body { scroll-behavior: smooth; transition: padding-bottom 0.28s ease; }
+#spend-new.is-typing .archive-body { padding-bottom: min(42vh, 280px); }
 .tax-bar-key { margin-top: 8px; }
 .tax-key { width: 100%; border-collapse: collapse; }
 .tax-key td { border: 1px solid #555; padding: 6px 8px; color: #f4f4f4; font-size: 13px; font-weight: 700; }

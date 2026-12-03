@@ -34,7 +34,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.000";
+const VERSION = "2.43.001";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -764,12 +764,16 @@ function signSpace(strokes) {
 }
 
 function drawSignature(canvas, strokes) {
-  const cssWidth = canvas.clientWidth || 320;
-  const cssHeight = canvas.clientHeight || 180;
+  const cssWidth = canvas.clientWidth || canvas.offsetWidth || 320;
+  const cssHeight = canvas.clientHeight || canvas.offsetHeight || 180;
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
   const ctx = canvas.getContext("2d");
-  canvas.width = Math.round(cssWidth * ratio);
-  canvas.height = Math.round(cssHeight * ratio);
+  const nextW = Math.max(1, Math.round(cssWidth * ratio));
+  const nextH = Math.max(1, Math.round(cssHeight * ratio));
+  if (canvas.width !== nextW || canvas.height !== nextH) {
+    canvas.width = nextW;
+    canvas.height = nextH;
+  }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
   ctx.strokeStyle = "#173a5a";
@@ -1664,6 +1668,8 @@ function setSide(id, on) {
   if (!node) return;
   node.classList.toggle("is-open", on);
   node.setAttribute("aria-hidden", on ? "false" : "true");
+  if (on) node.removeAttribute("inert");
+  else node.setAttribute("inert", "");
 }
 
 function closeArchives() {
@@ -4394,6 +4400,7 @@ function bindReviewPad() {
   const canvas = $("tax-review-pad");
   if (!canvas || canvas.dataset.bound) return;
   canvas.dataset.bound = "1";
+  canvas.style.touchAction = "none";
   let drawing = false;
   let stroke = [];
   const point = (event) => {
@@ -4402,21 +4409,31 @@ function bindReviewPad() {
     const y = Math.round(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 999);
     return [Math.max(0, Math.min(999, x)), Math.max(0, Math.min(999, y))];
   };
+  const addSamples = (event) => {
+    const samples = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [event];
+    const list = samples.length ? samples : [event];
+    list.forEach((sample) => {
+      const [x, y] = point(sample);
+      stroke.push(x, y);
+    });
+  };
   canvas.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    canvas.setPointerCapture(event.pointerId);
+    if (event.cancelable) event.preventDefault();
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* A synthetic tap still draws. */ }
     drawing = true;
     const [x, y] = point(event);
     stroke = [x, y, x, y];
+    addSamples(event);
     reviewInk.push(stroke);
     drawSignature(canvas, reviewInk);
-  });
+  }, { passive: false });
   canvas.addEventListener("pointermove", (event) => {
     if (!drawing) return;
-    const [x, y] = point(event);
-    stroke.push(x, y);
+    if (event.cancelable) event.preventDefault();
+    addSamples(event);
     drawSignature(canvas, reviewInk);
-  });
+  }, { passive: false });
   const stop = () => {
     drawing = false;
     stroke = [];
@@ -4452,7 +4469,12 @@ function paintReviewChrome() {
   if (taxReviewStep === 5) {
     bindReviewPad();
     const pad = $("tax-review-pad");
-    if (pad) drawSignature(pad, reviewInk);
+    if (pad) {
+      requestAnimationFrame(() => {
+        drawSignature(pad, reviewInk);
+        revealField(pad, 20);
+      });
+    }
   }
 }
 
@@ -5468,11 +5490,13 @@ function openPlayDetail(id) {
   setSide("play-sheet", true);
 }
 
-function houseTake(play) {
+function houseNet(play) {
   if (!play || play.status !== "out") return 0n;
-  const inn = BigInt(play.amount || "0");
-  const out = BigInt(play.cashOut || "0");
-  return inn > out ? inn - out : 0n;
+  return looseBig(play.amount) - looseBig(play.cashOut);
+}
+
+function moneySize(amount) {
+  return amount < 0n ? -amount : amount;
 }
 
 function renderResort() {
@@ -5483,34 +5507,45 @@ function renderResort() {
   const empty = $("resort-empty");
   if (!figure || !bar || !rows || !list || !empty) return;
   const finished = plays.filter((play) => play.status === "out");
-  const profit = finished.reduce((sum, play) => sum + houseTake(play), 0n);
-  figure.textContent = `${formatAmount(profit.toString())} ₲`;
+  const profit = finished.reduce((sum, play) => sum + houseNet(play), 0n);
+  figure.textContent = `${formatFunds(profit)} ₲`;
   const byName = new Map();
   finished.forEach((play) => {
-    const take = houseTake(play);
-    if (take <= 0n) return;
+    const net = houseNet(play);
+    if (net === 0n) return;
     const key = play.accountId || play.name;
     const current = byName.get(key) || { name: play.name || "Account", amount: 0n };
-    current.amount += take;
+    current.amount += net;
     byName.set(key, current);
   });
-  const slices = [...byName.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+  const slices = [...byName.values()].sort((a, b) => {
+    const left = moneySize(a.amount);
+    const right = moneySize(b.amount);
+    if (left < right) return 1;
+    if (left > right) return -1;
+    return 0;
+  });
   bar.replaceChildren();
-  if (!slices.length) bar.hidden = true;
-  else {
-    bar.hidden = false;
-    const total = slices.reduce((sum, slice) => sum + slice.amount, 0n);
+  bar.hidden = false;
+  if (slices.length) {
+    const total = slices.reduce((sum, slice) => sum + moneySize(slice.amount), 0n);
     slices.forEach((slice, index) => {
       const seg = document.createElement("span");
-      sizeBarPiece(seg, slice.amount, total, slices.length === 1);
+      sizeBarPiece(seg, moneySize(slice.amount), total, slices.length === 1);
       seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
       bar.append(seg);
     });
+  } else if (finished.length) {
+    const seg = document.createElement("span");
+    seg.style.flex = "1 0 0";
+    seg.style.width = "100%";
+    seg.style.background = "#9fb4c8";
+    bar.append(seg);
   }
-  const disbursed = plays.filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + BigInt(play.amount || "0"), 0n);
-  const received = finished.reduce((sum, play) => sum + BigInt(play.cashOut || "0"), 0n);
-  const tax = finished.reduce((sum, play) => sum + BigInt(play.tax || "0"), 0n);
-  const tips = finished.reduce((sum, play) => sum + BigInt(play.tip || "0"), 0n);
+  const disbursed = plays.filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + looseBig(play.amount), 0n);
+  const received = finished.reduce((sum, play) => sum + looseBig(play.cashOut), 0n);
+  const tax = finished.reduce((sum, play) => sum + looseBig(play.tax), 0n);
+  const tips = finished.reduce((sum, play) => sum + looseBig(play.tip), 0n);
   rows.replaceChildren();
   [
     ["Money received", disbursed],
@@ -5524,7 +5559,7 @@ function renderResort() {
     const name = document.createElement("td");
     name.textContent = withColon(label);
     const money = document.createElement("td");
-    money.textContent = `${formatAmount(amount.toString())} ₲`;
+    money.textContent = `${index === all.length - 1 ? formatFunds(amount) : formatAmount(amount.toString())} ₲`;
     row.append(name, money);
     rows.append(row);
   });
@@ -5553,7 +5588,7 @@ function renderResort() {
     when.textContent = sessionDateLong(play.ts || Date.now());
     const money = document.createElement("strong");
     if (play.status === "out") {
-      const delta = BigInt(play.cashOut || "0") - BigInt(play.amount || "0");
+      const delta = looseBig(play.cashOut) - looseBig(play.amount);
       if (delta > 0n) {
         money.textContent = `+${formatAmount(delta.toString())} ₲`;
         money.classList.add("is-win");
@@ -5579,14 +5614,20 @@ function openResortPie() {
   if (!pie || !key || !empty) return;
   const byName = new Map();
   plays.forEach((play) => {
-    const take = houseTake(play);
-    if (take <= 0n) return;
+    const net = houseNet(play);
+    if (net === 0n) return;
     const id = play.accountId || play.name;
     const current = byName.get(id) || { name: play.name || "Account", amount: 0n };
-    current.amount += take;
+    current.amount += net;
     byName.set(id, current);
   });
-  const slices = [...byName.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+  const slices = [...byName.values()].sort((a, b) => {
+    const left = moneySize(a.amount);
+    const right = moneySize(b.amount);
+    if (left < right) return 1;
+    if (left > right) return -1;
+    return 0;
+  });
   key.replaceChildren();
   if (!slices.length) {
     pie.hidden = true;
@@ -5596,7 +5637,7 @@ function openResortPie() {
   }
   empty.hidden = true;
   pie.hidden = false;
-  const percents = sharePercents(slices.map((slice) => slice.amount));
+  const percents = sharePercents(slices.map((slice) => moneySize(slice.amount)));
   let cursor = 0;
   const stops = [];
   slices.forEach((slice, index) => {
@@ -5610,7 +5651,7 @@ function openResortPie() {
     const label = document.createElement("span");
     label.textContent = withColon(slice.name);
     const share = document.createElement("strong");
-    share.textContent = `${formatAmount(slice.amount.toString())} ₲`;
+    share.textContent = `${formatFunds(slice.amount)} ₲`;
     row.append(swatch, label, share);
     key.append(row);
   });
@@ -6231,24 +6272,230 @@ function fillSettings() {
   fillDealerRows();
 }
 
+function revealField(node, extra = 72) {
+  if (!(node instanceof HTMLElement)) return;
+  const scroller = node.closest(".archive-body") || node.closest("main");
+  const run = () => {
+    if (window.scrollY) window.scrollTo(0, 0);
+    const viewport = window.visualViewport;
+    const viewTop = viewport ? viewport.offsetTop : 0;
+    const viewBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    const rect = node.getBoundingClientRect();
+    let delta = 0;
+    if (rect.bottom + extra > viewBottom) delta = rect.bottom + extra - viewBottom;
+    else if (rect.top < viewTop + 12) delta = rect.top - (viewTop + 12);
+    if (!delta || !scroller) return;
+    scroller.scrollBy({ top: delta, behavior: "smooth" });
+  };
+  run();
+  setTimeout(run, 280);
+}
+
+function fieldPanel(field) {
+  return field.closest(".archive.is-open, .side-page.is-open, .interest-page.is-open, .sheet:not([hidden]), .page.is-active");
+}
+
+function usableFields(panel) {
+  return [...panel.querySelectorAll("input, textarea, select")].filter((node) => {
+    if (node.disabled || node.readOnly) return false;
+    if (node.closest("[hidden]")) return false;
+    const overlay = node.closest(".archive, .side-page, .interest-page");
+    if (overlay && !overlay.classList.contains("is-open")) return false;
+    if (overlay && overlay !== panel && !panel.contains(overlay)) return false;
+    const type = (node.getAttribute("type") || "").toLowerCase();
+    if (["hidden", "checkbox", "radio", "button", "submit", "file"].includes(type)) return false;
+    const style = getComputedStyle(node);
+    return style.display !== "none" && style.visibility !== "hidden";
+  });
+}
+
+function bindFieldKeys() {
+  document.addEventListener("keydown", (event) => {
+    const moving = event.key === "Enter" || event.key === "Next" || event.key === "Go" || event.key === "Done";
+    if (!moving) return;
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement)) return;
+    const panel = fieldPanel(field);
+    if (!panel) return;
+    const fields = usableFields(panel);
+    const index = fields.indexOf(field);
+    if (index < 0) return;
+    const next = fields[index + 1];
+    if (next) {
+      if (field instanceof HTMLTextAreaElement && event.key === "Enter") return;
+      event.preventDefault();
+      next.focus();
+      revealField(next, panel.id === "spend-new" ? 120 : 72);
+      return;
+    }
+    if (field instanceof HTMLTextAreaElement && event.key === "Enter") return;
+    event.preventDefault();
+    const submit = field.form && field.form.querySelector("button[type=submit], input[type=submit]");
+    if (submit && panel.contains(submit) && field instanceof HTMLInputElement) {
+      field.form.requestSubmit();
+      return;
+    }
+    field.blur();
+    window.scrollTo(0, 0);
+  });
+  document.addEventListener("focusin", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLElement)) return;
+    const closed = field.closest(".archive, .side-page, .interest-page");
+    if (closed && !closed.classList.contains("is-open")) {
+      field.blur();
+      window.scrollTo(0, 0);
+    }
+  });
+}
+
+function bindSpendScroll() {
+  const page = $("spend-new");
+  if (!page) return;
+  page.addEventListener("focusin", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement)) return;
+    page.classList.add("is-typing");
+    revealField(field, 120);
+  });
+  page.addEventListener("focusout", () => {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (active && page.contains(active) && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return;
+      page.classList.remove("is-typing");
+    }, 180);
+  });
+  const pad = $("spend-pad");
+  if (pad) {
+    pad.addEventListener("pointerdown", () => {
+      page.classList.add("is-typing");
+      revealField(pad, 28);
+    });
+  }
+}
+
+function sealClosedLayers() {
+  document.querySelectorAll(".archive, .side-page, .interest-page").forEach((node) => {
+    if (node.classList.contains("is-open")) node.removeAttribute("inert");
+    else node.setAttribute("inert", "");
+  });
+}
+
+let backArmed = false;
+let closingFromBack = false;
+
+function layerOpen(node) {
+  if (!node || node.id === "syncing") return false;
+  if (node.classList.contains("sheet")) return !node.hidden;
+  if (node.classList.contains("archive") || node.classList.contains("side-page") || node.classList.contains("interest-page")) {
+    return node.classList.contains("is-open");
+  }
+  return false;
+}
+
+function topOpenLayer() {
+  const open = [...document.querySelectorAll(".sheet, .archive.is-open, .side-page.is-open, .interest-page.is-open")].filter(layerOpen);
+  open.sort((a, b) => (Number(getComputedStyle(a).zIndex) || 0) - (Number(getComputedStyle(b).zIndex) || 0));
+  return open[open.length - 1] || null;
+}
+
+function armBack() {
+  if (backArmed || closingFromBack || !topOpenLayer()) return;
+  backArmed = true;
+  try {
+    history.pushState({ gizbitBack: 1 }, "");
+  } catch {
+    backArmed = false;
+  }
+}
+
+function disarmBack() {
+  if (closingFromBack || topOpenLayer() || !backArmed) return;
+  backArmed = false;
+  if (history.state && history.state.gizbitBack) {
+    closingFromBack = true;
+    history.back();
+  }
+}
+
+function closeLayer(node) {
+  if (!node) return;
+  if (node.id === "tax-sheet") {
+    if (taxReviewStep && reviewBackup) {
+      const index = taxes.findIndex((entry) => entry.id === reviewBackup.id);
+      if (index >= 0) taxes[index] = reviewBackup;
+      saveTaxes();
+    }
+    reviewBackup = null;
+    taxReviewStep = 0;
+    taxEditing = false;
+    taxSheetId = "";
+    setSide("tax-sheet", false);
+    renderGovernment();
+    return;
+  }
+  if (node.id === "play-sheet") playOpenId = "";
+  if (node.id === "spend-view") spendOpenId = "";
+  if (node.classList.contains("sheet")) {
+    node.hidden = true;
+    return;
+  }
+  setSide(node.id, false);
+}
+
+function watchLayers() {
+  const root = document.querySelector(".app") || document.body;
+  const observer = new MutationObserver(() => {
+    if (closingFromBack) return;
+    if (topOpenLayer()) armBack();
+    else disarmBack();
+  });
+  observer.observe(root, { attributes: true, subtree: true, attributeFilter: ["class", "hidden"] });
+  window.addEventListener("popstate", () => {
+    if (closingFromBack) {
+      closingFromBack = false;
+      return;
+    }
+    backArmed = false;
+    const node = topOpenLayer();
+    if (!node) return;
+    closingFromBack = true;
+    closeLayer(node);
+    queueMicrotask(() => {
+      closingFromBack = false;
+      if (topOpenLayer()) armBack();
+    });
+  });
+}
+
 function bindViewport() {
+  let pinning = false;
+  const pin = () => {
+    if (pinning) return;
+    const viewport = window.visualViewport;
+    if (!window.scrollY && !(viewport && viewport.offsetTop > 0)) return;
+    pinning = true;
+    window.scrollTo(0, 0);
+    pinning = false;
+  };
   const apply = () => {
     const viewport = window.visualViewport;
     let height = viewport ? viewport.height : window.innerHeight;
-    let top = viewport ? viewport.offsetTop : 0;
     // Avoid --vvh:0 which collapses the shell on some Android Chrome builds.
     if (!Number.isFinite(height) || height <= 0) {
       height = window.innerHeight || document.documentElement.clientHeight || 1;
-      top = 0;
     }
-    if (!Number.isFinite(top) || top < 0) top = 0;
-    document.documentElement.style.setProperty("--vvh", `${height}px`);
-    document.documentElement.style.setProperty("--vvtop", `${top}px`);
+    document.documentElement.style.setProperty("--vvh", `${Math.round(height)}px`);
+    document.documentElement.style.setProperty("--vvtop", "0px");
+    pin();
   };
   apply();
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", apply);
-    window.visualViewport.addEventListener("scroll", apply);
+    window.visualViewport.addEventListener("scroll", () => {
+      pin();
+      apply();
+    });
   }
   window.addEventListener("resize", apply);
 }
@@ -6259,6 +6506,8 @@ function stopOverscroll(scroller) {
     if (event.touches.length === 1) startY = event.touches[0].clientY;
   }, { passive: true });
   scroller.addEventListener("touchmove", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target && target.closest(".sign-view, canvas")) return;
     if (event.touches.length > 1) {
       if (event.cancelable) event.preventDefault();
       return;
@@ -7193,6 +7442,10 @@ setInterval(() => {
 
 try {
   bindViewport();
+  sealClosedLayers();
+  bindFieldKeys();
+  bindSpendScroll();
+  watchLayers();
   const main = $("main");
   if (main) stopOverscroll(main);
   const sheetCard = document.querySelector(".sheet-card");
