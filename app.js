@@ -34,7 +34,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.001";
+const VERSION = "2.43.002";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -4291,6 +4291,12 @@ function paintIdentity(item) {
   const box = $("tax-sheet-meta");
   if (!box) return;
   box.replaceChildren(identityTable(item, taxReviewStep === 1));
+  if (taxReviewStep === 1) {
+    const note = document.createElement("p");
+    note.className = "quiet";
+    note.textContent = "Check these details, then tap Next to see the products and amounts.";
+    box.append(note);
+  }
 }
 
 function paintReviewDots() {
@@ -6971,12 +6977,10 @@ function openArchive(id) {
   playOpenId = "";
   setSide("tax-sheet", false);
   setSide("play-sheet", false);
+  // Use setSide so opening clears inert. Leaving inert on made Tax returns
+  // look open while Back and every return card ignored taps.
   ["tax-archive", "earnings", "assets-archive", "gaming-archive"].forEach((name) => {
-    const node = $(name);
-    if (!node) return;
-    const on = name === id;
-    node.classList.toggle("is-open", on);
-    node.setAttribute("aria-hidden", on ? "false" : "true");
+    setSide(name, name === id);
   });
 }
 $("view-taxes").addEventListener("click", () => {
