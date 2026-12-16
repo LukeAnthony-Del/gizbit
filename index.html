@@ -22,37 +22,7 @@
     </div>
     <div class="app">
       <main id="main">
-        <section id="home" class="page is-active" role="tabpanel">
-          <div class="page-head">
-            <div class="dash-title">
-              <h1>Dashboard</h1>
-              <p class="dash-hello">Welcome back, Luke.</p>
-            </div>
-          </div>
-          <hr />
-          <article class="link-panel">
-            <span id="link-mark" class="sat" role="status" aria-label="Not connected">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M8.15 8.15a5.4 5.4 0 0 0 0 7.7"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M15.85 8.15a5.4 5.4 0 0 1 0 7.7"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M5.1 5.1a9.7 9.7 0 0 0 0 13.8"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
-                <path class="sat-slash" fill="none" stroke="#1f4d76" stroke-width="4.2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
-                <path class="sat-slash" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
-              </svg>
-            </span>
-            <div>
-              <strong id="link-words">Not connected</strong>
-              <p id="link-ledger">Ledger sent: —</p>
-              <p id="link-for">Connected for: —</p>
-              <p id="link-heard">Last message: —</p>
-            </div>
-          </article>
-          <ul id="request-list" class="feed"></ul>
-        </section>
-
-        <section id="balances" class="page" role="tabpanel" hidden>
+        <section id="balances" class="page is-active" role="tabpanel">
           <div class="page-head">
             <h1>Registered Accounts</h1>
           </div>
@@ -106,6 +76,7 @@
             </div>
           </div>
           <hr />
+          <ul id="request-list" class="feed"></ul>
           <p id="activity-empty" class="empty">Reviewed exchanges and transfers show up here.</p>
           <ul id="activity" class="feed"></ul>
         </section>
@@ -116,12 +87,35 @@
             <p class="ver" id="app-version"></p>
           </div>
           <hr />
+          <article class="link-panel">
+            <span id="link-mark" class="sat" role="status" aria-label="Not connected">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
+                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M8.15 8.15a5.4 5.4 0 0 0 0 7.7"/>
+                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M15.85 8.15a5.4 5.4 0 0 1 0 7.7"/>
+                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M5.1 5.1a9.7 9.7 0 0 0 0 13.8"/>
+                <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
+                <path class="sat-slash" fill="none" stroke="#1f4d76" stroke-width="4.2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
+                <path class="sat-slash" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
+              </svg>
+            </span>
+            <div>
+              <strong id="link-words">Not connected</strong>
+              <p id="link-ledger">Ledger sent: —</p>
+              <p id="link-for">Connected for: —</p>
+              <p id="link-heard">Last message: —</p>
+            </div>
+          </article>
           <div class="panel settings-menu">
             <button type="button" id="open-presets" class="btn">Preset amounts</button>
             <button type="button" id="open-taxes" class="btn">Statistics</button>
             <button type="button" id="open-terms" class="btn">Terms and conditions</button>
             <button type="button" id="open-roles" class="btn">Accounts</button>
             <button type="button" id="open-marks" class="btn">Leaderboard</button>
+            <label class="check settings-check">
+              <input id="require-passcode" type="checkbox" checked />
+              Require Luke Lock passcode
+            </label>
             <button type="button" id="lock-go" class="btn sync-btn" aria-label="Lock terminal">
               <svg class="lock-shut" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 <rect x="5" y="10" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -145,7 +139,8 @@
               </svg>
               Sync
             </button>
-            <p class="quiet">Samsung tip: if this phone stays broken while others work, long-press the home-screen icon → Site settings → Delete and reset, then open Network again.</p>
+            <button type="button" id="repair-phone" class="btn ghost">Repair this phone’s cache</button>
+            <p class="quiet">If this phone looks stuck on an old shell, tap Repair this phone’s cache. That only refreshes the app files — balances and history stay on this phone. Do not use Chrome “Delete and reset”; that wipes your data.</p>
           </div>
           <div class="panel">
             <button type="button" id="delete-returns" class="btn danger">Delete all returns</button>
@@ -259,15 +254,9 @@
         </button>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
-        <button type="button" role="tab" data-tab="home" aria-selected="true" aria-label="Dashboard">
-          <span class="tab-mark tab-img tab-dashboard" aria-hidden="true"></span>
-        </button>
-        <button type="button" role="tab" data-tab="sessions" aria-selected="false" aria-label="Sessions">
-          <span class="tab-mark tab-img tab-sessions" aria-hidden="true"></span>
-        </button>
-        <button type="button" role="tab" data-tab="balances" aria-selected="false" aria-label="Balances">
+        <button type="button" role="tab" data-tab="balances" aria-selected="true" aria-label="Balances">
           <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 48" width="32" height="24">
+            <svg viewBox="0 0 64 48" width="38" height="28">
               <circle cx="14" cy="10" r="6" fill="currentColor"/>
               <path fill="currentColor" d="M4 34c1.2-8 4.6-12 10-12s8.8 4 10 12H4z"/>
               <circle cx="50" cy="10" r="6" fill="currentColor"/>
@@ -279,9 +268,12 @@
             </svg>
           </span>
         </button>
+        <button type="button" role="tab" data-tab="sessions" aria-selected="false" aria-label="Sessions">
+          <span class="tab-mark tab-img tab-sessions" aria-hidden="true"></span>
+        </button>
         <button type="button" role="tab" data-tab="moves" aria-selected="false" aria-label="Exchanges">
           <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="30" height="30">
+            <svg viewBox="0 0 48 48" width="36" height="36">
               <path fill="currentColor" d="M18 4l-9 9h6v9c0 5.2 3.2 8.6 8.2 10.4v-6.2c-1.8-1.2-3-3.2-3-4.2V13h6L18 4z"/>
               <path fill="currentColor" d="M30 44l9-9h-6V26c0-5.2-3.2-8.6-8.2-10.4v6.2c1.8 1.2 3 3.2 3 4.2V35h-6l8.2 9z"/>
             </svg>
@@ -289,7 +281,7 @@
         </button>
         <button type="button" role="tab" data-tab="government" aria-selected="false" aria-label="Gov">
           <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 48" width="30" height="22">
+            <svg viewBox="0 0 64 48" width="36" height="26">
               <path fill="currentColor" d="M32 1.5 60 16H4L32 1.5z"/>
               <path fill="currentColor" d="M2 16h60v5H2z"/>
               <path fill="currentColor" d="M7 22h9v3H7zm13 0h9v3h-9zm13 0h9v3h-9zm13 0h9v3h-9z"/>
@@ -304,7 +296,7 @@
         </button>
         <button type="button" role="tab" data-tab="settings" aria-selected="false" aria-label="Settings">
           <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28">
+            <svg viewBox="0 0 24 24" width="34" height="34">
               <path fill="currentColor" fill-rule="evenodd" d="M10.1 1.6h3.8l.4 2.3a6.8 6.8 0 0 1 1.7.7l2.1-1.2 2.7 2.7-1.2 2.1c.3.5.5 1.1.7 1.7l2.3.4v3.8l-2.3.4a6.8 6.8 0 0 1-.7 1.7l1.2 2.1-2.7 2.7-2.1-1.2a6.8 6.8 0 0 1-1.7.7l-.4 2.3h-3.8l-.4-2.3a6.8 6.8 0 0 1-1.7-.7l-2.1 1.2-2.7-2.7 1.2-2.1a6.8 6.8 0 0 1-.7-1.7l-2.3-.4V10.3l2.3-.4c.2-.6.4-1.2.7-1.7L3.5 6.1 6.2 3.4l2.1 1.2c.5-.3 1.1-.5 1.7-.7l.1-2.3zM12 9.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z"/>
             </svg>
           </span>
@@ -396,8 +388,8 @@
         </div>
         <div class="archive-body">
           <table class="session-facts">
-            <tr><th>Date</th><td id="session-date"></td></tr>
             <tr><th>Session No.</th><td id="session-no"></td></tr>
+            <tr><th>Date</th><td id="session-date"></td></tr>
             <tr><th>Beginning time</th><td id="session-started"></td></tr>
             <tr><th>Ending time</th><td id="session-ended"></td></tr>
             <tr><th>Total Duration</th><td id="session-duration"></td></tr>
@@ -906,9 +898,31 @@
     <audio id="ringtone" src="ringtone.mp3" preload="auto" loop></audio>
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
-      <p>This Samsung/Chrome copy is stuck on an old shell. Other phones can be fine while this one is not.</p>
-      <p>Long-press the Network home-screen icon → <strong>Site settings</strong> → <strong>Delete and reset</strong>. Then open Network again. Settings should show 2.42.011.</p>
+      <p>This copy looks stuck on an old shell. Other phones can be fine while this one is not.</p>
+      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.45.000. Avoid Chrome “Delete and reset”; that wipes data.</p>
       <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
+    </div>
+    <div id="luke-lock" class="luke-lock" hidden>
+      <p class="luke-lock-brand">Luke Lock</p>
+      <p class="luke-lock-hint">Enter Passcode</p>
+      <div id="luke-lock-dots" class="luke-lock-dots" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <p id="luke-lock-error" class="luke-lock-error" role="status"></p>
+      <div class="luke-lock-pad" id="luke-lock-pad">
+        <button type="button" data-digit="1">1</button>
+        <button type="button" data-digit="2">2</button>
+        <button type="button" data-digit="3">3</button>
+        <button type="button" data-digit="4">4</button>
+        <button type="button" data-digit="5">5</button>
+        <button type="button" data-digit="6">6</button>
+        <button type="button" data-digit="7">7</button>
+        <button type="button" data-digit="8">8</button>
+        <button type="button" data-digit="9">9</button>
+        <span></span>
+        <button type="button" data-digit="0">0</button>
+        <button type="button" id="luke-lock-del" aria-label="Delete">⌫</button>
+      </div>
     </div>
     <noscript>Gizbit Network needs JavaScript.</noscript>
     <script>

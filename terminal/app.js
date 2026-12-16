@@ -20,7 +20,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.37.000";
+const VERSION = "2.38.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -572,11 +572,43 @@ function noteLocalPlay(row) {
 
 function acceptActivity(body) {
   if (!ledger || !body) return;
-  if (Array.isArray(body.requests)) ledger.requests = mergeById(ledger.requests, body.requests, 40);
-  if (Array.isArray(body.interest)) ledger.requests = mergeById(ledger.requests, body.interest, 40);
-  if (Array.isArray(body.plays)) ledger.plays = mergeById(ledger.plays, sanitizePlays(body.plays), 40);
+  const replace = body.replace === true;
+  if (Array.isArray(body.requests)) {
+    ledger.requests = replace
+      ? body.requests.slice(0, 40)
+      : mergeById(ledger.requests, body.requests, 40);
+  }
+  if (Array.isArray(body.interest)) {
+    ledger.requests = replace && !Array.isArray(body.requests)
+      ? body.interest.slice(0, 40)
+      : mergeById(ledger.requests, body.interest, 40);
+  }
+  if (Array.isArray(body.plays)) {
+    ledger.plays = replace
+      ? sanitizePlays(body.plays).slice(0, 40)
+      : mergeById(ledger.plays, sanitizePlays(body.plays), 40);
+  }
   saveLedger();
-  if (sessionPh) renderBank();
+  if (sessionPh) {
+    renderBank();
+    renderHistory();
+    renderGame();
+  }
+}
+
+function acceptTaxSync(body) {
+  if (!body || !Array.isArray(body.taxes)) return;
+  const incoming = body.taxes.filter((item) => item && typeof item.id === "string");
+  if (!incoming.length && body.replace !== true) return;
+  const current = loadTaxes();
+  const next = body.replace === true
+    ? incoming.slice(0, 40)
+    : mergeById(current, incoming, 40);
+  localStorage.setItem(LOCAL_TAXES, JSON.stringify(next));
+  if (sessionPh) {
+    renderTaxDash();
+    renderDash();
+  }
 }
 
 function acceptLedger(body) {
@@ -589,14 +621,21 @@ function acceptLedger(body) {
     wipedAt = 0;
     localStorage.removeItem(WIPED);
   }
+  const replaceLists = body.replace === true;
+  const nextRequests = Array.isArray(body.requests)
+    ? (replaceLists ? body.requests.slice(0, 40) : mergeById(ledger?.requests, body.requests, 40))
+    : (ledger?.requests || []);
+  const nextPlays = Array.isArray(body.plays)
+    ? (replaceLists ? sanitizePlays(body.plays).slice(0, 40) : mergeById(ledger?.plays, sanitizePlays(body.plays), 40))
+    : (ledger?.plays || []);
   ledger = {
     rev: Number.isInteger(body.rev) ? body.rev : (ledger?.rev || 0),
     ts: body.ts || Date.now(),
     answered: body.answered || ledger?.answered || "",
     accounts: body.accounts.map(sanitize).filter(Boolean),
     settings: normalizeSettings(body.settings),
-    requests: mergeById(ledger?.requests, Array.isArray(body.requests) ? body.requests : [], 40),
-    plays: mergeById(ledger?.plays, Array.isArray(body.plays) ? sanitizePlays(body.plays) : [], 40),
+    requests: nextRequests,
+    plays: nextPlays,
     lastBooks: Array.isArray(body.lastBooks) ? sanitizeBooks(body.lastBooks) : (ledger?.lastBooks || []),
     loans: Array.isArray(ledger?.loans) ? ledger.loans : [],
     sessionNo: String(body.sessionNo || ledger?.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
@@ -726,6 +765,7 @@ async function handleMessage(data) {
     if (ring) ring.hidden = false;
   }
   if (body.kind === "activity") acceptActivity(body);
+  if (body.kind === "tax-sync") acceptTaxSync(body);
   if (body.kind === "sync") {
     if (Array.isArray(body.requests) || Array.isArray(body.plays)) acceptActivity(body);
     const sheet = $("syncing");

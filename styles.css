@@ -1237,7 +1237,7 @@ textarea {
 .request .tag { display: block; margin-top: 6px; font-weight: 800; }
 .tabs {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   background: #fff;
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
@@ -1250,8 +1250,8 @@ textarea {
   font-weight: 700;
   font-size: 0;
   line-height: 1;
-  min-height: 68px;
-  padding: 8px 0;
+  min-height: 72px;
+  padding: 10px 0;
   display: grid;
   justify-items: center;
   align-items: center;
@@ -1261,17 +1261,17 @@ textarea {
   position: absolute;
   left: 50%;
   top: 46%;
-  width: 46px;
-  height: 34px;
+  width: 52px;
+  height: 38px;
   transform: translate(-50%, -50%);
   border-radius: 999px;
   background: rgba(31, 77, 118, 0.12);
   filter: drop-shadow(0 4px 5px rgba(31, 77, 118, 0.42));
 }
-.tab-mark { position: relative; z-index: 1; font-size: 32px; line-height: 1; display: grid; place-items: center; height: 36px; }
+.tab-mark { position: relative; z-index: 1; font-size: 36px; line-height: 1; display: grid; place-items: center; height: 40px; }
 .tab-img {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   background: currentColor;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
@@ -1282,25 +1282,153 @@ textarea {
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
 }
-.tab-dashboard {
-  -webkit-mask-image: url("tab-dashboard.png");
-  mask-image: url("tab-dashboard.png");
-}
 .tab-sessions {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   -webkit-mask-image: url("tab-sessions.png");
   mask-image: url("tab-sessions.png");
 }
 .tab-resort {
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   -webkit-mask-image: url("casino-tab.png");
   mask-image: url("casino-tab.png");
+}
+.tab-badge {
+  position: absolute;
+  top: 10px;
+  right: calc(50% - 22px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d64545;
+  z-index: 2;
+  box-shadow: 0 0 0 2px #fff;
 }
 .tabs button.is-active {
   color: var(--navy);
 }
+#settings .link-panel { margin: 0 0 14px; }
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.settings-check input { width: 20px; height: 20px; }
+#rows .swipe { border-bottom: 1px solid var(--line); }
+#rows .acct { border-bottom: 0; }
+.play-cash-in {
+  width: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 16px;
+}
+#resort-stats.resort-stats,
+#resort-stats {
+  background: transparent;
+  border-collapse: collapse;
+  width: 100%;
+  margin: 8px 0 16px;
+}
+#resort-stats td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--navy);
+}
+#resort-stats td:last-child { text-align: right; font-weight: 800; }
+#resort-stats tr.is-house td { background: transparent; border-bottom: 0; }
+#gov-funds-key .tax-key,
+#assets-key .tax-key,
+#tax-bar-key .tax-key,
+.gov-detail {
+  width: 100%;
+  border-collapse: collapse;
+  background: transparent;
+}
+#gov-funds-key .tax-key td,
+#assets-key .tax-key td,
+#tax-bar-key .tax-key td,
+.gov-detail td {
+  border: 0;
+  border-bottom: 1px solid #555;
+  padding: 10px 0;
+  color: #f4f4f4;
+  font-size: 14px;
+  font-weight: 700;
+  background: transparent;
+}
+#gov-funds-key .tax-key td:last-child,
+#assets-key .tax-key td:last-child,
+#tax-bar-key .tax-key td:last-child,
+.gov-detail td:last-child { text-align: right; font-weight: 800; }
+.luke-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+.luke-lock[hidden] { display: none !important; }
+.luke-lock-brand {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.luke-lock-hint { margin: 0; color: #c8c8c8; font-size: 15px; font-weight: 600; }
+.luke-lock-dots {
+  display: flex;
+  gap: 14px;
+  margin: 8px 0 4px;
+}
+.luke-lock-dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  box-sizing: border-box;
+}
+.luke-lock-dots span.is-on { background: #fff; }
+.luke-lock-error {
+  min-height: 18px;
+  margin: 0;
+  color: #ff6b6b;
+  font-size: 14px;
+  font-weight: 700;
+}
+.luke-lock-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 76px);
+  gap: 18px 22px;
+  justify-content: center;
+  margin-top: 8px;
+}
+.luke-lock-pad button {
+  width: 76px;
+  height: 76px;
+  border: 0;
+  border-radius: 50%;
+  background: #1c1c1e;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 500;
+}
+.luke-lock-pad button:active { background: #3a3a3c; }
+.luke-lock-pad > span { width: 76px; height: 76px; }
 
 .sheet {
   position: fixed;
@@ -1362,10 +1490,10 @@ textarea {
   color: var(--navy);
   text-align: left;
 }
-.resort-stats { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: #fff; }
-.resort-stats td { padding: 10px 12px; border: 1px solid #d5dee7; font-weight: 700; color: var(--navy); }
-.resort-stats td:last-child { text-align: right; }
-.resort-stats tr.is-house td { background: #e8edf2; color: var(--navy); font-weight: 700; }
+.resort-stats { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: transparent; }
+.resort-stats td { padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); font-weight: 700; color: var(--navy); }
+.resort-stats td:last-child { text-align: right; font-weight: 800; }
+.resort-stats tr.is-house td { background: transparent; border-bottom: 0; color: var(--navy); font-weight: 800; }
 .resort-list-head { display: flex; align-items: center; justify-content: space-between; }
 .resort-list-head h2 { margin: 0; font-size: 18px; }
 #resort .head-bin { color: var(--navy); }

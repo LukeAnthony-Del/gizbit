@@ -19,7 +19,15 @@ const LOANS = "gizbit-loans";
 const CONTRACTS = "gizbit-contracts";
 const SEEN = "gizbit-seen";
 const CURSOR = "gizbit-cursor";
+const MIRROR = "gizbit-mirror";
+const LOCK_PIN = "280337";
+const LOCK_IDLE_MS = 5 * 60 * 1000;
+const TERM_LOCK = "gizbit-term-lock";
 const MAX = 10n ** 18n;
+const MIRROR_KEYS = [
+  STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION,
+  INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, LOANS, CONTRACTS, TERM_LOCK, SEEN,
+];
 const DEFAULT_PRESETS = ["100000000000", "250000000000", "500000000000", "750000000000", "1000000000000", "2000000000000"];
 const DEFAULT_MIN = "50000000000";
 const DEFAULT_EURO = "5000000000";
@@ -34,15 +42,56 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.002";
+const VERSION = "2.45.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
   { min: "10000000000000", max: "15000000000000", rate: "12", count: "40" },
   { min: "15000000000000", max: "20000000000000", rate: "10", count: "60" },
 ];
-const TERM_LOCK = "gizbit-term-lock";
 
+function restoreFromMirror() {
+  try {
+    const raw = localStorage.getItem(MIRROR);
+    if (!raw) return;
+    const bag = JSON.parse(raw);
+    if (!bag || typeof bag !== "object") return;
+    let primary = null;
+    try {
+      primary = JSON.parse(localStorage.getItem(STORAGE) || "");
+    } catch {
+      primary = null;
+    }
+    if (primary && Array.isArray(primary.accounts) && primary.accounts.length) return;
+    let mirrored = bag[STORAGE];
+    if (typeof mirrored === "string") {
+      try { mirrored = JSON.parse(mirrored); } catch { return; }
+    }
+    if (!mirrored || !Array.isArray(mirrored.accounts) || !mirrored.accounts.length) return;
+    MIRROR_KEYS.forEach((key) => {
+      if (bag[key] == null) return;
+      localStorage.setItem(key, typeof bag[key] === "string" ? bag[key] : JSON.stringify(bag[key]));
+    });
+  } catch {
+    /* Keep whatever is already on this phone. */
+  }
+}
+
+function mirrorData() {
+  try {
+    const bag = {};
+    MIRROR_KEYS.forEach((key) => {
+      const value = localStorage.getItem(key);
+      if (value != null) bag[key] = value;
+    });
+    if (!bag[STORAGE]) return;
+    localStorage.setItem(MIRROR, JSON.stringify(bag));
+  } catch {
+    /* Quota or private mode — primary keys still hold. */
+  }
+}
+
+restoreFromMirror();
 const state = loadState();
 const activity = loadList(ACTIVITY);
 const requests = loadList(REQUESTS);
@@ -133,6 +182,7 @@ function defaultSettings() {
     skipAttend: [],
     dealerIds: [],
     defaultDealerId: "",
+    requirePasscode: true,
   };
 }
 
@@ -192,6 +242,7 @@ function normalizeSettings(value) {
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
+    requirePasscode: value?.requirePasscode !== false,
   };
 }
 
@@ -242,22 +293,27 @@ function sanitize(account) {
 function saveAccounts() {
   state.rev += 1;
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
+  mirrorData();
 }
 
 function saveActivity() {
   localStorage.setItem(ACTIVITY, JSON.stringify(activity.slice(0, 40)));
+  mirrorData();
 }
 
 function saveRequests() {
   localStorage.setItem(REQUESTS, JSON.stringify(requests.slice(0, 40)));
+  mirrorData();
 }
 
 function savePassNotes() {
   localStorage.setItem(PASSNOTES, JSON.stringify(passNotes.slice(0, 20)));
+  mirrorData();
 }
 
 function saveTaxes() {
   localStorage.setItem(TAXES, JSON.stringify(taxes.slice(0, 80)));
+  mirrorData();
 }
 
 function remember(id) {
@@ -749,9 +805,9 @@ function signMarkup() {
 
 function cleanSign(value) {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 8).map((stroke) => {
+  return value.slice(0, 12).map((stroke) => {
     if (!Array.isArray(stroke)) return [];
-    return stroke.slice(0, 80).map((point) => Math.max(0, Math.min(9999, Math.round(Number(point)) || 0)));
+    return stroke.slice(0, 160).map((point) => Math.max(0, Math.min(9999, Math.round(Number(point)) || 0)));
   }).filter((stroke) => stroke.length >= 2);
 }
 
@@ -814,6 +870,7 @@ let usual = loadUsual();
 
 function saveUsual() {
   localStorage.setItem(USUAL, JSON.stringify(usual));
+  mirrorData();
 }
 
 function strokePoints(stroke) {
@@ -924,6 +981,9 @@ function absorbStoredSigns() {
     if (noteSign(item.accountId, item.id, item.sign, true)) changed = true;
   });
   taxes.forEach((item) => {
+    if (noteSign(item.accountId, item.id, item.sign, true)) changed = true;
+  });
+  spends.forEach((item) => {
     if (noteSign(item.accountId, item.id, item.sign, true)) changed = true;
   });
   if (changed) saveUsual();
@@ -1468,15 +1528,18 @@ function interestRecord(data) {
 
 function saveSessions() {
   localStorage.setItem(SESSIONS, JSON.stringify(sessions.slice(0, 40)));
+  mirrorData();
 }
 
 function saveSession() {
   if (!sessionLive) localStorage.removeItem(SESSION);
   else localStorage.setItem(SESSION, JSON.stringify(sessionLive));
+  mirrorData();
 }
 
 function saveInterest() {
   localStorage.setItem(INTEREST, JSON.stringify(interest));
+  mirrorData();
 }
 
 function snapshotBooks() {
@@ -1778,8 +1841,7 @@ function sessionLength(record) {
   return `Length ${formatMinutes(end - record.started)}`;
 }
 
-function clockMarkup(live) {
-  if (live) return `<img class="session-clock-icon session-live-clock" src="session-live.png" alt="" />`;
+function clockMarkup() {
   return `<svg class="session-clock-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 }
 
@@ -1791,11 +1853,13 @@ function sessionListing(item) {
   const main = document.createElement("button");
   main.type = "button";
   main.className = "session-main";
-  main.insertAdjacentHTML("beforeend", `<span class="session-icon">${clockMarkup(item.live)}</span>`);
+  main.insertAdjacentHTML("beforeend", `<span class="session-icon">${clockMarkup()}</span>`);
   const copy = document.createElement("span");
   copy.className = "session-copy";
   const name = document.createElement("strong");
-  name.textContent = `Session ${sessionNumber(item.id)}`;
+  name.textContent = item.live
+    ? `Session ${sessionNumber(item.id)} (Active)`
+    : `Session ${sessionNumber(item.id)}`;
   const when = document.createElement("span");
   when.className = "session-when-line";
   when.textContent = sessionStartedLine(item.started);
@@ -1915,7 +1979,17 @@ function renderAttendance() {
 
 function setAttend(id, kind) {
   attendMarks.set(id, kind);
+  if (kind === "absent" && !attendReasons.get(id)) {
+    const prior = lastAbsenceReasons()[id];
+    if (prior) attendReasons.set(id, String(prior).slice(0, 80));
+  }
+  if (kind === "present") attendReasons.delete(id);
   renderAttendance();
+}
+
+function lastAbsenceReasons() {
+  const last = sessions.length ? sessions[sessions.length - 1] : null;
+  return last && last.reasons && typeof last.reasons === "object" ? last.reasons : {};
 }
 
 function openAttendance() {
@@ -1963,7 +2037,14 @@ function setSessionMark(sessionId, accountId, kind) {
   record.present = record.present.filter((id) => id !== accountId);
   record.absent = record.absent.filter((id) => id !== accountId);
   if (kind === "present") record.present.push(accountId);
-  if (kind === "absent") record.absent.push(accountId);
+  if (kind === "absent") {
+    record.absent.push(accountId);
+    if (!record.reasons) record.reasons = {};
+    if (!record.reasons[accountId]) {
+      const prior = lastAbsenceReasons()[accountId];
+      if (prior) record.reasons[accountId] = String(prior).slice(0, 80);
+    }
+  }
   if (kind !== "absent" && record.reasons) delete record.reasons[accountId];
   if (sessionLive && sessionLive.id === sessionId) saveSession();
   else saveSessions();
@@ -2116,7 +2197,10 @@ function fillSessionView(id) {
   }
   if (viewingSession !== id) attendEdit = false;
   viewingSession = id;
-  $("session-view-title").textContent = `Session ${sessionNumber(id)}`;
+  const live = Boolean(sessionLive && sessionLive.id === id);
+  $("session-view-title").textContent = live
+    ? `Session ${sessionNumber(id)} (Active)`
+    : `Session ${sessionNumber(id)}`;
   $("end-session").hidden = !record.live;
   fillSessionFacts(record);
   const list = $("session-exchanges");
@@ -2975,24 +3059,52 @@ function render() {
   renderResort();
   renderLoans();
   fillLoanAccount();
+  paintTabBadges();
   sweepNotifications();
 }
 
+function paintTabBadges() {
+  const counts = {
+    moves: requests.filter((item) => item.status === "pending").length
+      + assetBuys.filter((item) => item.status === "pending").length,
+    government: taxes.filter((item) => item.status === "review").length,
+    resort: plays.filter((item) => item.status === "review").length,
+  };
+  document.querySelectorAll(".tabs button").forEach((button) => {
+    const tab = button.dataset.tab;
+    let badge = button.querySelector(".tab-badge");
+    const count = counts[tab] || 0;
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "tab-badge";
+      badge.setAttribute("aria-hidden", "true");
+      button.append(badge);
+    }
+  });
+}
+
 function showTab(name) {
+  const tab = name === "home" ? "balances" : name;
   document.querySelectorAll(".page").forEach((page) => {
-    const on = page.id === name;
+    const on = page.id === tab;
     page.classList.toggle("is-active", on);
     page.hidden = !on;
   });
   document.querySelectorAll(".tabs button").forEach((button) => {
-    const on = button.dataset.tab === name;
+    const on = button.dataset.tab === tab;
     button.classList.toggle("is-active", on);
     button.setAttribute("aria-selected", on ? "true" : "false");
   });
-  $("add-account").hidden = name !== "balances";
-  document.body.classList.toggle("gov-theme", name === "government");
+  const add = $("add-account");
+  if (add) add.hidden = tab !== "balances";
+  document.body.classList.toggle("gov-theme", tab === "government");
   paintLink();
-  $("main").scrollTop = 0;
+  paintTabBadges();
+  if ($("main")) $("main").scrollTop = 0;
 }
 
 function openSheet() {
@@ -3546,6 +3658,7 @@ function cleanSpend(item) {
 
 function saveSpends() {
   localStorage.setItem(SPENDS, JSON.stringify(spends.slice(0, 80)));
+  mirrorData();
 }
 
 function assetSalesTotal() {
@@ -5361,7 +5474,7 @@ function fillPlaySheet(id) {
   if (play.status === "out") {
     figBody.append(moneyRow("Cashed out", out.toString()));
     figBody.append(moneyRow("Profit", profit.toString()));
-    figBody.append(sheetRow(["Tax", `${formatAmount(tax.toString())} ₲`], true));
+    figBody.append(sheetRow(["Tax on gaming profits", `${formatAmount(tax.toString())} ₲`], true));
     if (BigInt(play.tip || "0") > 0n) {
       figBody.append(moneyRow("Tip", play.tip));
       if (play.dealerName) figBody.append(sheetRow(["Dealer", play.dealerName]));
@@ -5376,8 +5489,8 @@ function fillPlaySheet(id) {
   if (play.status === "review") {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn play-go";
-    button.textContent = `Cash in (${formatAmount(play.amount)} ₲)`;
+    button.className = "btn play-go play-cash-in";
+    button.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cash in</span>`;
     button.addEventListener("click", () => {
       setSide("play-sheet", false);
       disburseChips(play.id);
@@ -5956,7 +6069,7 @@ function publishDecision(item) {
 function maybeOpenLinked() {
   const params = new URLSearchParams(location.search);
   if (params.get("tab") !== "requests") return;
-  showTab("home");
+  showTab("moves");
   const id = params.get("request");
   if (id) openDecision(id);
 }
@@ -6241,6 +6354,7 @@ function commitSettings() {
     const chosen = document.querySelector("[data-default-dealer]:checked");
     next.defaultDealerId = chosen && next.dealerIds.includes(chosen.value) ? chosen.value : (next.dealerIds[0] || "");
   }
+  if ($("require-passcode")) next.requirePasscode = $("require-passcode").checked;
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
   saveAccounts();
@@ -6259,6 +6373,8 @@ function fillSettings() {
   setGrouped("profit-high", state.settings.profitHigh);
   setGrouped("profit-threshold", state.settings.profitThreshold);
   setGrouped("bank-limit", state.settings.bankLimit);
+  const pass = $("require-passcode");
+  if (pass) pass.checked = state.settings.requirePasscode !== false;
   const terms = $("terms-text");
   if (terms && document.activeElement !== terms) terms.value = state.settings.terms;
   const transferTerms = $("transfer-terms");
@@ -6731,7 +6847,7 @@ $("incoming").addEventListener("click", () => {
     renderGovernment();
     return;
   }
-  showTab("home");
+  showTab("moves");
 });
 $("review-no").addEventListener("click", closeReview);
 $("review-yes").addEventListener("click", markReviewed);
@@ -6840,13 +6956,39 @@ function thinSyncRow(item) {
   return row;
 }
 
+function thinTaxSync(item) {
+  return {
+    id: item.id,
+    accountId: item.accountId,
+    owner: item.owner,
+    business: item.business,
+    session: item.session,
+    sheet: item.sheet,
+    vatRate: item.vatRate,
+    lowRate: item.lowRate,
+    highRate: item.highRate,
+    threshold: item.threshold,
+    lines: (item.lines || []).slice(0, 12),
+    expenses: (item.expenses || []).slice(0, 12).map((row) => ({
+      name: row.name,
+      note: String(row.note || "").slice(0, 40),
+      amount: row.amount,
+      decision: row.decision || "",
+    })),
+    totals: item.totals || {},
+    status: item.status,
+    sign: cleanSign(item.sign).slice(0, 6),
+    ts: item.ts,
+  };
+}
+
 async function runFullSync() {
   const button = $("sync-go");
   button.disabled = true;
-  const steps = [() => publishLedger([])];
+  const steps = [() => publishLedger([]), () => publishActivity()];
   for (let index = 0; index < requests.length; index += 8) {
     const slice = requests.slice(index, index + 8).map(thinSyncRow);
-    steps.push(() => publish("Syncing exchanges", { v: 1, kind: "sync", requests: slice, ts: Date.now() }));
+    steps.push(() => publish("Syncing exchanges", { v: 1, kind: "sync", replace: index === 0, requests: slice, ts: Date.now() }));
   }
   for (let index = 0; index < plays.length; index += 8) {
     const slice = plays.slice(index, index + 8).map((item) => ({
@@ -6861,7 +7003,11 @@ async function runFullSync() {
       status: item.status,
       ts: item.ts,
     }));
-    steps.push(() => publish("Syncing gaming", { v: 1, kind: "sync", plays: slice, ts: Date.now() }));
+    steps.push(() => publish("Syncing gaming", { v: 1, kind: "sync", replace: index === 0, plays: slice, ts: Date.now() }));
+  }
+  for (let index = 0; index < taxes.length; index += 3) {
+    const slice = taxes.slice(index, index + 3).map(thinTaxSync);
+    steps.push(() => publish("Syncing taxes", { v: 1, kind: "tax-sync", replace: index === 0, taxes: slice, ts: Date.now() }));
   }
   if (assets.length) steps.push(() => publishAssets());
   if (!steps.length) steps.push(() => publishLedger([]));
@@ -7444,6 +7590,97 @@ setInterval(() => {
   paintSessionClock();
 }, 1000);
 
+let lukePin = "";
+let lukeHiddenAt = 0;
+let lukeUnlocked = false;
+
+function paintLukeDots() {
+  const dots = $("luke-lock-dots");
+  if (!dots) return;
+  [...dots.children].forEach((dot, index) => {
+    dot.classList.toggle("is-on", index < lukePin.length);
+  });
+}
+
+function unlockLukeLock() {
+  lukeUnlocked = true;
+  lukePin = "";
+  paintLukeDots();
+  const err = $("luke-lock-error");
+  if (err) err.textContent = "";
+  const lock = $("luke-lock");
+  if (lock) lock.hidden = true;
+}
+
+function showLukeLock() {
+  if (state.settings.requirePasscode === false) {
+    unlockLukeLock();
+    return;
+  }
+  lukeUnlocked = false;
+  lukePin = "";
+  paintLukeDots();
+  const err = $("luke-lock-error");
+  if (err) err.textContent = "";
+  const lock = $("luke-lock");
+  if (lock) lock.hidden = false;
+}
+
+function pressLukeDigit(digit) {
+  if (lukeUnlocked || lukePin.length >= 6) return;
+  lukePin += digit;
+  paintLukeDots();
+  if (lukePin.length < 6) return;
+  if (lukePin === LOCK_PIN) {
+    unlockLukeLock();
+    return;
+  }
+  const err = $("luke-lock-error");
+  if (err) err.textContent = "Wrong passcode";
+  lukePin = "";
+  paintLukeDots();
+}
+
+function setupLukeLock() {
+  const pad = $("luke-lock-pad");
+  const del = $("luke-lock-del");
+  if (pad && !pad.dataset.bound) {
+    pad.dataset.bound = "1";
+    pad.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-digit]");
+      if (!button) return;
+      pressLukeDigit(button.dataset.digit);
+    });
+  }
+  if (del && !del.dataset.bound) {
+    del.dataset.bound = "1";
+    del.addEventListener("click", () => {
+      lukePin = lukePin.slice(0, -1);
+      paintLukeDots();
+      const err = $("luke-lock-error");
+      if (err) err.textContent = "";
+    });
+  }
+  const pass = $("require-passcode");
+  if (pass && !pass.dataset.bound) {
+    pass.dataset.bound = "1";
+    pass.addEventListener("change", () => {
+      state.settings.requirePasscode = pass.checked;
+      saveAccounts();
+      if (!pass.checked) unlockLukeLock();
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      lukeHiddenAt = Date.now();
+      return;
+    }
+    if (state.settings.requirePasscode === false) return;
+    if (lukeHiddenAt && Date.now() - lukeHiddenAt >= LOCK_IDLE_MS) showLukeLock();
+  });
+  showLukeLock();
+}
+
 try {
   bindViewport();
   sealClosedLayers();
@@ -7475,12 +7712,14 @@ try {
   paintLock();
   absorbStoredSigns();
   render();
-  showTab("home");
+  showTab("balances");
+  setupLukeLock();
   maybeOpenLinked();
 } catch (err) {
   console.error(err);
   try { render(); } catch { /* Keep going so restore can still run. */ }
-  try { showTab("home"); } catch { /* Inline tabs still work. */ }
+  try { showTab("balances"); } catch { /* Inline tabs still work. */ }
+  try { setupLukeLock(); } catch { /* Lock can wait. */ }
 }
 
 window.__gizbitAppReady = true;
@@ -7493,7 +7732,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type !== "open-request") return;
-    showTab("home");
+    showTab("moves");
     if (assetBuys.some((item) => item.id === event.data.id && item.status === "pending")) openAssetBuy(event.data.id);
     else openDecision(event.data.id);
   });
