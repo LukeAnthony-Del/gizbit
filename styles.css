@@ -1622,6 +1622,9 @@ body.gov-theme #view-assets { background: #111; color: #fff; }
   background: #eef3f8;
   font-weight: 800;
 }
+.tax-key th {
+  text-align: left;
+}
 .tax-key i {
   display: inline-block;
   width: 10px;
@@ -1629,6 +1632,7 @@ body.gov-theme #view-assets { background: #111; color: #fff; }
   margin-right: 8px;
   border-radius: 2px;
   vertical-align: -1px;
+  flex: none;
 }
 body.gov-theme .facts-table,
 body.gov-theme .tax-key,

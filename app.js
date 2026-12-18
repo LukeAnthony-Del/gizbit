@@ -45,7 +45,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.51.002";
+const VERSION = "2.51.003";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -4690,11 +4690,12 @@ function renderFunds() {
   });
   key.replaceChildren();
   const table = document.createElement("table");
-  table.className = "tax-key";
+  table.className = "facts-table tax-key";
   const percents = sharePercents(sources.map((item) => item.amount));
   sources.forEach((item, index) => {
     const row = document.createElement("tr");
-    const name = document.createElement("td");
+    const name = document.createElement("th");
+    name.scope = "row";
     const swatch = document.createElement("i");
     swatch.style.background = item.color;
     name.append(swatch, document.createTextNode(withColon(item.label)));
@@ -4706,8 +4707,11 @@ function renderFunds() {
     table.append(row);
   });
   const expenseRow = document.createElement("tr");
-  const expenseName = document.createElement("td");
-  expenseName.textContent = withColon("Expenses");
+  const expenseName = document.createElement("th");
+  expenseName.scope = "row";
+  const expenseSwatch = document.createElement("i");
+  expenseSwatch.style.background = "transparent";
+  expenseName.append(expenseSwatch, document.createTextNode(withColon("Expenses")));
   const expenseMoney = document.createElement("td");
   expenseMoney.textContent = spent > 0n ? `-${formatAmount(spent.toString())} ₲` : `${formatAmount("0")} ₲`;
   expenseRow.append(expenseName, expenseMoney);
