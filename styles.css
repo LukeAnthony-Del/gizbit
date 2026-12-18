@@ -1347,14 +1347,14 @@ textarea {
 }
 .tab-badge {
   position: absolute;
-  top: 10px;
-  right: calc(50% - 22px);
-  width: 10px;
-  height: 10px;
+  top: 11px;
+  right: calc(50% - 20px);
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #d64545;
   z-index: 2;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 1.5px #fff;
 }
 .tabs button.is-active {
   color: var(--navy);
@@ -1417,20 +1417,27 @@ textarea {
   gap: 8px;
   margin: 0 0 14px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #161616;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
 }
+.cat-switch::-webkit-scrollbar { display: none; }
 .cat-switch button {
   flex: none;
   border: 0;
-  border-radius: 999px;
-  padding: 8px 14px;
-  background: #161616;
+  border-radius: 9px;
+  min-height: 40px;
+  padding: 0 16px;
+  background: transparent;
   color: #c8c8c8;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 .cat-switch button[aria-selected="true"] {
   background: #3a3a3a;
@@ -1443,6 +1450,9 @@ textarea {
 #gov-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
 #gov-list.is-bin .swipe-actions { display: flex; }
 #gov-list .swipe-actions { display: none; }
+#gaming-tax-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
+#gaming-tax-list.is-bin .swipe-actions { display: flex; }
+#gaming-tax-list .swipe-actions { display: none; }
 .tax-swipe { position: relative; overflow: hidden; border-radius: 14px; }
 #view-expenses,
 #view-assets { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
@@ -1770,11 +1780,11 @@ body.gov-theme .gov-detail td,
 .play-amount { margin: 8px 0; }
 .play-amount input { font-size: 18px; font-weight: 800; min-height: 44px; }
 .play-go {
-  width: auto !important;
-  min-height: 40px !important;
-  padding: 0 14px !important;
-  font-size: 15px !important;
-  display: inline-flex;
+  width: 100% !important;
+  min-height: 48px !important;
+  padding: 0 16px !important;
+  font-size: 16px !important;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -2042,7 +2052,19 @@ body.gov-theme .gov-detail td,
 .tax-bar-key { margin-top: 8px; }
 .tax-key tr { cursor: default; }
 #tax-bar-key .tax-key tr { cursor: pointer; }
-.tax-key td { white-space: nowrap; }
+.tax-key td { white-space: normal; vertical-align: top; }
+.tax-key td:last-child { white-space: nowrap; text-align: right; }
+.tax-key td i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+.tag.is-debt {
+  background: #5c3b14;
+  color: #ffd7a1;
+}
+.log-row .tag.is-debt { font-weight: 800; }
+.is-part .log-row { box-shadow: inset 3px 0 0 #d0893a; }
+#asset-detail-sign,
+#spend-view-sign-pad,
+#asset-transfer-from-pad,
+#asset-transfer-to-pad { touch-action: none; margin-top: 12px; }
 #view-taxes { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .doc-icon {
   width: 18px;

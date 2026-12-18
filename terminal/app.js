@@ -21,7 +21,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.42.000";
+const VERSION = "2.43.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -1391,15 +1391,7 @@ function renderHistory() {
     const swipe = document.createElement("li");
     swipe.className = "history-swipe";
     const strokes = signs[item.id] || item.sign;
-    const signBtn = document.createElement("button");
-    signBtn.type = "button";
-    signBtn.className = "history-sign";
-    signBtn.setAttribute("aria-label", "Show signature");
-    signBtn.innerHTML = `<img src="sign-pen.png" alt="" />`;
-    signBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      showSavedSignature(Array.isArray(strokes) ? strokes : []);
-    });
+    const hasSign = Array.isArray(strokes) && strokes.length > 0;
     const row = document.createElement("div");
     row.className = "history-row";
     const when = document.createElement("time");
@@ -1424,8 +1416,21 @@ function renderHistory() {
     memo.className = "memo";
     memo.textContent = exchangeMemo(item);
     row.append(when, kind, money, memo);
-    swipe.append(signBtn, row);
-    bindHistorySwipe(row);
+    if (hasSign) {
+      const signBtn = document.createElement("button");
+      signBtn.type = "button";
+      signBtn.className = "history-sign";
+      signBtn.setAttribute("aria-label", "Show signature");
+      signBtn.innerHTML = `<img src="sign-pen.png" alt="" />`;
+      signBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        showSavedSignature(strokes);
+      });
+      swipe.append(signBtn, row);
+      bindHistorySwipe(row);
+    } else {
+      swipe.append(row);
+    }
     list.append(swipe);
   });
 }
@@ -2608,18 +2613,18 @@ function requestListed() {
 }
 
 function showGovTab(name) {
-  $("gov-dash-panel").hidden = name !== "dash";
-  $("gov-taxes-panel").hidden = name !== "taxes";
-  $("gov-assets-panel").hidden = name !== "assets";
-  ["dash", "taxes", "assets"].forEach((tab) => {
+  const pane = name === "taxes" ? "taxes" : "dash";
+  $("gov-dash-panel").hidden = pane !== "dash";
+  $("gov-taxes-panel").hidden = pane !== "taxes";
+  ["dash", "taxes"].forEach((tab) => {
     const button = $(`gov-${tab}`);
-    button.classList.toggle("is-on", tab === name);
-    button.setAttribute("aria-selected", tab === name ? "true" : "false");
+    if (!button) return;
+    button.classList.toggle("is-on", tab === pane);
+    button.setAttribute("aria-selected", tab === pane ? "true" : "false");
   });
-  $("gov-plus").hidden = name !== "taxes";
-  if (name === "taxes") renderTaxDash();
-  if (name === "dash") renderDash();
-  if (name === "assets") renderListed();
+  $("gov-plus").hidden = pane !== "taxes";
+  if (pane === "taxes") renderTaxDash();
+  if (pane === "dash") renderDash();
 }
 
 function renderDash() {
@@ -3728,8 +3733,7 @@ $("open-gov").addEventListener("click", () => {
 $("gov-back").addEventListener("click", () => showHome());
 $("gov-dash").addEventListener("click", () => showGovTab("dash"));
 $("gov-taxes").addEventListener("click", () => showGovTab("taxes"));
-$("gov-assets").addEventListener("click", () => showGovTab("assets"));
-$("listed-request").addEventListener("click", requestListed);
+if ($("listed-request")) $("listed-request").addEventListener("click", requestListed);
 $("listed-close").addEventListener("click", () => {
   $("listed-sheet").hidden = true;
 });

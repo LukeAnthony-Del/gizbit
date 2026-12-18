@@ -16,7 +16,8 @@ const ASSET_BUYS = "gizbit-asset-buys";
 const PLAYS = "gizbit-gaming";
 const SPENDS = "gizbit-spends";
 const SPEND_CATS_KEY = "gizbit-spend-cats";
-const DEFAULT_SPEND_CATS = ["Operations", "Infrastructure", "Welfare", "Other"];
+const DEFAULT_SPEND_CATS = [];
+const SEEN_DEBTS = "gizbit-seen-debts";
 const LOANS = "gizbit-loans";
 const CONTRACTS = "gizbit-contracts";
 const SEEN = "gizbit-seen";
@@ -44,7 +45,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.50.000";
+const VERSION = "2.51.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -114,6 +115,8 @@ let spendCats = loadSpendCats();
 let taxBin = false;
 let assetDetailId = "";
 let assetLukeInk = [];
+let assetTransferFromInk = [];
+let assetTransferToInk = [];
 let assetBuyerInk = [];
 let auctionAssetId = "";
 let auctionPicks = new Set();
@@ -143,11 +146,10 @@ let gamingBin = false;
 function loadSpendCats() {
   try {
     const raw = JSON.parse(localStorage.getItem(SPEND_CATS_KEY) || "[]");
-    if (!Array.isArray(raw) || !raw.length) return DEFAULT_SPEND_CATS.slice();
-    const rows = raw.map((item) => String(item || "").trim().slice(0, 40)).filter(Boolean);
-    return rows.length ? rows : DEFAULT_SPEND_CATS.slice();
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => String(item || "").trim().slice(0, 40)).filter(Boolean);
   } catch {
-    return DEFAULT_SPEND_CATS.slice();
+    return [];
   }
 }
 
@@ -155,10 +157,43 @@ function saveSpendCats() {
   localStorage.setItem(SPEND_CATS_KEY, JSON.stringify(spendCats.slice(0, 24)));
 }
 
+function syncSpendCatsFromSpends() {
+  spends.forEach((item) => {
+    const cat = String(item?.category || "").trim().slice(0, 40);
+    if (cat && !spendCats.includes(cat)) spendCats.push(cat);
+  });
+}
+
 function spendCategoryName(item) {
   const cat = String(item?.category || "").trim();
-  if (cat && spendCats.includes(cat)) return cat;
-  return spendCats[0] || "Other";
+  if (cat) return cat;
+  return "Uncategorised";
+}
+
+function loadSeenDebts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SEEN_DEBTS) || "[]");
+    return Array.isArray(raw) ? raw.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+let seenDebts = new Set(loadSeenDebts());
+
+function saveSeenDebts() {
+  localStorage.setItem(SEEN_DEBTS, JSON.stringify([...seenDebts].slice(-80)));
+}
+
+function markDebtsSeen() {
+  requests.filter((item) => item.status === "pending-debt").forEach((item) => seenDebts.add(item.id));
+  saveSeenDebts();
+  paintTabBadges();
+  sweepNotifications();
+}
+
+function buzz(ms) {
+  if (typeof navigator.vibrate === "function") navigator.vibrate(ms || 16);
 }
 
 function spendByCategory() {
@@ -1161,17 +1196,6 @@ function exchangeCard(item) {
   memo.className = "log-memo";
   memo.textContent = exchangeMemo(item);
   row.append(time, line, memo);
-  if (item.status === "pending-debt") {
-    const want = BigInt(item.amount || "0");
-    const got = BigInt(item.applied || "0");
-    const tag = document.createElement("span");
-    tag.className = "tag";
-    tag.textContent = want > 0n
-      ? `Pending · ${Math.min(100, Math.round(Number((got * 100n) / want)))}% complete`
-      : "Pending";
-    row.append(tag);
-    swipe.classList.add("is-part");
-  }
   if (item.status === "denied") {
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -1181,9 +1205,18 @@ function exchangeCard(item) {
     const applied = BigInt(item.applied || "0");
     const total = BigInt(item.amount || "0");
     const left = total > applied ? total - applied : 0n;
+    const pct = total > 0n ? Math.min(100, Math.round(Number((applied * 100n) / total))) : 0;
+    const tag = document.createElement("span");
+    tag.className = "tag is-debt";
+    tag.textContent = left > 0n
+      ? `Partial transfer · ${pct}% · ${formatAmount(left.toString())} ₲ left`
+      : "Partial transfer complete";
+    row.append(tag);
+    swipe.classList.add("is-part");
+  } else if (item.status === "pending") {
     const tag = document.createElement("span");
     tag.className = "tag";
-    tag.textContent = left > 0n ? `Pending ${formatAmount(left.toString())} ₲` : "Completed";
+    tag.textContent = "Needs review";
     row.append(tag);
   }
   if (showExchangeTrash) row.classList.add("is-trash");
@@ -3243,7 +3276,8 @@ function render() {
 
 function paintTabBadges() {
   const counts = {
-    moves: requests.filter((item) => item.status === "pending" || item.status === "pending-debt").length
+    moves: requests.filter((item) => item.status === "pending").length
+      + requests.filter((item) => item.status === "pending-debt" && !seenDebts.has(item.id)).length
       + assetBuys.filter((item) => item.status === "pending").length,
     government: taxes.filter((item) => item.status === "review").length,
     resort: plays.filter((item) => item.status === "review").length,
@@ -3279,6 +3313,7 @@ function setGovTheme(on) {
 
 function showTab(name) {
   const tab = name === "home" ? "balances" : name;
+  buzz(14);
   document.querySelectorAll(".page").forEach((page) => {
     const on = page.id === tab;
     page.classList.toggle("is-active", on);
@@ -3297,6 +3332,7 @@ function showTab(name) {
   const add = $("add-account");
   if (add) add.hidden = tab !== "balances";
   setGovTheme(tab === "government");
+  if (tab === "moves") markDebtsSeen();
   paintFabs();
   paintLink();
   paintTabBadges();
@@ -3947,7 +3983,7 @@ function cleanSpend(item) {
   if (!name || !note || amount == null) return null;
   const floored = floorBillion(amount);
   if (floored <= 0n) return null;
-  const category = String(item.category || "").trim().slice(0, 40) || DEFAULT_SPEND_CATS[0];
+  const category = String(item.category || "").trim().slice(0, 40);
   return {
     id: item.id,
     name,
@@ -4053,6 +4089,7 @@ function openAssetDetail(id) {
   const table = $("asset-detail-table");
   const title = $("asset-detail-name");
   const assign = $("asset-assign-go");
+  const transfer = $("asset-transfer-go");
   if (!item || !table) return;
   assetDetailId = id;
   if (title) title.textContent = item.name || "Asset";
@@ -4067,13 +4104,22 @@ function openAssetDetail(id) {
   }
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
   if (assign) assign.hidden = Boolean(item.claimed);
+  if (transfer) transfer.hidden = !item.claimed;
+  const pad = $("asset-detail-sign");
+  const empty = $("asset-detail-sign-empty");
+  const strokes = cleanSign(item.buyerSign || item.sign || []);
+  if (empty) empty.hidden = strokes.length > 0 || !item.claimed;
+  if (pad) {
+    pad.hidden = strokes.length === 0;
+    if (strokes.length) requestAnimationFrame(() => drawSignature(pad, strokes));
+  }
   setSide("asset-detail", true);
 }
 
 function closeAssetSides() {
   assetDetailId = "";
   stopAuctionTimer();
-  ["asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign"].forEach((id) => setSide(id, false));
+  ["asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "asset-transfer"].forEach((id) => setSide(id, false));
 }
 
 function fillAssetBuyerPicker() {
@@ -4137,6 +4183,8 @@ function transferAssetSale(buyer, sink, asset, amount, signs) {
   asset.owner = buyer.name;
   asset.ownerId = buyer.id;
   asset.paid = amount.toString();
+  asset.buyerSign = cleanSign(signs?.buyer || []);
+  asset.lukeSign = cleanSign(signs?.luke || []);
   saveAssets();
   publishAssets();
   render();
@@ -4182,6 +4230,62 @@ function confirmAssetAssign() {
   renderAssetsArchive();
   renderGovAssets();
   toast("Asset assigned");
+}
+
+function openAssetTransfer() {
+  const item = assets.find((row) => row.id === assetDetailId);
+  if (!item || !item.claimed) return;
+  assetTransferFromInk.splice(0, assetTransferFromInk.length);
+  assetTransferToInk.splice(0, assetTransferToInk.length);
+  const error = $("asset-transfer-error");
+  if (error) error.textContent = "";
+  const root = $("asset-transfer-to");
+  if (root) {
+    const choices = accountChoices().filter((entry) => entry.value && entry.value !== item.ownerId);
+    const value = choices[0]?.value || "";
+    root.dataset.value = value;
+    mountPicker(root, choices, value, (picked) => {
+      root.dataset.value = picked;
+    });
+  }
+  setSide("asset-transfer", true);
+  requestAnimationFrame(() => {
+    drawSignature($("asset-transfer-from-pad"), assetTransferFromInk);
+    drawSignature($("asset-transfer-to-pad"), assetTransferToInk);
+  });
+}
+
+function confirmAssetTransfer() {
+  const error = $("asset-transfer-error");
+  const item = assets.find((row) => row.id === assetDetailId);
+  if (!item || !item.claimed || !error) return;
+  error.textContent = "";
+  const toId = $("asset-transfer-to")?.dataset.value;
+  const next = state.accounts.find((row) => row.id === toId);
+  if (!next) {
+    error.textContent = "Choose the account that will receive the asset.";
+    return;
+  }
+  if (next.id === item.ownerId) {
+    error.textContent = "Choose a different account.";
+    return;
+  }
+  if (!cleanSign(assetTransferFromInk).length || !cleanSign(assetTransferToInk).length) {
+    error.textContent = "Both accounts must sign.";
+    return;
+  }
+  item.owner = next.name;
+  item.ownerId = next.id;
+  item.buyerSign = cleanSign(assetTransferToInk);
+  item.lukeSign = cleanSign(assetTransferFromInk);
+  item.paid = item.paid || "0";
+  saveAssets();
+  publishAssets();
+  closeAssetSides();
+  setSide("assets-archive", true);
+  renderAssetsArchive();
+  renderGovAssets();
+  toast("Asset transferred");
 }
 
 function stopAuctionTimer() {
@@ -4439,15 +4543,23 @@ function openGamingTax(id) {
 function paintSpendSwitch() {
   const box = $("spend-switch");
   if (!box) return;
+  syncSpendCatsFromSpends();
+  const used = new Set(spends.map((item) => spendCategoryName(item)).filter(Boolean));
+  const visible = [...used].filter((name) => name !== "Uncategorised").concat(
+    spendCats.filter((name) => used.has(name) && name !== "Uncategorised")
+  ).filter((name, index, all) => all.indexOf(name) === index);
+  if (used.has("Uncategorised")) visible.push("Uncategorised");
+  if (spendPane !== "all" && !visible.includes(spendPane)) spendPane = "all";
   box.replaceChildren();
-  const tabs = [{ id: "all", label: "All" }, ...spendCats.map((name) => ({ id: name, label: name }))];
+  const tabs = [{ id: "all", label: "All" }, ...visible.map((name) => ({ id: name, label: name }))];
   tabs.forEach((tab) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.role = "tab";
+    button.setAttribute("role", "tab");
     button.setAttribute("aria-selected", spendPane === tab.id ? "true" : "false");
     button.textContent = tab.label;
     button.addEventListener("click", () => {
+      buzz(12);
       spendPane = tab.id;
       renderSpendArchive();
     });
@@ -4458,9 +4570,10 @@ function paintSpendSwitch() {
 function fillSpendCatPicker() {
   const root = $("spend-cat");
   if (!root) return;
+  syncSpendCatsFromSpends();
   const options = spendCats.map((name) => ({ value: name, label: name }));
   options.push({ value: "__new__", label: "New category" });
-  const value = spendCats.includes(root.dataset.value) ? root.dataset.value : spendCats[0];
+  const value = spendCats.includes(root.dataset.value) ? root.dataset.value : "__new__";
   root.dataset.value = value;
   mountPicker(root, options, value, (picked) => {
     root.dataset.value = picked;
@@ -4516,16 +4629,50 @@ function renderSpendArchive() {
 
 function renderFunds() {
   paintGovPane();
+  syncSpendCatsFromSpends();
   const figure = $("gov-funds");
-  const table = $("gov-funds-stats");
-  if (!figure || !table) return;
+  const bar = $("gov-funds-bar");
+  const key = $("gov-funds-key");
+  if (!figure || !bar || !key) return;
+  const sources = fundSources();
+  const gross = sources.reduce((sum, item) => sum + item.amount, 0n);
+  const spent = spendTotal();
   figure.textContent = `${formatFunds(fundsLeft())} ₲`;
-  table.replaceChildren();
-  const totals = spendByCategory();
-  spendCats.forEach((name) => {
-    const amount = totals.get(name) || 0n;
-    table.append(factsRow(name, amount > 0n ? `${formatAmount(amount.toString())} ₲` : `${formatAmount("0")} ₲`));
+  const parts = sources.filter((item) => item.amount > 0n);
+  bar.replaceChildren();
+  bar.hidden = !parts.length;
+  parts.forEach((item) => {
+    const seg = document.createElement("span");
+    const share = gross > 0n ? Number((item.amount * 10000n) / gross) / 100 : 100;
+    seg.style.width = `${parts.length === 1 ? 100 : Math.max(share, 4)}%`;
+    seg.style.background = item.color;
+    bar.append(seg);
   });
+  key.replaceChildren();
+  const table = document.createElement("table");
+  table.className = "tax-key";
+  const percents = sharePercents(sources.map((item) => item.amount));
+  sources.forEach((item, index) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td");
+    const swatch = document.createElement("i");
+    swatch.style.background = item.color;
+    name.append(swatch, document.createTextNode(withColon(item.label)));
+    const money = document.createElement("td");
+    money.textContent = gross > 0n
+      ? `${formatAmount(item.amount.toString())} ₲ (${percents[index]}%)`
+      : `${formatAmount(item.amount.toString())} ₲`;
+    row.append(name, money);
+    table.append(row);
+  });
+  const expenseRow = document.createElement("tr");
+  const expenseName = document.createElement("td");
+  expenseName.textContent = withColon("Expenses");
+  const expenseMoney = document.createElement("td");
+  expenseMoney.textContent = spent > 0n ? `-${formatAmount(spent.toString())} ₲` : `${formatAmount("0")} ₲`;
+  expenseRow.append(expenseName, expenseMoney);
+  table.append(expenseRow);
+  key.append(table);
   renderSpendArchive();
 }
 
@@ -4576,13 +4723,16 @@ function confirmSpend() {
     error.textContent = "Sign the expense.";
     return;
   }
-  let category = $("spend-cat")?.dataset.value || spendCats[0];
+  let category = $("spend-cat")?.dataset.value || "__new__";
   if (category === "__new__") {
     category = addSpendCategory($("spend-cat-new")?.value || "");
     if (!category) {
       error.textContent = "Enter a name for the new category.";
       return;
     }
+  } else if (!category) {
+    error.textContent = "Choose or create a category.";
+    return;
   }
   spends.unshift({
     id: uid(),
@@ -4631,11 +4781,13 @@ function openSpend(id) {
   ].forEach(([label, value]) => {
     table.append(factsRow(label, value));
   });
-  const signBtn = $("spend-view-sign");
-  if (signBtn) {
-    const hasSign = cleanSign(item.sign).length > 0;
-    signBtn.hidden = !hasSign;
-    signBtn.disabled = !hasSign;
+  const pad = $("spend-view-sign-pad");
+  const empty = $("spend-view-sign-empty");
+  const strokes = cleanSign(item.sign);
+  if (empty) empty.hidden = strokes.length > 0;
+  if (pad) {
+    pad.hidden = strokes.length === 0;
+    if (strokes.length) requestAnimationFrame(() => drawSignature(pad, strokes));
   }
   setSide("spend-view", true);
 }
@@ -5474,6 +5626,7 @@ function renderGovernment() {
   if (gamingEmpty) gamingEmpty.hidden = taxPane !== "gaming" || plays.some((item) => item.status === "out" && BigInt(item.tax || "0") > 0n);
   if (!list) return;
   list.classList.toggle("is-bin", taxBin);
+  if (gamingList) gamingList.classList.toggle("is-bin", taxBin);
   const taxBinBtn = $("tax-bin");
   if (taxBinBtn) taxBinBtn.classList.toggle("is-on", taxBin);
   list.replaceChildren();
@@ -5534,6 +5687,17 @@ function renderGovernment() {
   gamingList.replaceChildren();
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
   plays.filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n).forEach((item) => {
+    const swipe = document.createElement("div");
+    swipe.className = "swipe tax-swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "swipe-trash";
+    trash.setAttribute("aria-label", `Delete gaming tax for ${item.name}`);
+    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    trash.addEventListener("click", () => deletePlay(item.id));
+    actions.append(trash);
     const card = document.createElement("article");
     card.className = "tax-file";
     const main = document.createElement("button");
@@ -5553,9 +5717,13 @@ function renderGovernment() {
     const spacer = document.createElement("span");
     grid.append(business, when, spacer, money);
     main.append(grid);
-    main.addEventListener("click", () => openGamingTax(item.id));
+    main.addEventListener("click", () => {
+      if (taxBin) return;
+      openGamingTax(item.id);
+    });
     card.append(main);
-    gamingList.append(card);
+    swipe.append(actions, card);
+    gamingList.append(swipe);
   });
 }
 
@@ -5716,10 +5884,17 @@ function deleteAccount(id) {
 function deleteLog(id) {
   const index = requests.findIndex((item) => item.id === id);
   if (index < 0) return;
+  const item = requests[index];
+  const pardoned = item.status === "pending-debt";
   requests.splice(index, 1);
+  seenDebts.delete(id);
+  saveSeenDebts();
   saveRequests();
   render();
+  publishActivity();
   publishLedger([]).catch(() => {});
+  if (pardoned) toast("Pending transfer pardoned");
+  clearNotification(id);
 }
 
 let passEditId = "";
@@ -6025,44 +6200,23 @@ function cashOutPlay(id) {
     fail("Choose a different account for tax payments.");
     return;
   }
-  const tipNode = document.querySelector(`[data-play="${id}"] [data-tip]`);
-  const dealerNode = document.querySelector(`[data-play="${id}"] [data-dealer]`);
-  let tip = 0n;
-  if (tipNode && tipNode.value.trim()) {
-    const tipText = moneyText(tipNode.value, false);
-    if (tipText == null) {
-      fail("Enter the tip.");
-      return;
-    }
-    tip = BigInt(tipText);
-  }
-  const dealer = dealerNode ? state.accounts.find((item) => item.id === dealerNode.value) : null;
-  if (tip > 0n && (!dealer || !(state.settings.dealerIds || []).includes(dealer.id))) {
-    fail("Choose a dealer for the tip.");
-    return;
-  }
-  if (tip > net) {
-    fail("The tip is more than they are cashing out.");
-    return;
-  }
-  const playerNet = net - tip;
+  const tip = 0n;
+  const playerNet = net;
   const nextPlayer = BigInt(player.bal) + playerNet;
   const nextTax = taxAccount ? BigInt(taxAccount.bal) + tax : 0n;
-  const nextDealer = dealer && tip > 0n ? BigInt(dealer.bal) + tip : 0n;
-  if (nextPlayer > MAX || nextTax > MAX || nextDealer > MAX) {
+  if (nextPlayer > MAX || nextTax > MAX) {
     fail("That account cannot hold that much.");
     return;
   }
   sink.bal = (BigInt(sink.bal) - gross).toString();
   player.bal = nextPlayer.toString();
   if (taxAccount) taxAccount.bal = nextTax.toString();
-  if (dealer && tip > 0n) dealer.bal = nextDealer.toString();
   play.status = "out";
   play.cashOut = amount;
   play.tax = tax.toString();
-  play.tip = tip.toString();
-  play.dealerId = dealer && tip > 0n ? dealer.id : "";
-  play.dealerName = dealer && tip > 0n ? dealer.name : "";
+  play.tip = "0";
+  play.dealerId = "";
+  play.dealerName = "";
   if (playerNet > 0n) {
     requests.unshift({
       id: `${play.id}-out`,
@@ -6090,21 +6244,6 @@ function cashOutPlay(id) {
       toId: taxAccount.id,
       toName: taxAccount.name,
       memo: "Tax on gaming profits",
-      ts: Date.now(),
-    });
-  }
-  if (tip > 0n && dealer) {
-    requests.unshift({
-      id: `${play.id}-tip`,
-      accountId: sink.id,
-      name: sink.name,
-      op: "transfer",
-      amount: tip.toString(),
-      status: "done",
-      applied: tip.toString(),
-      toId: dealer.id,
-      toName: dealer.name,
-      memo: "Dealer tip",
       ts: Date.now(),
     });
   }
@@ -6239,61 +6378,26 @@ function fillPlaySheet(id) {
     input.placeholder = "Amount";
     input.addEventListener("input", () => placeGroupedCaret(input));
     label.append(span, input);
-    const tipLabel = document.createElement("label");
-    tipLabel.className = "field";
-    const tipSpan = document.createElement("span");
-    tipSpan.textContent = "Tip";
-    const tipInput = document.createElement("input");
-    tipInput.dataset.tip = "1";
-    tipInput.inputMode = "numeric";
-    tipInput.autocomplete = "off";
-    tipInput.placeholder = "Optional";
-    tipInput.addEventListener("input", () => placeGroupedCaret(tipInput));
-    tipLabel.append(tipSpan, tipInput);
-    const dealers = state.accounts.filter((account) => (state.settings.dealerIds || []).includes(account.id));
-    const dealerValue = document.createElement("input");
-    dealerValue.type = "hidden";
-    dealerValue.dataset.dealer = "1";
-    const dealerBtn = document.createElement("button");
-    dealerBtn.type = "button";
-    dealerBtn.className = "dealer-chosen";
-    const dealerCaption = document.createElement("span");
-    dealerCaption.textContent = "Dealer";
-    const dealerName = document.createElement("strong");
-    const useDealer = (account) => {
-      dealerValue.value = account ? account.id : "";
-      dealerName.textContent = account ? account.name : "No dealer set";
-    };
-    useDealer(dealers.find((account) => account.id === state.settings.defaultDealerId) || dealers[0] || null);
-    dealerBtn.append(dealerCaption, dealerName);
-    dealerBtn.addEventListener("click", () => openDealerPick(dealerValue.value, useDealer));
-    const dealerLabel = document.createElement("div");
-    dealerLabel.className = "field";
-    dealerLabel.append(dealerBtn, dealerValue);
     const save = document.createElement("button");
     save.type = "button";
     save.className = "btn play-go";
     save.textContent = "Cash out";
     save.addEventListener("click", () => cashOutPlay(play.id));
-    tipLabel.hidden = true;
-    dealerLabel.hidden = true;
-    const tipBtn = document.createElement("button");
-    tipBtn.type = "button";
-    tipBtn.className = "btn ghost";
-    tipBtn.textContent = "Tip";
-    tipBtn.addEventListener("click", () => {
-      tipLabel.hidden = false;
-      dealerLabel.hidden = false;
-      tipInput.focus();
-    });
-    body.append(label, tipBtn, tipLabel, dealerLabel, save);
-    if (play.sign && play.sign.length) {
-      const sign = document.createElement("button");
-      sign.type = "button";
-      sign.className = "btn ghost";
-      sign.textContent = "Signature";
-      sign.addEventListener("click", () => showSignature(play));
-      body.append(sign);
+    body.append(label, save);
+    const strokes = cleanSign(play.sign);
+    if (strokes.length) {
+      const canvas = document.createElement("canvas");
+      canvas.className = "sign-view";
+      body.append(canvas);
+      requestAnimationFrame(() => drawSignature(canvas, strokes));
+    }
+  } else if (play.status === "out") {
+    const strokes = cleanSign(play.sign);
+    if (strokes.length) {
+      const canvas = document.createElement("canvas");
+      canvas.className = "sign-view";
+      body.append(canvas);
+      requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   }
   const error = document.createElement("p");
@@ -7878,7 +7982,7 @@ document.addEventListener("pointerup", (event) => {
   const moved = Math.hypot(event.clientX - buzz.x, event.clientY - buzz.y);
   buzz = null;
   if (moved > 12) return;
-  if (typeof navigator.vibrate === "function") navigator.vibrate(50);
+  buzz(16);
 }, true);
 document.addEventListener("pointercancel", () => {
   buzz = null;
@@ -7915,12 +8019,14 @@ function closeGovSheets() {
   ["spend-new", "spend-view", "asset-sheet"].forEach((id) => setSide(id, false));
 }
 if ($("gov-tab-dash")) $("gov-tab-dash").addEventListener("click", () => {
+  buzz(12);
   govPane = "dash";
   closeGovSheets();
   renderGovernment();
   $("main").scrollTop = 0;
 });
 if ($("gov-tab-taxes")) $("gov-tab-taxes").addEventListener("click", () => {
+  buzz(12);
   govPane = "taxes";
   closeGovSheets();
   renderGovernment();
@@ -7949,11 +8055,8 @@ if ($("spend-view-back")) $("spend-view-back").addEventListener("click", () => {
   spendOpenId = "";
   setSide("spend-view", false);
 });
-if ($("spend-view-sign")) $("spend-view-sign").addEventListener("click", () => {
-  const item = spends.find((entry) => entry.id === spendOpenId);
-  if (item) showSignature(item);
-});
 if ($("gov-tab-assets")) $("gov-tab-assets").addEventListener("click", () => {
+  buzz(12);
   govPane = "assets";
   closeGovSheets();
   renderGovernment();
@@ -8037,12 +8140,24 @@ $("list-asset").addEventListener("click", () => {
   $("asset-name").focus();
 });
 if ($("asset-detail-back")) $("asset-detail-back").addEventListener("click", () => setSide("asset-detail", false));
-if ($("asset-assign-go")) $("asset-assign-go").addEventListener("click", openAssetAssignChoice);
+if ($("asset-assign-go")) $("asset-assign-go").addEventListener("click", openAssetAssignForm);
 if ($("asset-assign-choice-back")) $("asset-assign-choice-back").addEventListener("click", () => setSide("asset-assign-choice", false));
 if ($("asset-assign-account")) $("asset-assign-account").addEventListener("click", openAssetAssignForm);
-if ($("asset-assign-auction")) $("asset-assign-auction").addEventListener("click", openAssetAuction);
 if ($("asset-assign-back")) $("asset-assign-back").addEventListener("click", () => setSide("asset-assign", false));
 if ($("asset-assign-confirm")) $("asset-assign-confirm").addEventListener("click", confirmAssetAssign);
+if ($("asset-transfer-go")) $("asset-transfer-go").addEventListener("click", openAssetTransfer);
+if ($("asset-transfer-back")) $("asset-transfer-back").addEventListener("click", () => setSide("asset-transfer", false));
+if ($("asset-transfer-confirm")) $("asset-transfer-confirm").addEventListener("click", confirmAssetTransfer);
+bindSignPad($("asset-transfer-from-pad"), assetTransferFromInk, () => drawSignature($("asset-transfer-from-pad"), assetTransferFromInk));
+bindSignPad($("asset-transfer-to-pad"), assetTransferToInk, () => drawSignature($("asset-transfer-to-pad"), assetTransferToInk));
+if ($("asset-transfer-from-clear")) $("asset-transfer-from-clear").addEventListener("click", () => {
+  assetTransferFromInk.splice(0, assetTransferFromInk.length);
+  drawSignature($("asset-transfer-from-pad"), assetTransferFromInk);
+});
+if ($("asset-transfer-to-clear")) $("asset-transfer-to-clear").addEventListener("click", () => {
+  assetTransferToInk.splice(0, assetTransferToInk.length);
+  drawSignature($("asset-transfer-to-pad"), assetTransferToInk);
+});
 if ($("asset-luke-clear")) $("asset-luke-clear").addEventListener("click", () => {
   assetLukeInk.splice(0, assetLukeInk.length);
   drawSignature($("asset-luke-pad"), assetLukeInk);
