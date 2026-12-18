@@ -20,7 +20,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.39.000";
+const VERSION = "2.40.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -624,12 +624,16 @@ function acceptLedger(body) {
     wipedAt = 0;
     localStorage.removeItem(WIPED);
   }
-  const replaceLists = body.replace === true;
+  // Network owns history: Network rows win on id conflict; replace wipes when flagged.
   const nextRequests = Array.isArray(body.requests)
-    ? (replaceLists ? body.requests.slice(0, 40) : mergeById(ledger?.requests, body.requests, 40))
+    ? (body.replace === true
+      ? body.requests.slice(0, 40)
+      : mergeById(ledger?.requests, body.requests, 40))
     : (ledger?.requests || []);
   const nextPlays = Array.isArray(body.plays)
-    ? (replaceLists ? sanitizePlays(body.plays).slice(0, 40) : mergeById(ledger?.plays, sanitizePlays(body.plays), 40))
+    ? (body.replace === true
+      ? sanitizePlays(body.plays).slice(0, 40)
+      : mergeById(ledger?.plays, sanitizePlays(body.plays), 40))
     : (ledger?.plays || []);
   ledger = {
     rev: Number.isInteger(body.rev) ? body.rev : (ledger?.rev || 0),
@@ -3559,6 +3563,7 @@ function renderGame() {
   list.replaceChildren();
   rows.forEach((item) => {
     const li = document.createElement("li");
+    if (item.status === "review") li.className = "is-wait";
     const name = document.createElement("span");
     name.textContent = `${formatAmount(item.amount)} ₲`;
     const state = document.createElement("span");
@@ -3610,17 +3615,8 @@ async function sendCashIn() {
       sign: gamePad.strokes(),
       ts: Date.now(),
     });
+    // Network owns history — keep a local pending row only until Network confirms.
     pendingPlay = { id, amount, ts: Date.now() };
-    noteLocalPlay({
-      id,
-      accountId: account.id,
-      name: account.name,
-      amount,
-      cashOut: "",
-      tax: "0",
-      status: "review",
-      ts: Date.now(),
-    });
     $("game-amount").value = "";
     $("game-agree").checked = false;
     gamePad.setEnabled(false);

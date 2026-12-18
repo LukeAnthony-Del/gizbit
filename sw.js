@@ -1,4 +1,4 @@
-const CACHE = "gizbit-v78";
+const CACHE = "gizbit-v79";
 const ASSETS = [
   "index.html",
   "styles.css",
@@ -13,13 +13,6 @@ const ASSETS = [
   "fonts/outfit-latin.woff2",
   "success.mp3",
   "ringtone.mp3",
-  "tab-sessions.png",
-  "tab-documents.png",
-  "casino-mark.png",
-  "casino-tab.png",
-  "gov-wallet.png",
-  "gov-tax.png",
-  "gov-safe.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -65,7 +58,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
   const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "78");
+  freshUrl.searchParams.set("gv", "79");
   event.respondWith(
     fetch(new Request(freshUrl, { cache: "no-store" }))
       .then((response) => {

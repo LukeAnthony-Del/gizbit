@@ -209,8 +209,30 @@ main {
 .game-stat.lost { border-left-color: #c0392b; }
 #game-play { display: grid; gap: 8px; }
 #game-sign { height: 96px; }
-#game-list { margin-top: 16px; }
+#game-list { margin-top: 16px; width: 100%; }
 #game-list li span:last-child { white-space: normal; text-align: right; }
+#game-list li.is-wait {
+  background: #e4e4e4;
+  color: #6b6b6b;
+  border-color: #d0d5db;
+}
+#game-list li {
+  animation: list-rise 0.28s ease both;
+}
+@keyframes list-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pane-game .game-stat,
+.pane-game .back {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+.game-tabs button { transition: color 0.2s ease; }
+.sheet:not([hidden]) .sheet-card { animation: sheet-up 0.28s ease; }
+@keyframes sheet-up {
+  from { transform: translateY(18%); opacity: 0.85; }
+  to { transform: translateY(0); opacity: 1; }
+}
 .game-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -898,7 +920,14 @@ main {
   max-height: 100%;
   overflow: auto;
 }
-.sheet-card h2 { margin: 0; font-size: 22px; color: var(--navy); }
+.sheet-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--navy);
+}
 .sheet-card p { margin: 0; white-space: pre-wrap; }
 .hero { width: 88px; height: 88px; border-radius: 22px; }
 h1 {

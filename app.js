@@ -42,7 +42,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.46.000";
+const VERSION = "2.47.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -3193,12 +3193,29 @@ function paintTabBadges() {
   });
 }
 
+function setGovTheme(on) {
+  const want = Boolean(on);
+  const has = document.body.classList.contains("gov-theme");
+  if (has === want) return;
+  document.body.classList.add("theme-fading");
+  document.body.classList.toggle("gov-theme", want);
+  window.clearTimeout(setGovTheme.timer);
+  setGovTheme.timer = window.setTimeout(() => {
+    document.body.classList.remove("theme-fading");
+  }, 320);
+}
+
 function showTab(name) {
   const tab = name === "home" ? "balances" : name;
   document.querySelectorAll(".page").forEach((page) => {
     const on = page.id === tab;
     page.classList.toggle("is-active", on);
     page.hidden = !on;
+    if (on) {
+      page.classList.remove("page-enter");
+      void page.offsetWidth;
+      page.classList.add("page-enter");
+    }
   });
   document.querySelectorAll(".tabs button").forEach((button) => {
     const on = button.dataset.tab === tab;
@@ -3207,7 +3224,7 @@ function showTab(name) {
   });
   const add = $("add-account");
   if (add) add.hidden = tab !== "balances";
-  document.body.classList.toggle("gov-theme", tab === "government");
+  setGovTheme(tab === "government");
   paintLink();
   paintTabBadges();
   if ($("main")) $("main").scrollTop = 0;
@@ -5313,7 +5330,9 @@ function takeGaming(body) {
   });
   plays.splice(40);
   savePlays();
+  mirrorData();
   renderGaming();
+  publishActivity();
   showIncoming(`${account.name} cashed in ${formatAmount(amount)} ₲. Tap to open it.`, "gaming");
   showSystemNote(body.id, `Cash in from ${account.name}`, `${formatAmount(amount)} ₲`);
   return true;
@@ -5371,9 +5390,11 @@ function disburseChips(id) {
   saveAccounts();
   saveRequests();
   savePlays();
+  mirrorData();
   render();
   if ($("play-sheet") && $("play-sheet").classList.contains("is-open")) fillPlaySheet(id);
   clearNotification(play.id);
+  publishActivity();
   publishLedger([play.id]).catch(() => setStatus("Saved on this phone. The terminal will catch up when the connection is back."));
   publishPlay(play);
   toast("Chips disbursed");
@@ -7814,22 +7835,7 @@ function setupLukeLock() {
   showLukeLock();
 }
 
-function preloadMarks() {
-  [
-    "gov-wallet.png",
-    "gov-tax.png",
-    "gov-safe.png",
-    "tab-sessions.png",
-    "casino-tab.png",
-  ].forEach((src) => {
-    const img = new Image();
-    img.src = src;
-    if (img.decode) img.decode().catch(() => {});
-  });
-}
-
 try {
-  preloadMarks();
   bindViewport();
   sealClosedLayers();
   bindFieldKeys();
