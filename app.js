@@ -2592,30 +2592,6 @@ function readBillion(value) {
   return floored > 0n ? floored.toString() : "";
 }
 
-function renderAssetList() {
-  const list = $("asset-list");
-  if (!list) return;
-  list.replaceChildren();
-  const empty = $("asset-empty");
-  if (empty) empty.hidden = assets.length > 0;
-  assets.forEach((item) => {
-    const card = document.createElement("article");
-    card.className = "asset-card";
-    const name = document.createElement("strong");
-    name.textContent = item.name;
-    const note = document.createElement("p");
-    note.textContent = item.note || "";
-    const price = document.createElement("p");
-    if (item.claimed) {
-      price.textContent = `Owned by ${item.owner || "someone"} · ${formatAmount(item.paid || item.price)} ₲`;
-    } else {
-      price.textContent = `${formatAmount(item.price)} ₲`;
-    }
-    card.append(name, note, price);
-    list.append(card);
-  });
-}
-
 function listAsset(event) {
   event.preventDefault();
   const error = $("asset-error");
@@ -3250,7 +3226,6 @@ function render() {
   fillMarkRows(false);
   paintSessions();
   renderInterestRows();
-  renderAssetList();
   renderResort();
   renderLoans();
   fillLoanAccount();
@@ -3521,7 +3496,9 @@ function settleDebts(accountId) {
     }
     account.bal = (available - pay).toString();
     item.applied = (BigInt(item.applied || "0") + pay).toString();
-    if (BigInt(item.applied) >= BigInt(item.amount || "0")) item.status = "done";
+    if (BigInt(item.applied) >= BigInt(item.amount || "0")) {
+      item.status = item.op === "transfer" ? "sent" : "done";
+    }
     changed = true;
   });
   if (changed) {
@@ -6651,9 +6628,11 @@ function renderRequests() {
     const time = document.createElement("time");
     time.dateTime = new Date(item.ts).toISOString();
     time.textContent = formatWhen(item.ts);
-    const verb = item.op === "withdraw" ? "Withdrawal" : "Deposit";
+    const verb = isTransfer(item) ? "Transfer" : item.op === "withdraw" ? "Withdrawal" : "Deposit";
     const line = document.createElement("span");
-    line.textContent = `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲`;
+    line.textContent = isTransfer(item) && item.toName
+      ? `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲ to ${item.toName}`
+      : `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲`;
     li.append(time, line);
     if (item.status === "denied") {
       const tag = document.createElement("span");
@@ -7461,7 +7440,7 @@ function setupInstall() {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-new", "spend-view", "asset-sheet", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -7895,6 +7874,7 @@ document.addEventListener("pointercancel", () => {
 }, true);
 function openArchive(id) {
   closeSessionSides();
+  closeAssetSides();
   taxSheetId = "";
   taxReviewStep = 0;
   playOpenId = "";
