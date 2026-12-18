@@ -45,7 +45,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.51.001";
+const VERSION = "2.51.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1895,6 +1895,7 @@ function setSide(id, on) {
   node.setAttribute("aria-hidden", on ? "false" : "true");
   if (on) node.removeAttribute("inert");
   else node.setAttribute("inert", "");
+  if (!on) pinAppScroll();
 }
 
 function closeArchives() {
@@ -4596,7 +4597,13 @@ function paintSpendSwitch() {
     const width = on.offsetWidth;
     pill.style.width = `${Math.max(width, 48)}px`;
     pill.style.transform = `translateX(${left}px)`;
-    on.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    // Scroll only the switch track — never scrollIntoView (that yanks .app sideways
+    // because closed archives sit at translateX(100%) and expand scrollWidth).
+    const max = Math.max(0, box.scrollWidth - box.clientWidth);
+    if (max > 0) {
+      const target = Math.min(max, Math.max(0, left - (box.clientWidth - width) / 2));
+      box.scrollTo({ left: target, behavior: "smooth" });
+    }
   });
 }
 
@@ -7374,11 +7381,19 @@ function bindSpendScroll() {
   }
 }
 
+function pinAppScroll() {
+  const app = document.querySelector(".app");
+  if (app && app.scrollLeft) app.scrollLeft = 0;
+  if (document.documentElement.scrollLeft) document.documentElement.scrollLeft = 0;
+  if (document.body.scrollLeft) document.body.scrollLeft = 0;
+}
+
 function sealClosedLayers() {
   document.querySelectorAll(".archive, .side-page, .interest-page").forEach((node) => {
     if (node.classList.contains("is-open")) node.removeAttribute("inert");
     else node.setAttribute("inert", "");
   });
+  pinAppScroll();
 }
 
 let backArmed = false;
@@ -8660,6 +8675,13 @@ try {
   bindFieldKeys();
   bindSpendScroll();
   watchLayers();
+  const appRoot = document.querySelector(".app");
+  if (appRoot) {
+    appRoot.addEventListener("scroll", () => {
+      if (appRoot.scrollLeft) appRoot.scrollLeft = 0;
+    }, { passive: true });
+  }
+  window.addEventListener("scroll", pinAppScroll, { passive: true });
   const main = $("main");
   if (main) stopOverscroll(main);
   const sheetCard = document.querySelector(".sheet-card");
