@@ -23,13 +23,16 @@ const CONTRACTS = "gizbit-contracts";
 const SEEN = "gizbit-seen";
 const CURSOR = "gizbit-cursor";
 const MIRROR = "gizbit-mirror";
+const VAULT_DB = "gizbit-vault";
+const VAULT_STORE = "snapshots";
 const LOCK_PIN = "280337";
 const LOCK_IDLE_MS = 5 * 60 * 1000;
 const TERM_LOCK = "gizbit-term-lock";
 const MAX = 10n ** 18n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION,
-  INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, LOANS, CONTRACTS, TERM_LOCK, SEEN,
+  INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
+  LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR,
 ];
 const DEFAULT_PRESETS = ["100000000000", "250000000000", "500000000000", "750000000000", "1000000000000", "2000000000000"];
 const DEFAULT_MIN = "50000000000";
@@ -45,7 +48,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.51.003";
+const VERSION = "2.52.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -54,12 +57,46 @@ const DEFAULT_LOAN_BANDS = [
   { min: "15000000000000", max: "20000000000000", rate: "10", count: "60" },
 ];
 
+function accountsFromBag(bag) {
+  if (!bag || typeof bag !== "object") return null;
+  let raw = bag[STORAGE];
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { return null; }
+  }
+  if (!raw || !Array.isArray(raw.accounts) || !raw.accounts.length) return null;
+  return raw;
+}
+
+function collectBackupBag() {
+  const bag = {
+    v: 1,
+    app: "gizbit-network",
+    version: VERSION,
+    savedAt: Date.now(),
+  };
+  MIRROR_KEYS.forEach((key) => {
+    const value = localStorage.getItem(key);
+    if (value != null) bag[key] = value;
+  });
+  return bag;
+}
+
+function writeBackupBag(bag) {
+  if (!accountsFromBag(bag)) return false;
+  MIRROR_KEYS.forEach((key) => {
+    if (bag[key] == null) return;
+    localStorage.setItem(key, typeof bag[key] === "string" ? bag[key] : JSON.stringify(bag[key]));
+  });
+  try {
+    localStorage.setItem(MIRROR, JSON.stringify(bag));
+  } catch {
+    /* Primary keys already written. */
+  }
+  return true;
+}
+
 function restoreFromMirror() {
   try {
-    const raw = localStorage.getItem(MIRROR);
-    if (!raw) return;
-    const bag = JSON.parse(raw);
-    if (!bag || typeof bag !== "object") return;
     let primary = null;
     try {
       primary = JSON.parse(localStorage.getItem(STORAGE) || "");
@@ -67,31 +104,145 @@ function restoreFromMirror() {
       primary = null;
     }
     if (primary && Array.isArray(primary.accounts) && primary.accounts.length) return;
-    let mirrored = bag[STORAGE];
-    if (typeof mirrored === "string") {
-      try { mirrored = JSON.parse(mirrored); } catch { return; }
-    }
-    if (!mirrored || !Array.isArray(mirrored.accounts) || !mirrored.accounts.length) return;
-    MIRROR_KEYS.forEach((key) => {
-      if (bag[key] == null) return;
-      localStorage.setItem(key, typeof bag[key] === "string" ? bag[key] : JSON.stringify(bag[key]));
-    });
+    const raw = localStorage.getItem(MIRROR);
+    if (!raw) return;
+    writeBackupBag(JSON.parse(raw));
   } catch {
     /* Keep whatever is already on this phone. */
   }
 }
 
+function openVault() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("no-idb"));
+      return;
+    }
+    const req = indexedDB.open(VAULT_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(VAULT_STORE)) db.createObjectStore(VAULT_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("idb-open"));
+  });
+}
+
+function saveVaultSnapshot(bag = collectBackupBag()) {
+  if (!accountsFromBag(bag)) return Promise.resolve(false);
+  return openVault().then((db) => new Promise((resolve) => {
+    const tx = db.transaction(VAULT_STORE, "readwrite");
+    tx.objectStore(VAULT_STORE).put(bag, "latest");
+    tx.oncomplete = () => {
+      db.close();
+      resolve(true);
+    };
+    tx.onerror = () => {
+      db.close();
+      resolve(false);
+    };
+  })).catch(() => false);
+}
+
+function loadVaultSnapshot() {
+  return openVault().then((db) => new Promise((resolve) => {
+    const tx = db.transaction(VAULT_STORE, "readonly");
+    const req = tx.objectStore(VAULT_STORE).get("latest");
+    req.onsuccess = () => {
+      db.close();
+      resolve(req.result || null);
+    };
+    req.onerror = () => {
+      db.close();
+      resolve(null);
+    };
+  })).catch(() => null);
+}
+
+function clearVaultSnapshot() {
+  return openVault().then((db) => new Promise((resolve) => {
+    const tx = db.transaction(VAULT_STORE, "readwrite");
+    tx.objectStore(VAULT_STORE).delete("latest");
+    tx.oncomplete = () => {
+      db.close();
+      resolve(true);
+    };
+    tx.onerror = () => {
+      db.close();
+      resolve(false);
+    };
+  })).catch(() => false);
+}
+
+async function restoreFromVault() {
+  try {
+    let primary = null;
+    try {
+      primary = JSON.parse(localStorage.getItem(STORAGE) || "");
+    } catch {
+      primary = null;
+    }
+    if (primary && Array.isArray(primary.accounts) && primary.accounts.length) return false;
+    const bag = await loadVaultSnapshot();
+    if (!writeBackupBag(bag)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function mirrorData() {
   try {
-    const bag = {};
-    MIRROR_KEYS.forEach((key) => {
-      const value = localStorage.getItem(key);
-      if (value != null) bag[key] = value;
-    });
+    const bag = collectBackupBag();
     if (!bag[STORAGE]) return;
     localStorage.setItem(MIRROR, JSON.stringify(bag));
+    saveVaultSnapshot(bag);
   } catch {
     /* Quota or private mode — primary keys still hold. */
+  }
+}
+
+function downloadBackupFile() {
+  const bag = collectBackupBag();
+  if (!accountsFromBag(bag)) {
+    toast("Nothing to back up yet.");
+    return;
+  }
+  saveVaultSnapshot(bag);
+  const blob = new Blob([JSON.stringify(bag)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `gizbit-network-backup-${stamp}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast("Backup saved — keep that file somewhere safe");
+}
+
+async function importBackupFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const bag = JSON.parse(text);
+    if (!accountsFromBag(bag)) {
+      toast("That file has no accounts.");
+      return;
+    }
+    const count = accountsFromBag(bag).accounts.length;
+    const ok = window.confirm(`Restore ${count} account${count === 1 ? "" : "s"} from this backup? This replaces what is on this phone.`);
+    if (!ok) return;
+    if (!writeBackupBag(bag)) {
+      toast("Could not restore that backup.");
+      return;
+    }
+    await saveVaultSnapshot(bag);
+    toast("Backup restored — reloading");
+    location.reload();
+  } catch {
+    toast("Could not read that backup file.");
   }
 }
 
@@ -7784,6 +7935,9 @@ function deleteEverything() {
   localStorage.removeItem(ASSET_BUYS);
   localStorage.removeItem(PLAYS);
   ["gizbit-network-name", "gizbit-network-pair", "gizbit-phones", "gizbit-network-device"].forEach((key) => localStorage.removeItem(key));
+  MIRROR_KEYS.forEach((key) => localStorage.removeItem(key));
+  localStorage.removeItem(MIRROR);
+  clearVaultSnapshot();
   saveAccounts();
   saveRequests();
   saveActivity();
@@ -8729,14 +8883,16 @@ try { sessionStorage.removeItem("gizbit-shell-retry"); } catch { /* Private mode
 }
 
 function refreshAppShell() {
-  // Clears Cache API + unregisters SW only. Never touches localStorage account data.
+  // Snapshot balances first, then clear Cache API + SW only — never wipe localStorage/IndexedDB data.
+  mirrorData();
+  const snapshot = saveVaultSnapshot();
   const wipeCaches = ("caches" in window)
     ? caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
     : Promise.resolve();
   const dropWorkers = ("serviceWorker" in navigator)
     ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
     : Promise.resolve();
-  return Promise.all([wipeCaches, dropWorkers]).catch(() => {});
+  return snapshot.then(() => Promise.all([wipeCaches, dropWorkers])).catch(() => {});
 }
 
 function bindShellUpdates() {
@@ -8786,11 +8942,43 @@ if ($("repair-phone")) {
     refreshAppShell().finally(() => location.reload());
   });
 }
+if ($("backup-export")) {
+  $("backup-export").addEventListener("click", () => {
+    buzz(12);
+    downloadBackupFile();
+  });
+}
+if ($("backup-import")) {
+  $("backup-import").addEventListener("click", () => {
+    buzz(12);
+    const input = $("backup-file");
+    if (input) input.click();
+  });
+}
+if ($("backup-file")) {
+  $("backup-file").addEventListener("change", () => {
+    const input = $("backup-file");
+    const file = input && input.files && input.files[0];
+    importBackupFile(file).finally(() => {
+      if (input) input.value = "";
+    });
+  });
+}
 
 catchUp()
   .catch(() => setStatus("Saved on this phone. The other phone connects when this one is online."))
-  .finally(() => {
-    if (!state.accounts.length) askLedgerRestore();
+  .finally(async () => {
+    if (!state.accounts.length) {
+      const restored = await restoreFromVault();
+      if (restored) {
+        toast("Restored from on-phone vault");
+        location.reload();
+        return;
+      }
+      askLedgerRestore();
+    } else {
+      saveVaultSnapshot();
+    }
     maybeOpenLinked();
     listen();
   });

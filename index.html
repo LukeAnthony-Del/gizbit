@@ -145,13 +145,22 @@
               <span>Sync</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
+            <button type="button" id="backup-export" class="settings-row">
+              <span>Backup to file</span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" id="backup-import" class="settings-row">
+              <span>Restore from file</span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <input id="backup-file" type="file" accept="application/json,.json" hidden />
             <button type="button" id="repair-phone" class="settings-row">
               <span>Refresh app files</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </nav>
           <p id="settings-error" class="error panel" role="status"></p>
-          <p class="settings-tip panel">Updates apply when you reopen Network. Refresh app files only clears the cached shell — accounts and balances stay on this phone. Never use Chrome “Delete and reset”.</p>
+          <p class="settings-tip panel">Balances live on this phone. Updates and “Refresh app files” only replace the app shell — they never delete accounts. Use Backup to file and keep a copy somewhere safe. Never use Chrome “Delete and reset” or Clear site data — those wipe everything.</p>
           <div class="panel settings-danger">
             <button type="button" id="delete-all" class="settings-row is-danger">
               <span>Delete everything</span>
