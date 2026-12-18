@@ -15,6 +15,11 @@
     <link rel="icon" href="icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="preload" as="image" href="gov-wallet.png" />
+    <link rel="preload" as="image" href="gov-tax.png" />
+    <link rel="preload" as="image" href="gov-safe.png" />
+    <link rel="preload" as="image" href="tab-sessions.png" />
+    <link rel="preload" as="image" href="casino-tab.png" />
   </head>
   <body>
     <div id="boot" class="boot">
@@ -127,33 +132,47 @@
               </svg>
               <span id="lock-label">Lock terminal</span>
             </button>
-            <button type="button" id="notify-go" class="btn slim">Turn on notifications</button>
+            <div class="settings-action">
+              <button type="button" id="notify-go" class="btn slim">Turn on notifications</button>
+              <p class="settings-tip">Needed for exchange alerts and long-session reminders.</p>
+            </div>
             <p id="settings-error" class="error" role="status"></p>
-            <button type="button" id="sync-go" class="btn sync-btn">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M8.15 8.15a5.4 5.4 0 0 0 0 7.7"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M15.85 8.15a5.4 5.4 0 0 1 0 7.7"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5.1 5.1a9.7 9.7 0 0 0 0 13.8"/>
-                <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
-              </svg>
-              Sync
-            </button>
-            <button type="button" id="repair-phone" class="btn ghost">Repair this phone’s cache</button>
-            <p class="quiet">If this phone looks stuck on an old shell, tap Repair this phone’s cache. That only refreshes the app files — balances and history stay on this phone. Do not use Chrome “Delete and reset”; that wipes your data.</p>
+            <div class="settings-action">
+              <button type="button" id="sync-go" class="btn sync-btn">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
+                  <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M8.15 8.15a5.4 5.4 0 0 0 0 7.7"/>
+                  <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M15.85 8.15a5.4 5.4 0 0 1 0 7.7"/>
+                  <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5.1 5.1a9.7 9.7 0 0 0 0 13.8"/>
+                  <path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
+                </svg>
+                Sync
+              </button>
+              <p class="settings-tip">Pushes balances, exchanges, gaming, and taxes to the terminal phone.</p>
+            </div>
+            <div class="settings-action">
+              <button type="button" id="repair-phone" class="btn ghost">Repair this phone’s cache</button>
+              <p class="settings-tip">Only refreshes app files — balances and history stay on this phone. Do not use Chrome “Delete and reset”; that wipes your data.</p>
+            </div>
           </div>
           <div class="panel">
-            <button type="button" id="delete-returns" class="btn danger">Delete all returns</button>
+            <div class="settings-action">
+              <button type="button" id="delete-returns" class="btn danger">Delete all returns</button>
+              <p class="settings-tip">Removes every tax return on this phone and the terminal.</p>
+            </div>
             <div id="returns-confirm" hidden>
-              <p class="quiet">This removes every tax return on this phone and the terminal.</p>
+              <p class="settings-tip">This cannot be undone.</p>
               <button type="button" id="returns-yes" class="btn danger">Yes, delete returns</button>
               <button type="button" id="returns-no" class="btn ghost">Cancel</button>
             </div>
           </div>
           <div class="panel">
-            <button type="button" id="delete-all" class="btn danger">Delete everything</button>
+            <div class="settings-action">
+              <button type="button" id="delete-all" class="btn danger">Delete everything</button>
+              <p class="settings-tip">Removes every account, password, and balance. It cannot be undone.</p>
+            </div>
             <div id="delete-confirm" hidden>
-              <p class="quiet">This removes every account, password, and balance. It cannot be undone.</p>
+              <p class="settings-tip">This cannot be undone.</p>
               <button type="button" id="delete-yes" class="btn danger">Yes, delete all</button>
               <button type="button" id="delete-no" class="btn ghost">Cancel</button>
             </div>
@@ -172,7 +191,7 @@
           <p class="resort-kicker">Total profit</p>
           <button type="button" id="resort-profit" class="resort-figure">0 ₲</button>
           <div id="resort-bar" class="tax-bar" hidden></div>
-          <table id="resort-stats" class="resort-stats"></table>
+          <table id="resort-stats" class="facts-table resort-stats"></table>
           <div class="resort-list-head">
             <h2>Cash ins</h2>
             <button type="button" id="gaming-bin" class="head-bin" aria-label="Delete listings">
@@ -201,7 +220,7 @@
             </div>
           </div>
           <hr />
-          <p id="gov-subhead" class="gov-subhead">Dashboard</p>
+          <p id="gov-subhead" class="gov-subhead">Funds</p>
           <div id="gov-dash">
             <p class="gov-kicker">Funds</p>
             <p id="gov-funds" class="gov-figure">0 ₲</p>
@@ -243,7 +262,7 @@
       </main>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
-        <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Dashboard">
+        <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Funds">
           <span class="gov-mark gov-wallet" aria-hidden="true"></span>
         </button>
         <button type="button" id="gov-tab-taxes" role="tab" aria-selected="false" aria-label="Taxes">
@@ -346,8 +365,8 @@
           <h1 id="gaming-tax-title">Tax on gaming profits</h1>
         </div>
         <div class="archive-body">
-          <table id="gaming-tax-who" class="gov-detail"></table>
-          <table id="gaming-tax-money" class="gov-detail"></table>
+          <table id="gaming-tax-who" class="facts-table gov-detail"></table>
+          <table id="gaming-tax-money" class="facts-table gov-detail"></table>
         </div>
       </section>
       <section id="session-attend" class="side-page" aria-hidden="true">
@@ -706,6 +725,23 @@
       </div>
     </div>
 
+    <div id="end-session-sheet" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="end-session-title">
+        <h2 id="end-session-title">End session</h2>
+        <button type="button" id="end-now" class="btn end-now">End Now</button>
+        <button type="button" id="end-earlier-open" class="end-earlier-link">Session ended earlier</button>
+        <div id="end-earlier-box" class="end-earlier-box" hidden>
+          <label class="field">
+            <span>Ending time</span>
+            <input id="end-session-time" type="time" />
+          </label>
+          <button type="button" id="end-earlier-go" class="btn">End at that time</button>
+        </div>
+        <p id="end-session-error" class="error" role="status"></p>
+        <button type="button" id="end-session-close" class="btn ghost">Cancel</button>
+      </div>
+    </div>
+
     <div id="confirm" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <h2 id="confirm-title">Delete account</h2>
@@ -899,7 +935,7 @@
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
       <p>This copy looks stuck on an old shell. Other phones can be fine while this one is not.</p>
-      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.45.000. Avoid Chrome “Delete and reset”; that wipes data.</p>
+      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.46.000. Avoid Chrome “Delete and reset”; that wipes data.</p>
       <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
     </div>
     <div id="luke-lock" class="luke-lock" hidden>

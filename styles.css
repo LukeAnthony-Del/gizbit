@@ -402,15 +402,19 @@ input, select {
 }
 .side-page.is-open { transform: translateX(0); pointer-events: auto; }
 .side-page.above { z-index: 7; }
-.side-page h1 { margin: 8px 0 0; }
+.side-page h1,
+.archive-head h1 { margin: 8px 0 0; font-size: 22px; font-weight: 800; }
 .side-page h2 { margin: 18px 0 8px; font-size: 18px; }
-.side-back {
+.side-back,
+.archive-back {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   border: 0;
   background: transparent;
   color: var(--navy);
+  font: inherit;
+  font-size: 16px;
   font-weight: 700;
   padding: 0;
   min-height: 40px;
@@ -529,15 +533,7 @@ body.gov-theme #gov-centre-tabs {
 #gov-assets .btn { width: 100%; margin-top: 14px; background: #111; color: #fff; }
 #gov-assets .empty { color: #c8c8c8; }
 #assets-key .tax-key tr { cursor: default; }
-.gov-detail { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
-.gov-detail td {
-  border: 1px solid #555;
-  padding: 8px 10px;
-  color: #f4f4f4;
-  font-size: 14px;
-  font-weight: 700;
-}
-.gov-detail td:last-child { text-align: right; }
+.gov-detail { margin: 0 0 16px; }
 #tax-sheet.archive,
 #gaming-tax-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
 #tax-sheet .archive-head,
@@ -672,19 +668,41 @@ body.gov-theme #gov-centre-tabs {
 }
 .asset-card p { margin: 0; }
 .archive .btn { width: 100%; background: #111; color: #fff; }
-.archive-head { padding: calc(env(safe-area-inset-top) + 16px) 16px 8px; }
-.archive-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.archive-head,
+.side-page > .archive-head {
+  padding: calc(env(safe-area-inset-top) + 16px) 16px 8px;
+}
+.archive-body,
+.side-page > .archive-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px 24px;
+}
+.settings-action { display: grid; gap: 6px; }
+.settings-tip {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 650;
+}
+.end-now { min-height: 56px; font-size: 20px; font-weight: 800; }
+.end-earlier-link {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
   border: 0;
   background: transparent;
-  color: var(--navy);
-  font-weight: 700;
-  padding: 0;
-  min-height: 40px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 4px 0;
 }
-.archive-body { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 24px; }
+.end-earlier-box { margin-top: 12px; display: grid; gap: 10px; }
 .tax-files { display: grid; gap: 12px; }
 .tax-swipe { border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .tax-file {
@@ -1321,54 +1339,141 @@ textarea {
 #rows .swipe { border-bottom: 1px solid var(--line); }
 #rows .acct { border-bottom: 0; }
 .play-cash-in {
-  width: auto;
-  min-height: 44px;
-  padding: 0 16px;
+  width: auto !important;
+  min-height: 40px !important;
+  padding: 0 14px !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: 15px !important;
+  margin-top: 8px;
 }
-#resort-stats.resort-stats,
-#resort-stats {
-  background: transparent;
-  border-collapse: collapse;
+.facts-table,
+.session-facts,
+.resort-stats,
+.gov-detail,
+.play-table,
+.tax-key {
   width: 100%;
-  margin: 8px 0 16px;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  margin: 4px 0 12px;
 }
-#resort-stats td {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  font-weight: 700;
-  color: var(--navy);
-}
-#resort-stats td:last-child { text-align: right; font-weight: 800; }
-#resort-stats tr.is-house td { background: transparent; border-bottom: 0; }
-#gov-funds-key .tax-key,
-#assets-key .tax-key,
-#tax-bar-key .tax-key,
-.gov-detail {
-  width: 100%;
-  border-collapse: collapse;
-  background: transparent;
-}
-#gov-funds-key .tax-key td,
-#assets-key .tax-key td,
-#tax-bar-key .tax-key td,
-.gov-detail td {
+.facts-table th,
+.facts-table td,
+.session-facts th,
+.session-facts td,
+.resort-stats th,
+.resort-stats td,
+.gov-detail th,
+.gov-detail td,
+.play-table th,
+.play-table td,
+.tax-key th,
+.tax-key td {
+  padding: 11px 12px;
+  text-align: left;
   border: 0;
-  border-bottom: 1px solid #555;
-  padding: 10px 0;
-  color: #f4f4f4;
+  border-bottom: 1px solid var(--line);
   font-size: 14px;
-  font-weight: 700;
   background: transparent;
 }
-#gov-funds-key .tax-key td:last-child,
-#assets-key .tax-key td:last-child,
-#tax-bar-key .tax-key td:last-child,
-.gov-detail td:last-child { text-align: right; font-weight: 800; }
+.facts-table tr:last-child th,
+.facts-table tr:last-child td,
+.session-facts tr:last-child th,
+.session-facts tr:last-child td,
+.resort-stats tr:last-child th,
+.resort-stats tr:last-child td,
+.gov-detail tr:last-child th,
+.gov-detail tr:last-child td,
+.play-table tr:last-child th,
+.play-table tr:last-child td,
+.tax-key tr:last-child th,
+.tax-key tr:last-child td { border-bottom: 0; }
+.facts-table th,
+.session-facts th,
+.resort-stats th,
+.gov-detail th,
+.play-table th,
+.tax-key th {
+  width: 48%;
+  background: #f7f9fb;
+  color: var(--muted);
+  font-weight: 700;
+}
+.facts-table td,
+.session-facts td,
+.resort-stats td,
+.gov-detail td,
+.play-table td,
+.tax-key td {
+  font-weight: 800;
+  color: var(--navy);
+  text-align: right;
+}
+.resort-stats tr.is-house th,
+.resort-stats tr.is-house td,
+.facts-table tr.is-total th,
+.facts-table tr.is-total td,
+.play-table tr.is-total th,
+.play-table tr.is-total td {
+  background: #eef3f8;
+  font-weight: 800;
+}
+.tax-key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+body.gov-theme .facts-table,
+body.gov-theme .tax-key,
+body.gov-theme .gov-detail,
+#tax-sheet .facts-table,
+#gaming-tax-sheet .facts-table,
+#gaming-tax-sheet .gov-detail {
+  background: #161616;
+  border-color: #444;
+}
+body.gov-theme .facts-table th,
+body.gov-theme .tax-key th,
+body.gov-theme .gov-detail th,
+#tax-sheet .facts-table th,
+#gaming-tax-sheet .facts-table th,
+#gaming-tax-sheet .gov-detail th {
+  background: #222;
+  color: #c8c8c8;
+}
+body.gov-theme .facts-table td,
+body.gov-theme .tax-key td,
+body.gov-theme .gov-detail td,
+body.gov-theme .facts-table th,
+body.gov-theme .tax-key th,
+body.gov-theme .gov-detail th,
+#tax-sheet .facts-table td,
+#gaming-tax-sheet .facts-table td,
+#gaming-tax-sheet .gov-detail td,
+#tax-sheet .facts-table th,
+#gaming-tax-sheet .facts-table th,
+#gaming-tax-sheet .gov-detail th {
+  border-bottom-color: #444;
+  color: #f4f4f4;
+}
+body.gov-theme .facts-table td,
+body.gov-theme .tax-key td,
+body.gov-theme .gov-detail td,
+#tax-sheet .facts-table td,
+#gaming-tax-sheet .facts-table td,
+#gaming-tax-sheet .gov-detail td {
+  color: #fff;
+}
 .luke-lock {
   position: fixed;
   inset: 0;
@@ -1490,10 +1595,6 @@ textarea {
   color: var(--navy);
   text-align: left;
 }
-.resort-stats { width: 100%; border-collapse: collapse; margin: 8px 0 16px; background: transparent; }
-.resort-stats td { padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); font-weight: 700; color: var(--navy); }
-.resort-stats td:last-child { text-align: right; font-weight: 800; }
-.resort-stats tr.is-house td { background: transparent; border-bottom: 0; color: var(--navy); font-weight: 800; }
 .resort-list-head { display: flex; align-items: center; justify-content: space-between; }
 .resort-list-head h2 { margin: 0; font-size: 18px; }
 #resort .head-bin { color: var(--navy); }
@@ -1510,11 +1611,18 @@ textarea {
 #play-sheet.archive { background: #fff; color: var(--navy); }
 #play-sheet h1, #play-sheet .archive-back { color: var(--navy); }
 #play-sheet .archive-head { background: #fff; }
-.play-table { width: 100%; border-collapse: collapse; margin: 0 0 14px; }
-.play-table td { padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--navy); font-weight: 700; }
-.play-table td:last-child { text-align: right; }
-.play-amount input { font-size: 28px; font-weight: 800; }
-.play-go { min-height: 64px; font-size: 22px; }
+.play-amount { margin: 8px 0; }
+.play-amount input { font-size: 18px; font-weight: 800; min-height: 44px; }
+.play-go {
+  width: auto !important;
+  min-height: 40px !important;
+  padding: 0 14px !important;
+  font-size: 15px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
 .dealer-chosen { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--line); background: #fff; color: var(--navy); border-radius: 12px; padding: 12px; font: inherit; font-weight: 700; }
 .dealer-pick-list { display: grid; gap: 8px; margin: 8px 0 12px; }
 .dealer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; font-weight: 650; }
@@ -1683,30 +1791,6 @@ textarea {
   place-items: center;
 }
 .session-pen.is-on { background: #e7eef5; }
-.session-facts {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  margin: 4px 0 12px;
-}
-.session-facts th, .session-facts td {
-  padding: 11px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-.session-facts tr:last-child th, .session-facts tr:last-child td { border-bottom: 0; }
-.session-facts th {
-  width: 48%;
-  background: #f7f9fb;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-.session-facts td { font-weight: 800; color: var(--navy); }
 .attend-panels { display: grid; gap: 8px; margin-bottom: 10px; }
 .attend-panel {
   width: 100%;
@@ -1799,11 +1883,9 @@ textarea {
 #spend-new .archive-body { scroll-behavior: smooth; transition: padding-bottom 0.28s ease; }
 #spend-new.is-typing .archive-body { padding-bottom: min(42vh, 280px); }
 .tax-bar-key { margin-top: 8px; }
-.tax-key { width: 100%; border-collapse: collapse; }
-.tax-key td { border: 1px solid #555; padding: 6px 8px; color: #f4f4f4; font-size: 13px; font-weight: 700; }
-.tax-key td:last-child { text-align: right; white-space: nowrap; }
-.tax-key tr { cursor: pointer; }
-.tax-key i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; vertical-align: -1px; }
+.tax-key tr { cursor: default; }
+#tax-bar-key .tax-key tr { cursor: pointer; }
+.tax-key td { white-space: nowrap; }
 #view-taxes { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .doc-icon {
   width: 18px;

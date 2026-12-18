@@ -20,7 +20,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.38.000";
+const VERSION = "2.39.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -570,9 +570,9 @@ function noteLocalPlay(row) {
   renderGame();
 }
 
-function acceptActivity(body) {
+function acceptActivity(body, forceReplace) {
   if (!ledger || !body) return;
-  const replace = body.replace === true;
+  const replace = forceReplace === true || body.replace === true;
   if (Array.isArray(body.requests)) {
     ledger.requests = replace
       ? body.requests.slice(0, 40)
@@ -587,6 +587,9 @@ function acceptActivity(body) {
     ledger.plays = replace
       ? sanitizePlays(body.plays).slice(0, 40)
       : mergeById(ledger.plays, sanitizePlays(body.plays), 40);
+  }
+  if (pendingPlay && (ledger.plays || []).some((item) => item.id === pendingPlay.id)) {
+    pendingPlay = null;
   }
   saveLedger();
   if (sessionPh) {
@@ -764,7 +767,7 @@ async function handleMessage(data) {
     const ring = $("ring");
     if (ring) ring.hidden = false;
   }
-  if (body.kind === "activity") acceptActivity(body);
+  if (body.kind === "activity") acceptActivity(body, true);
   if (body.kind === "tax-sync") acceptTaxSync(body);
   if (body.kind === "sync") {
     if (Array.isArray(body.requests) || Array.isArray(body.plays)) acceptActivity(body);
@@ -3621,7 +3624,8 @@ async function sendCashIn() {
     $("game-amount").value = "";
     $("game-agree").checked = false;
     gamePad.setEnabled(false);
-    message.textContent = "Waiting for chips.";
+    message.textContent = "";
+    showGameTab("dash");
     renderGame();
   } catch {
     message.textContent = "Couldn't reach the bank. Try again.";

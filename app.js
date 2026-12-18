@@ -42,7 +42,8 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.45.000";
+const VERSION = "2.46.000";
+const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -647,7 +648,15 @@ function publishActivity() {
     toName: item.toName || "",
     ts: item.ts,
   }));
-  const body = { v: 1, kind: "activity", requests: requestRows, plays: playRows, interest: interestRows, ts: Date.now() };
+  const body = {
+    v: 1,
+    kind: "activity",
+    replace: true,
+    requests: requestRows,
+    plays: playRows,
+    interest: interestRows,
+    ts: Date.now(),
+  };
   while (encode("Activity", body).length > 3900 && (body.requests.length || body.plays.length || body.interest.length)) {
     const longest = body.requests.length >= body.plays.length && body.requests.length >= body.interest.length
       ? body.requests
@@ -1660,6 +1669,36 @@ function catchInterest() {
   saveInterest();
 }
 
+let sessionWarnFor = "";
+
+function showBareNote(tag, title, body) {
+  if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, {
+    body,
+    tag,
+    renotify: true,
+    data: { id: tag },
+  })).catch(() => {});
+}
+
+function checkSessionLong() {
+  if (!sessionLive) {
+    sessionWarnFor = "";
+    return;
+  }
+  const started = Number(sessionLive.started) || 0;
+  if (!started || Date.now() - started < SESSION_WARN_MS) return;
+  if (sessionWarnFor === sessionLive.id) return;
+  sessionWarnFor = sessionLive.id;
+  const hours = Math.floor((Date.now() - started) / (60 * 60 * 1000));
+  showBareNote(
+    `session-long-${sessionLive.id}`,
+    "Session still open",
+    `Session ${sessionNumber(sessionLive.id)} has been on for ${hours}+ hours. End it when you are done.`
+  );
+  showIncoming(`Session ${sessionNumber(sessionLive.id)} has been open more than 6 hours.`);
+}
+
 function paintSessionClock() {
   const clock = $("session-clock");
   if (clock) clock.hidden = true;
@@ -1672,6 +1711,7 @@ function paintSessionClock() {
     const node = $("session-duration");
     if (node) node.textContent = text;
   }
+  checkSessionLong();
 }
 
 function sessionById(id) {
@@ -2273,14 +2313,43 @@ function startSession() {
   paintInterest();
 }
 
-function endSession() {
+function closeEndSessionSheet() {
+  const sheet = $("end-session-sheet");
+  if (sheet) sheet.hidden = true;
+  const earlier = $("end-earlier-box");
+  if (earlier) earlier.hidden = true;
+  const err = $("end-session-error");
+  if (err) err.textContent = "";
+}
+
+function openEndSessionSheet() {
+  if (!sessionLive) return;
+  const earlier = $("end-earlier-box");
+  if (earlier) earlier.hidden = true;
+  const err = $("end-session-error");
+  if (err) err.textContent = "";
+  const input = $("end-session-time");
+  if (input) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    input.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+  const sheet = $("end-session-sheet");
+  if (sheet) sheet.hidden = false;
+}
+
+function endSessionAt(endedAt) {
   if (!sessionLive) return;
   const id = sessionLive.id;
+  const started = Number(sessionLive.started) || Date.now();
+  let ended = Number(endedAt) || Date.now();
+  if (!Number.isFinite(ended) || ended < started) ended = Date.now();
+  if (ended > Date.now()) ended = Date.now();
   catchInterest();
   sessions.unshift({
     id,
-    started: sessionLive.started,
-    ended: Date.now(),
+    started,
+    ended,
     opening: sessionLive.opening,
     closing: snapshotBooks(),
     present: sessionLive.present || [],
@@ -2289,6 +2358,7 @@ function endSession() {
   });
   sessions.splice(40);
   sessionLive = null;
+  sessionWarnFor = "";
   interest.mark = 0;
   saveSessions();
   saveSession();
@@ -2296,7 +2366,43 @@ function endSession() {
   paintSessions();
   paintInterest();
   publishLedger([]).catch(() => {});
+  closeEndSessionSheet();
   if (viewingSession === id) openSessionView(id);
+}
+
+function endSession() {
+  endSessionAt(Date.now());
+}
+
+function endSessionEarlier() {
+  if (!sessionLive) return;
+  const input = $("end-session-time");
+  const err = $("end-session-error");
+  const raw = input ? String(input.value || "") : "";
+  const match = raw.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    if (err) err.textContent = "Pick an ending time.";
+    return;
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) {
+    if (err) err.textContent = "That time is not valid.";
+    return;
+  }
+  const started = new Date(Number(sessionLive.started) || Date.now());
+  const ended = new Date(started);
+  ended.setHours(hour, minute, 0, 0);
+  if (ended.getTime() < started.getTime()) ended.setDate(ended.getDate() + 1);
+  if (ended.getTime() > Date.now()) {
+    if (err) err.textContent = "Ending time cannot be in the future.";
+    return;
+  }
+  if (ended.getTime() < started.getTime()) {
+    if (err) err.textContent = "Ending time must be after the session started.";
+    return;
+  }
+  endSessionAt(ended.getTime());
 }
 
 function paintInterest() {
@@ -3691,7 +3797,7 @@ function formatFunds(amount) {
 }
 
 function paintGovPane() {
-  const names = { dash: "Dashboard", taxes: "Taxes", assets: "Assets" };
+  const names = { dash: "Funds", taxes: "Taxes", assets: "Assets" };
   const pane = names[govPane] ? govPane : "dash";
   const head = $("gov-subhead");
   if (head) head.textContent = names[pane];
@@ -3733,17 +3839,18 @@ function renderGovAssets() {
   }
   bar.hidden = false;
   const table = document.createElement("table");
-  table.className = "tax-key";
+  table.className = "facts-table tax-key";
   rows.forEach((item, index) => {
     const seg = document.createElement("span");
     sizeBarPiece(seg, item.amount, total, rows.length === 1);
     seg.style.background = TAX_COLORS[index % TAX_COLORS.length];
     bar.append(seg);
     const row = document.createElement("tr");
-    const name = document.createElement("td");
+    const name = document.createElement("th");
+    name.scope = "row";
     const swatch = document.createElement("i");
     swatch.style.background = TAX_COLORS[index % TAX_COLORS.length];
-    name.append(swatch, document.createTextNode(withColon(item.name)));
+    name.append(swatch, document.createTextNode(item.name));
     const money = document.createElement("td");
     money.textContent = `${formatAmount(item.amount.toString())} ₲`;
     row.append(name, money);
@@ -3761,11 +3868,13 @@ function sizeBarPiece(node, amount, total, alone) {
 
 function fillGovTable(table, rows) {
   if (!table) return;
+  table.classList.add("facts-table");
   table.replaceChildren();
   rows.forEach(([label, value]) => {
     const row = document.createElement("tr");
-    const name = document.createElement("td");
-    name.textContent = withColon(label);
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = label;
     const cell = document.createElement("td");
     cell.textContent = value;
     row.append(name, cell);
@@ -3819,21 +3928,23 @@ function renderFunds() {
   });
   key.replaceChildren();
   const table = document.createElement("table");
-  table.className = "tax-key";
+  table.className = "facts-table tax-key";
   sources.forEach((item) => {
     const row = document.createElement("tr");
-    const name = document.createElement("td");
+    const name = document.createElement("th");
+    name.scope = "row";
     const swatch = document.createElement("i");
     swatch.style.background = item.color;
-    name.append(swatch, document.createTextNode(withColon(item.label)));
+    name.append(swatch, document.createTextNode(item.label));
     const money = document.createElement("td");
     money.textContent = `${formatAmount(item.amount.toString())} ₲`;
     row.append(name, money);
     table.append(row);
   });
   const expenseRow = document.createElement("tr");
-  const expenseName = document.createElement("td");
-  expenseName.textContent = withColon("Expenses");
+  const expenseName = document.createElement("th");
+  expenseName.scope = "row";
+  expenseName.textContent = "Expenses";
   const expenseMoney = document.createElement("td");
   expenseMoney.textContent = spent > 0n ? `-${formatAmount(spent.toString())} ₲` : `${formatAmount("0")} ₲`;
   expenseRow.append(expenseName, expenseMoney);
@@ -3954,6 +4065,7 @@ function openSpend(id) {
   if (!item || !table) return;
   spendOpenId = id;
   if (title) title.textContent = item.name;
+  table.classList.add("facts-table");
   table.replaceChildren();
   [
     ["Description", item.note],
@@ -3962,13 +4074,7 @@ function openSpend(id) {
     ["Time", sessionClockTime(item.ts)],
     ["Session", item.session],
   ].forEach(([label, value]) => {
-    const row = document.createElement("tr");
-    const name = document.createElement("td");
-    name.textContent = withColon(label);
-    const cell = document.createElement("td");
-    cell.textContent = value;
-    row.append(name, cell);
-    table.append(row);
+    table.append(factsRow(label, value));
   });
   const signBtn = $("spend-view-sign");
   if (signBtn) {
@@ -4149,7 +4255,7 @@ function renderTaxBar() {
   bar.hidden = false;
   key.hidden = false;
   const table = document.createElement("table");
-  table.className = "tax-key";
+  table.className = "facts-table tax-key";
   parts.forEach(([label, amount, color, kind]) => {
     const seg = document.createElement("button");
     seg.type = "button";
@@ -4159,10 +4265,11 @@ function renderTaxBar() {
     seg.addEventListener("click", () => openTaxSplit(kind));
     bar.append(seg);
     const row = document.createElement("tr");
-    const name = document.createElement("td");
+    const name = document.createElement("th");
+    name.scope = "row";
     const swatch = document.createElement("i");
     swatch.style.background = color;
-    name.append(swatch, document.createTextNode(withColon(label)));
+    name.append(swatch, document.createTextNode(label));
     const money = document.createElement("td");
     money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -4211,6 +4318,18 @@ function sheetRow(cells, total) {
     if (index > 0) cell.className = "num";
     row.append(cell);
   });
+  return row;
+}
+
+function factsRow(label, value, total) {
+  const row = document.createElement("tr");
+  if (total) row.className = "is-total";
+  const name = document.createElement("th");
+  name.scope = "row";
+  name.textContent = label;
+  const cell = document.createElement("td");
+  cell.textContent = value;
+  row.append(name, cell);
   return row;
 }
 
@@ -5435,7 +5554,7 @@ function deletePlay(id) {
 }
 
 function moneyRow(label, value) {
-  return sheetRow([label, `${formatAmount(value)} ₲`]);
+  return factsRow(label, `${formatAmount(value)} ₲`);
 }
 
 function fillPlaySheet(id) {
@@ -5452,7 +5571,7 @@ function fillPlaySheet(id) {
   body.dataset.play = play.id;
   body.replaceChildren();
   const who = document.createElement("table");
-  who.className = "play-table";
+  who.className = "facts-table play-table";
   const whoBody = document.createElement("tbody");
   [
     ["Name", play.name || ""],
@@ -5460,7 +5579,7 @@ function fillPlaySheet(id) {
     ["Date", sessionDateLong(play.ts || Date.now())],
     ["Session number", play.session || ""],
     ["Account", casino ? casino.name : ""],
-  ].forEach(([label, value]) => whoBody.append(sheetRow([label, value])));
+  ].forEach(([label, value]) => whoBody.append(factsRow(label, value)));
   who.append(whoBody);
   body.append(who);
   const inn = BigInt(play.amount || "0");
@@ -5468,20 +5587,20 @@ function fillPlaySheet(id) {
   const tax = BigInt(play.tax || "0");
   const profit = out > inn ? out - inn : 0n;
   const figures = document.createElement("table");
-  figures.className = "play-table";
+  figures.className = "facts-table play-table";
   const figBody = document.createElement("tbody");
   figBody.append(moneyRow("Cashed in", inn.toString()));
   if (play.status === "out") {
     figBody.append(moneyRow("Cashed out", out.toString()));
     figBody.append(moneyRow("Profit", profit.toString()));
-    figBody.append(sheetRow(["Tax on gaming profits", `${formatAmount(tax.toString())} ₲`], true));
+    figBody.append(factsRow("Tax on gaming profits", `${formatAmount(tax.toString())} ₲`, true));
     if (BigInt(play.tip || "0") > 0n) {
       figBody.append(moneyRow("Tip", play.tip));
-      if (play.dealerName) figBody.append(sheetRow(["Dealer", play.dealerName]));
+      if (play.dealerName) figBody.append(factsRow("Dealer", play.dealerName));
     }
     if (BigInt(play.cut || "0") > 0n) {
       figBody.append(moneyRow("Profit share", play.cut));
-      if (play.cutName) figBody.append(sheetRow(["Share paid to", play.cutName]));
+      if (play.cutName) figBody.append(factsRow("Share paid to", play.cutName));
     }
   }
   figures.append(figBody);
@@ -5665,6 +5784,7 @@ function renderResort() {
   const received = finished.reduce((sum, play) => sum + looseBig(play.cashOut), 0n);
   const tax = finished.reduce((sum, play) => sum + looseBig(play.tax), 0n);
   const tips = finished.reduce((sum, play) => sum + looseBig(play.tip), 0n);
+  rows.className = "facts-table resort-stats";
   rows.replaceChildren();
   [
     ["Money received", disbursed],
@@ -5675,8 +5795,9 @@ function renderResort() {
   ].forEach(([label, amount], index, all) => {
     const row = document.createElement("tr");
     if (index === all.length - 1) row.className = "is-house";
-    const name = document.createElement("td");
-    name.textContent = withColon(label);
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = label;
     const money = document.createElement("td");
     money.textContent = `${index === all.length - 1 ? formatFunds(amount) : formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -7264,7 +7385,19 @@ $("attend-start").addEventListener("click", startSession);
 $("session-back").addEventListener("click", closeSessionSides);
 $("session-books-go").addEventListener("click", openSessionBooks);
 $("books-back").addEventListener("click", () => setSide("session-books", false));
-$("end-session").addEventListener("click", endSession);
+$("end-session").addEventListener("click", openEndSessionSheet);
+if ($("end-now")) $("end-now").addEventListener("click", endSession);
+if ($("end-earlier-open")) $("end-earlier-open").addEventListener("click", () => {
+  const box = $("end-earlier-box");
+  if (box) box.hidden = !box.hidden;
+  const err = $("end-session-error");
+  if (err) err.textContent = "";
+});
+if ($("end-earlier-go")) $("end-earlier-go").addEventListener("click", endSessionEarlier);
+if ($("end-session-close")) $("end-session-close").addEventListener("click", closeEndSessionSheet);
+if ($("end-session-sheet")) $("end-session-sheet").addEventListener("click", (event) => {
+  if (event.target === $("end-session-sheet")) closeEndSessionSheet();
+});
 $("session-edit").addEventListener("click", () => {
   if (!sessionLive || sessionLive.id !== viewingSession) return;
   attendEdit = !attendEdit;
@@ -7681,7 +7814,22 @@ function setupLukeLock() {
   showLukeLock();
 }
 
+function preloadMarks() {
+  [
+    "gov-wallet.png",
+    "gov-tax.png",
+    "gov-safe.png",
+    "tab-sessions.png",
+    "casino-tab.png",
+  ].forEach((src) => {
+    const img = new Image();
+    img.src = src;
+    if (img.decode) img.decode().catch(() => {});
+  });
+}
+
 try {
+  preloadMarks();
   bindViewport();
   sealClosedLayers();
   bindFieldKeys();
