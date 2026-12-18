@@ -1092,7 +1092,9 @@ function exchangeCard(item) {
   } else if (item.note) {
     line.textContent = `${item.name} bought ${item.note} for ${alleged} ₲`;
   } else if (isTransfer(item)) {
-    line.textContent = `${item.name} transferred ${alleged} ₲ to ${item.toName || "another account"}`;
+    line.textContent = item.status === "pending-debt" && actual && actual !== alleged
+      ? `${item.name} transferred ${actual} ₲ of ${alleged} ₲ to ${item.toName || "another account"}`
+      : `${item.name} transferred ${alleged} ₲ to ${item.toName || "another account"}`;
   } else {
     const verb = item.op === "withdraw" ? "Withdrawal" : "Deposit";
     line.textContent = actual && actual !== alleged
@@ -1103,6 +1105,17 @@ function exchangeCard(item) {
   memo.className = "log-memo";
   memo.textContent = exchangeMemo(item);
   row.append(time, line, memo);
+  if (item.status === "pending-debt") {
+    const want = BigInt(item.amount || "0");
+    const got = BigInt(item.applied || "0");
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = want > 0n
+      ? `Pending · ${Math.min(100, Math.round(Number((got * 100n) / want)))}% complete`
+      : "Pending";
+    row.append(tag);
+    swipe.classList.add("is-part");
+  }
   if (item.status === "denied") {
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -3182,7 +3195,7 @@ function render() {
 
 function paintTabBadges() {
   const counts = {
-    moves: requests.filter((item) => item.status === "pending").length
+    moves: requests.filter((item) => item.status === "pending" || item.status === "pending-debt").length
       + assetBuys.filter((item) => item.status === "pending").length,
     government: taxes.filter((item) => item.status === "review").length,
     resort: plays.filter((item) => item.status === "review").length,
@@ -3418,6 +3431,49 @@ async function handleMessage(data, bucket) {
   }
 }
 
+function settleDebts(accountId) {
+  const account = state.accounts.find((item) => item.id === accountId);
+  if (!account) return false;
+  let changed = false;
+  const debts = requests
+    .filter((item) => item.status === "pending-debt" && item.accountId === accountId)
+    .sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+  debts.forEach((item) => {
+    const need = BigInt(item.amount || "0") - BigInt(item.applied || "0");
+    if (need <= 0n) {
+      item.status = "done";
+      changed = true;
+      return;
+    }
+    let available = BigInt(account.bal || "0");
+    if (available <= 0n) return;
+    const pay = available < need ? available : need;
+    const to = item.toId ? state.accounts.find((row) => row.id === item.toId) : null;
+    if (to) {
+      const nextTo = BigInt(to.bal) + pay;
+      if (nextTo > MAX) return;
+      to.bal = nextTo.toString();
+    }
+    account.bal = (available - pay).toString();
+    item.applied = (BigInt(item.applied || "0") + pay).toString();
+    if (BigInt(item.applied) >= BigInt(item.amount || "0")) item.status = "done";
+    changed = true;
+  });
+  if (changed) {
+    saveAccounts();
+    saveRequests();
+  }
+  return changed;
+}
+
+function creditAccount(account, amount) {
+  const next = BigInt(account.bal) + BigInt(amount);
+  if (next > MAX) return false;
+  account.bal = next.toString();
+  settleDebts(account.id);
+  return true;
+}
+
 function takeTx(tx) {
   if (!tx || !tx.id || !remember(tx.id)) return "";
   const account = state.accounts.find((item) => item.id === tx.accountId);
@@ -3430,21 +3486,58 @@ function takeTx(tx) {
     publishReject(tx.id, "The password did not match.");
     return "";
   }
-  const next = op === "deposit" ? BigInt(account.bal) + BigInt(amount) : BigInt(account.bal) - BigInt(amount);
-  if (next < 0n) {
-    logActivity(`Other phone tried to withdraw ${formatAmount(amount)} ₲ from ${account.name}. Not enough gizbits.`);
-    publishReject(tx.id, "Not enough gizbits.");
-    return "";
+  if (op === "deposit") {
+    if (!creditAccount(account, amount)) {
+      logActivity(`Other phone tried to deposit ${formatAmount(amount)} ₲ to ${account.name}. That balance would be too large.`);
+      publishReject(tx.id, "That balance would be too large.");
+      return "";
+    }
+    saveAccounts();
+    logActivity(`Other phone deposited ${formatAmount(amount)} ₲ to ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`, { remote: true });
+    render();
+    return tx.id;
   }
-  if (next > MAX) {
-    logActivity(`Other phone tried to deposit ${formatAmount(amount)} ₲ to ${account.name}. That balance would be too large.`);
-    publishReject(tx.id, "That balance would be too large.");
-    return "";
+  const want = BigInt(amount);
+  const available = BigInt(account.bal);
+  const paid = available < want ? available : want;
+  if (paid <= 0n) {
+    requests.unshift({
+      id: tx.id,
+      accountId: account.id,
+      name: account.name,
+      op: "withdraw",
+      amount,
+      status: "pending-debt",
+      applied: "0",
+      ts: Date.now(),
+    });
+    requests.splice(80);
+    saveRequests();
+    logActivity(`${account.name} withdrew 0 ₲ (pending ${formatAmount(amount)} ₲).`);
+    render();
+    return tx.id;
   }
-  account.bal = next.toString();
+  account.bal = (available - paid).toString();
   saveAccounts();
-  const verb = op === "deposit" ? "deposited" : "withdrew";
-  logActivity(`Other phone ${verb} ${formatAmount(amount)} ₲ ${direction} ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`, { remote: true });
+  const row = {
+    id: tx.id,
+    accountId: account.id,
+    name: account.name,
+    op: "withdraw",
+    amount,
+    status: paid < want ? "pending-debt" : "done",
+    applied: paid.toString(),
+    ts: Date.now(),
+  };
+  requests.unshift(row);
+  requests.splice(80);
+  saveRequests();
+  logActivity(
+    paid < want
+      ? `Other phone withdrew ${formatAmount(paid.toString())} ₲ from ${account.name} (${formatAmount((want - paid).toString())} ₲ still pending).`
+      : `Other phone withdrew ${formatAmount(paid.toString())} ₲ from ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`,
+    { remote: true }
+  );
   render();
   return tx.id;
 }
@@ -5122,23 +5215,46 @@ function move(op) {
     error.textContent = "Enter a whole number of gizbits.";
     return;
   }
-  const next = op === "deposit" ? BigInt(account.bal) + BigInt(amount) : BigInt(account.bal) - BigInt(amount);
-  if (next < 0n) {
-    error.textContent = "Not enough gizbits in that account.";
+  if (op === "deposit") {
+    if (!creditAccount(account, amount)) {
+      error.textContent = "That would make the balance too large.";
+      return;
+    }
+    saveAccounts();
+    logActivity(`Deposited ${formatAmount(amount)} ₲ to ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`);
+    $("move-amount").value = "";
+    render();
+    toast(`Deposited ${formatAmount(amount)} ₲`);
+    publishLedger([]).catch(() => setStatus("Saved on this phone. The other phone will catch up when the connection is back."));
     return;
   }
-  if (next > MAX) {
-    error.textContent = "That would make the balance too large.";
-    return;
-  }
-  account.bal = next.toString();
+  const want = BigInt(amount);
+  const available = BigInt(account.bal);
+  const paid = available < want ? available : want;
+  account.bal = (available - paid).toString();
   saveAccounts();
-  const verb = op === "deposit" ? "Deposited" : "Withdrew";
-  const prep = op === "deposit" ? "to" : "from";
-  logActivity(`${verb} ${formatAmount(amount)} ₲ ${prep} ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`);
+  if (paid < want) {
+    requests.unshift({
+      id: uid(),
+      accountId: account.id,
+      name: account.name,
+      op: "withdraw",
+      amount,
+      status: "pending-debt",
+      applied: paid.toString(),
+      ts: Date.now(),
+    });
+    requests.splice(80);
+    saveRequests();
+  }
+  logActivity(
+    paid < want
+      ? `Withdrew ${formatAmount(paid.toString())} ₲ from ${account.name} (${formatAmount((want - paid).toString())} ₲ pending).`
+      : `Withdrew ${formatAmount(paid.toString())} ₲ from ${account.name}. Balance is ${formatAmount(account.bal)} ₲.`
+  );
   $("move-amount").value = "";
   render();
-  toast(`${verb} ${formatAmount(amount)} ₲`);
+  toast(paid < want ? `Withdrew ${formatAmount(paid.toString())} ₲ · remainder pending` : `Withdrew ${formatAmount(paid.toString())} ₲`);
   publishLedger([]).catch(() => setStatus("Saved on this phone. The other phone will catch up when the connection is back."));
 }
 
@@ -5266,35 +5382,37 @@ function takeTransfer(body) {
     publishReject(body.id, "Transfer a whole number of billions.");
     return false;
   }
-  if (value > BigInt(from.bal)) {
-    publishReject(body.id, "Not enough gizbits.");
-    return false;
+  const available = BigInt(from.bal);
+  const paid = available < value ? available : value;
+  const room = MAX - BigInt(to.bal);
+  const move = paid <= room ? paid : (room > 0n ? room : 0n);
+  if (move > 0n) {
+    from.bal = (available - move).toString();
+    to.bal = (BigInt(to.bal) + move).toString();
   }
-  const nextTo = BigInt(to.bal) + value;
-  if (nextTo > MAX) {
-    publishReject(body.id, "That balance would be too large.");
-    return false;
-  }
-  from.bal = (BigInt(from.bal) - value).toString();
-  to.bal = nextTo.toString();
   saveAccounts();
+  settleDebts(to.id);
   requests.unshift({
     id: body.id,
     accountId: from.id,
     name: from.name,
     op: "transfer",
     amount,
-    status: "sent",
-    applied: amount,
+    status: move < value ? "pending-debt" : "sent",
+    applied: move.toString(),
     toId: to.id,
     toName: to.name,
     ts: Date.now(),
     sign: cleanSign(body.sign),
   });
-  requests.splice(40);
+  requests.splice(80);
   saveRequests();
   noteSign(from.id, body.id, body.sign);
-  logActivity(`${from.name} transferred ${formatAmount(amount)} ₲ to ${to.name}.`);
+  logActivity(
+    move < value
+      ? `${from.name} transferred ${formatAmount(move.toString())} ₲ to ${to.name} (${formatAmount((value - move).toString())} ₲ pending).`
+      : `${from.name} transferred ${formatAmount(move.toString())} ₲ to ${to.name}.`
+  );
   render();
   return true;
 }
