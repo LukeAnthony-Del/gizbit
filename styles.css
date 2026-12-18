@@ -1877,6 +1877,7 @@ body.gov-theme .gov-detail td,
   display: grid;
   gap: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  /* Last-resort only after a silent shell refresh already tried. */
 }
 .phone-stuck[hidden] { display: none !important; }
 .phone-stuck p { margin: 0; font-size: 14px; line-height: 1.4; }

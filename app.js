@@ -44,7 +44,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.49.001";
+const VERSION = "2.50.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -8554,18 +8554,68 @@ try {
 }
 
 window.__gizbitAppReady = true;
+try { sessionStorage.removeItem("gizbit-shell-retry"); } catch { /* Private mode may block sessionStorage. */ }
 {
   const stuck = $("phone-stuck");
   if (stuck) stuck.hidden = true;
 }
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
+function refreshAppShell() {
+  // Clears Cache API + unregisters SW only. Never touches localStorage account data.
+  const wipeCaches = ("caches" in window)
+    ? caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+    : Promise.resolve();
+  const dropWorkers = ("serviceWorker" in navigator)
+    ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+    : Promise.resolve();
+  return Promise.all([wipeCaches, dropWorkers]).catch(() => {});
+}
+
+function bindShellUpdates() {
+  if (!("serviceWorker" in navigator)) return;
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  const reloadOnce = () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // First control after install should not bounce; later swaps mean a new release is ready.
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    reloadOnce();
+  });
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type !== "open-request") return;
     showTab("moves");
     if (assetBuys.some((item) => item.id === event.data.id && item.status === "pending")) openAssetBuy(event.data.id);
     else openDecision(event.data.id);
+  });
+  const checkUpdate = () => {
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (!reg) return;
+      reg.update().catch(() => {});
+      if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+    }).catch(() => {});
+  };
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+    .then(() => checkUpdate())
+    .catch(() => {});
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkUpdate();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) checkUpdate();
+  });
+}
+
+bindShellUpdates();
+if ($("repair-phone")) {
+  $("repair-phone").addEventListener("click", () => {
+    refreshAppShell().finally(() => location.reload());
   });
 }
 

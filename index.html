@@ -146,12 +146,12 @@
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="repair-phone" class="settings-row">
-              <span>Repair this phone’s cache</span>
+              <span>Refresh app files</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </nav>
           <p id="settings-error" class="error panel" role="status"></p>
-          <p class="settings-tip panel">Sync pushes balances, exchanges, gaming, and taxes to the terminal. Repair only refreshes app files — balances stay on this phone.</p>
+          <p class="settings-tip panel">Updates apply when you reopen Network. Refresh app files only clears the cached shell — accounts and balances stay on this phone. Never use Chrome “Delete and reset”.</p>
           <div class="panel settings-danger">
             <button type="button" id="delete-all" class="settings-row is-danger">
               <span>Delete everything</span>
@@ -1059,9 +1059,8 @@
     <audio id="ringtone" src="ringtone.mp3" preload="auto" loop></audio>
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
-      <p>This copy looks stuck on an old shell. Other phones can be fine while this one is not.</p>
-      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.49.001. Avoid Chrome “Delete and reset”; that wipes data.</p>
-      <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
+      <p>Still loading the latest app files. Your balances are safe — this never deletes accounts.</p>
+      <button type="button" id="phone-stuck-repair">Refresh app files</button>
     </div>
     <div id="luke-lock" class="luke-lock" hidden>
       <p class="luke-lock-brand">Luke Lock</p>
@@ -1133,11 +1132,8 @@
           });
         });
 
-        if (sessionStorage.getItem("gizbit-repaired") === "1") {
-          sessionStorage.removeItem("gizbit-repaired");
-        }
-
-        async function repairPhone() {
+        // Shell refresh only — never clears localStorage / balances / passwords.
+        async function refreshAppShell() {
           try {
             if ("caches" in window) {
               var keys = await caches.keys();
@@ -1147,20 +1143,30 @@
               var regs = await navigator.serviceWorker.getRegistrations();
               await Promise.all(regs.map(function (reg) { return reg.unregister(); }));
             }
-          } catch (err) { /* Still reload so Chrome fetches a fresh shell. */ }
-          sessionStorage.setItem("gizbit-repaired", "1");
-          location.reload();
+          } catch (err) { /* Reload still forces a fresh network shell. */ }
         }
 
-        window.__gizbitRepairPhone = repairPhone;
-        var stuckBtn = document.getElementById("phone-stuck-repair");
-        if (stuckBtn) stuckBtn.addEventListener("click", function () { repairPhone(); });
+        window.__gizbitRepairPhone = function () {
+          refreshAppShell().finally(function () {
+            sessionStorage.setItem("gizbit-shell-retry", "1");
+            location.reload();
+          });
+        };
 
+        var stuckBtn = document.getElementById("phone-stuck-repair");
+        if (stuckBtn) stuckBtn.addEventListener("click", function () { window.__gizbitRepairPhone(); });
+
+        // If the shell failed to boot, auto-refresh app files once — no scary wipe UI.
         setTimeout(function () {
           if (window.__gizbitAppReady) return;
-          var banner = document.getElementById("phone-stuck");
-          if (banner) banner.hidden = false;
-        }, 4000);
+          if (sessionStorage.getItem("gizbit-shell-retry") === "1") {
+            var banner = document.getElementById("phone-stuck");
+            if (banner) banner.hidden = false;
+            return;
+          }
+          sessionStorage.setItem("gizbit-shell-retry", "1");
+          refreshAppShell().finally(function () { location.reload(); });
+        }, 2800);
       })();
     </script>
     <script src="app.js"></script>

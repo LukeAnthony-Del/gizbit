@@ -1,5 +1,8 @@
-const CACHE = "gizbit-v84";
+// Shell cache only — never touch localStorage / IndexedDB / account data.
+const SHELL = "85";
+const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
+  "./",
   "index.html",
   "styles.css",
   "app.js",
@@ -21,26 +24,38 @@ const ASSETS = [
   "gov-safe.png",
 ];
 
+async function precache() {
+  const cache = await caches.open(CACHE);
+  await Promise.all(ASSETS.map(async (asset) => {
+    try {
+      // Bypass HTTP cache so install never seals in a stale shell.
+      const response = await fetch(asset, { cache: "no-store" });
+      if (response.ok) await cache.put(asset, response.clone());
+    } catch {
+      /* One missing asset must not block the new worker. */
+    }
+  }));
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    // Add one-by-one so a single missing asset cannot block the new SW.
-    await Promise.all(ASSETS.map(async (asset) => {
-      try {
-        await cache.add(asset);
-      } catch {
-        /* Keep installing so phones can leave a broken older cache. */
-      }
-    }));
-  })());
+  event.waitUntil(precache());
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+    await self.clients.claim();
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    clients.forEach((client) => {
+      client.postMessage({ type: "gizbit-sw-updated", shell: SHELL });
+    });
+  })());
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -63,22 +78,21 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
-  const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "81");
-  event.respondWith(
-    fetch(new Request(freshUrl, { cache: "no-store" }))
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(async () => {
-        // ignoreSearch covers app.js?v=… misses after a Clear & reset / partial cache.
-        return (await caches.match(event.request, { ignoreSearch: true }))
-          || (await caches.match(url.pathname, { ignoreSearch: true }))
-          || Response.error();
-      })
-  );
+
+  // Network-first for the app shell so close/reopen picks up a release without wiping data.
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(event.request, { cache: "no-store" });
+      if (response && response.ok) {
+        const cache = await caches.open(CACHE);
+        cache.put(event.request, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch {
+      return (await caches.match(event.request, { ignoreSearch: true }))
+        || (await caches.match(url.pathname, { ignoreSearch: true }))
+        || (await caches.match("./"))
+        || Response.error();
+    }
+  })());
 });
