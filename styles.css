@@ -470,7 +470,7 @@ input, select {
 #sessions.is-active { min-height: 100%; }
 #start-session {
   position: fixed;
-  z-index: 4;
+  z-index: 6;
   width: 58px;
   height: 58px;
   border-radius: 16px;
@@ -481,10 +481,9 @@ input, select {
   right: max(16px, calc((100% - 480px) / 2 + 16px));
   bottom: calc(78px + env(safe-area-inset-bottom));
   box-shadow: 0 10px 24px rgba(23, 58, 90, 0.28);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: box-shadow 0.18s ease;
 }
 #start-session:active {
-  transform: scale(0.94);
   box-shadow: 0 4px 12px rgba(23, 58, 90, 0.22);
 }
 #session-list { padding-bottom: 84px; }
@@ -588,7 +587,7 @@ body.gov-theme #gov-centre-tabs {
 #gov-funds-key .tax-key tr { cursor: default; }
 #spend-add {
   position: fixed;
-  z-index: 4;
+  z-index: 6;
   width: 58px;
   height: 58px;
   border-radius: 16px;
@@ -601,10 +600,9 @@ body.gov-theme #gov-centre-tabs {
   right: max(16px, calc((100% - 480px) / 2 + 16px));
   bottom: calc(134px + env(safe-area-inset-bottom));
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: box-shadow 0.18s ease;
 }
 #spend-add:active {
-  transform: scale(0.94);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 #spend-pad { touch-action: none; }
@@ -2277,14 +2275,15 @@ body.theme-fading .app::after {
   40% { opacity: 1; }
   to { opacity: 0; }
 }
-/* Animate page content only — never transform .page (breaks fixed FABs). */
+/* Animate page content with opacity only — transform on ancestors re-anchors position:fixed FABs. */
 .page-enter > *:not(.page-head) {
   animation: page-enter 0.28s ease;
 }
 @keyframes page-enter {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
+.fab[hidden] { display: none !important; }
 .sheet:not([hidden]) .sheet-card {
   animation: sheet-up 0.28s ease;
 }

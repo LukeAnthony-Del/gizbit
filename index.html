@@ -58,9 +58,6 @@
             </tbody>
           </table>
           <hr class="session-rule" />
-          <div id="session-idle">
-            <button type="button" id="start-session" class="btn" aria-label="Start session">+</button>
-          </div>
           <ul id="session-list" class="feed"></ul>
         </section>
 
@@ -216,7 +213,6 @@
             <p id="gov-funds" class="gov-figure">0 ₲</p>
             <table id="gov-funds-stats" class="facts-table tax-key"></table>
             <button type="button" id="view-expenses" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all expenses</button>
-            <button type="button" id="spend-add" class="btn" aria-label="New government expense">+</button>
           </div>
           <div id="gov-taxes" hidden>
             <div class="gov-actions">
@@ -235,6 +231,10 @@
           </div>
         </section>
       </main>
+
+      <!-- FABs live outside .page so tab enter animations cannot re-anchor position:fixed. -->
+      <button type="button" id="start-session" class="btn fab" aria-label="Start session" hidden>+</button>
+      <button type="button" id="spend-add" class="btn fab" aria-label="New government expense" hidden>+</button>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
         <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Funds">
@@ -1060,7 +1060,7 @@
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
       <p>This copy looks stuck on an old shell. Other phones can be fine while this one is not.</p>
-      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.49.000. Avoid Chrome “Delete and reset”; that wipes data.</p>
+      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.49.001. Avoid Chrome “Delete and reset”; that wipes data.</p>
       <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
     </div>
     <div id="luke-lock" class="luke-lock" hidden>
@@ -1111,6 +1111,10 @@
           });
           var add = document.getElementById("add-account");
           if (add) add.hidden = name !== "balances";
+          var start = document.getElementById("start-session");
+          var spend = document.getElementById("spend-add");
+          if (start) start.hidden = name !== "sessions";
+          if (spend) spend.hidden = name !== "government";
           var wantGov = name === "government";
           if (document.body.classList.contains("gov-theme") !== wantGov) {
             document.body.classList.add("theme-fading");

@@ -44,7 +44,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.49.000";
+const VERSION = "2.49.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2029,9 +2029,16 @@ function closeSessionMenu() {
   if (card) card.style.transform = "";
 }
 
+function paintFabs() {
+  const sessionsOn = Boolean($("sessions")?.classList.contains("is-active"));
+  const govOn = Boolean($("government")?.classList.contains("is-active"));
+  const start = $("start-session");
+  const spend = $("spend-add");
+  if (start) start.hidden = !sessionsOn || Boolean(sessionLive);
+  if (spend) spend.hidden = !govOn || govPane !== "dash";
+}
+
 function paintSessions() {
-  const idle = $("session-idle");
-  if (idle) idle.hidden = Boolean(sessionLive);
   const list = $("session-list");
   if (!list) return;
   list.replaceChildren();
@@ -2050,6 +2057,7 @@ function paintSessions() {
   if (count) count.textContent = all.length ? String(all.length) : "";
   paintSessionClock();
   paintOpenSession();
+  paintFabs();
   if ($("session-attend").classList.contains("is-open")) renderAttendance();
 }
 
@@ -3289,6 +3297,7 @@ function showTab(name) {
   const add = $("add-account");
   if (add) add.hidden = tab !== "balances";
   setGovTheme(tab === "government");
+  paintFabs();
   paintLink();
   paintTabBadges();
   if ($("main")) $("main").scrollTop = 0;
@@ -3988,6 +3997,7 @@ function formatFunds(amount) {
 function paintGovPane() {
   const names = { dash: "Funds", taxes: "Taxes", assets: "Assets" };
   const pane = names[govPane] ? govPane : "dash";
+  govPane = pane;
   const head = $("gov-subhead");
   if (head) head.textContent = names[pane];
   [
@@ -4004,6 +4014,7 @@ function paintGovPane() {
       tab.setAttribute("aria-selected", on ? "true" : "false");
     }
   });
+  paintFabs();
 }
 
 function renderGovAssets() {
