@@ -1347,8 +1347,8 @@ textarea {
 }
 .tab-badge {
   position: absolute;
-  top: 11px;
-  right: calc(50% - 20px);
+  top: 12px;
+  right: calc(50% - 18px);
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1412,9 +1412,11 @@ textarea {
 }
 .archive-title-row h1,
 .preset-title-row h1 { margin: 8px 0 0; flex: 1; }
-.cat-switch {
+.cat-switch,
+.spend-switch {
+  position: relative;
   display: flex;
-  gap: 8px;
+  gap: 0;
   margin: 0 0 14px;
   overflow-x: auto;
   padding: 4px;
@@ -1424,8 +1426,23 @@ textarea {
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
 }
-.cat-switch::-webkit-scrollbar { display: none; }
-.cat-switch button {
+.cat-switch::-webkit-scrollbar,
+.spend-switch::-webkit-scrollbar { display: none; }
+.spend-switch-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 64px;
+  border-radius: 9px;
+  background: #3a3a3a;
+  transition: transform 0.22s ease, width 0.22s ease;
+  pointer-events: none;
+}
+.cat-switch button,
+.spend-switch button {
+  position: relative;
+  z-index: 1;
   flex: none;
   border: 0;
   border-radius: 9px;
@@ -1439,8 +1456,8 @@ textarea {
   cursor: pointer;
   white-space: nowrap;
 }
-.cat-switch button[aria-selected="true"] {
-  background: #3a3a3a;
+.cat-switch button[aria-selected="true"],
+.spend-switch button[aria-selected="true"] {
   color: #fff;
 }
 #spend-archive-list { padding-bottom: 24px; }
@@ -2052,16 +2069,25 @@ body.gov-theme .gov-detail td,
 .tax-bar-key { margin-top: 8px; }
 .tax-key tr { cursor: default; }
 #tax-bar-key .tax-key tr { cursor: pointer; }
-.tax-key td { white-space: normal; vertical-align: top; }
-.tax-key td:last-child { white-space: nowrap; text-align: right; }
-.tax-key td i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+.tax-key th,
+.tax-key td { white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+.tax-key td:last-child,
+.tax-key th + td { white-space: nowrap; text-align: right; overflow-wrap: normal; }
+.tax-key td i,
+.tax-key th i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
 .tag.is-debt {
   background: #5c3b14;
   color: #ffd7a1;
 }
 .log-row .tag.is-debt { font-weight: 800; }
+.request.is-debt {
+  background: #f3e6d4;
+  border-color: #c4924a;
+  color: #5c3b14;
+}
 .is-part .log-row { box-shadow: inset 3px 0 0 #d0893a; }
 #asset-detail-sign,
+#asset-detail-luke-sign,
 #spend-view-sign-pad,
 #asset-transfer-from-pad,
 #asset-transfer-to-pad { touch-action: none; margin-top: 12px; }

@@ -45,7 +45,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.51.000";
+const VERSION = "2.51.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -186,7 +186,10 @@ function saveSeenDebts() {
 }
 
 function markDebtsSeen() {
-  requests.filter((item) => item.status === "pending-debt").forEach((item) => seenDebts.add(item.id));
+  requests.filter((item) => item.status === "pending-debt").forEach((item) => {
+    seenDebts.add(item.id);
+    clearNotification(item.id);
+  });
   saveSeenDebts();
   paintTabBadges();
   sweepNotifications();
@@ -1205,12 +1208,10 @@ function exchangeCard(item) {
     const applied = BigInt(item.applied || "0");
     const total = BigInt(item.amount || "0");
     const left = total > applied ? total - applied : 0n;
-    const pct = total > 0n ? Math.min(100, Math.round(Number((applied * 100n) / total))) : 0;
+    const leftPct = total > 0n ? Math.min(100, Math.round(Number((left * 100n) / total))) : 0;
     const tag = document.createElement("span");
     tag.className = "tag is-debt";
-    tag.textContent = left > 0n
-      ? `Partial transfer · ${pct}% · ${formatAmount(left.toString())} ₲ left`
-      : "Partial transfer complete";
+    tag.textContent = left > 0n ? `Partial · ${leftPct}% left` : "Partial complete";
     row.append(tag);
     swipe.classList.add("is-part");
   } else if (item.status === "pending") {
@@ -4107,11 +4108,28 @@ function openAssetDetail(id) {
   if (transfer) transfer.hidden = !item.claimed;
   const pad = $("asset-detail-sign");
   const empty = $("asset-detail-sign-empty");
-  const strokes = cleanSign(item.buyerSign || item.sign || []);
-  if (empty) empty.hidden = strokes.length > 0 || !item.claimed;
+  const buyerStrokes = cleanSign(item.buyerSign || item.sign || []);
+  const lukeStrokes = cleanSign(item.lukeSign || []);
+  const hasSign = buyerStrokes.length > 0 || lukeStrokes.length > 0;
+  if (empty) empty.hidden = hasSign || !item.claimed;
   if (pad) {
-    pad.hidden = strokes.length === 0;
-    if (strokes.length) requestAnimationFrame(() => drawSignature(pad, strokes));
+    pad.hidden = buyerStrokes.length === 0;
+    if (buyerStrokes.length) requestAnimationFrame(() => drawSignature(pad, buyerStrokes));
+  }
+  let lukePad = $("asset-detail-luke-sign");
+  if (lukeStrokes.length) {
+    if (!lukePad && pad) {
+      lukePad = document.createElement("canvas");
+      lukePad.id = "asset-detail-luke-sign";
+      lukePad.className = "sign-view";
+      pad.after(lukePad);
+    }
+    if (lukePad) {
+      lukePad.hidden = false;
+      requestAnimationFrame(() => drawSignature(lukePad, lukeStrokes));
+    }
+  } else if (lukePad) {
+    lukePad.hidden = true;
   }
   setSide("asset-detail", true);
 }
@@ -4550,12 +4568,18 @@ function paintSpendSwitch() {
   ).filter((name, index, all) => all.indexOf(name) === index);
   if (used.has("Uncategorised")) visible.push("Uncategorised");
   if (spendPane !== "all" && !visible.includes(spendPane)) spendPane = "all";
+  box.className = "spend-switch";
   box.replaceChildren();
+  const pill = document.createElement("span");
+  pill.className = "spend-switch-pill";
+  pill.setAttribute("aria-hidden", "true");
+  box.append(pill);
   const tabs = [{ id: "all", label: "All" }, ...visible.map((name) => ({ id: name, label: name }))];
   tabs.forEach((tab) => {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("role", "tab");
+    button.dataset.pane = tab.id;
     button.setAttribute("aria-selected", spendPane === tab.id ? "true" : "false");
     button.textContent = tab.label;
     button.addEventListener("click", () => {
@@ -4564,6 +4588,15 @@ function paintSpendSwitch() {
       renderSpendArchive();
     });
     box.append(button);
+  });
+  requestAnimationFrame(() => {
+    const on = [...box.querySelectorAll("button")].find((btn) => btn.dataset.pane === spendPane) || box.querySelector("button");
+    if (!on || !pill) return;
+    const left = on.offsetLeft;
+    const width = on.offsetWidth;
+    pill.style.width = `${Math.max(width, 48)}px`;
+    pill.style.transform = `translateX(${left}px)`;
+    on.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   });
 }
 
@@ -6403,14 +6436,6 @@ function fillPlaySheet(id) {
   const error = document.createElement("p");
   error.className = "game-error error";
   body.append(error);
-  if (play.sign && play.sign.length && play.status !== "chips") {
-    const sign = document.createElement("button");
-    sign.type = "button";
-    sign.className = "btn ghost";
-    sign.textContent = "Signature";
-    sign.addEventListener("click", () => showSignature(play));
-    body.append(sign);
-  }
 }
 
 function openDealerPick(currentId, onPick) {
@@ -6739,7 +6764,7 @@ function renderRequests() {
   });
   requests.filter((item) => item.status === "pending" || item.status === "pending-debt").forEach((item) => {
     const li = document.createElement("li");
-    li.className = `request is-${item.status === "pending-debt" ? "pending" : item.status}`;
+    li.className = item.status === "pending-debt" ? "request is-debt" : `request is-${item.status}`;
     const time = document.createElement("time");
     time.dateTime = new Date(item.ts).toISOString();
     time.textContent = formatWhen(item.ts);
@@ -6763,9 +6788,11 @@ function renderRequests() {
     if (item.status === "pending-debt") {
       const applied = BigInt(item.applied || "0");
       const total = BigInt(item.amount || "0");
+      const left = total > applied ? total - applied : 0n;
+      const leftPct = total > 0n ? Math.min(100, Math.round(Number((left * 100n) / total))) : 0;
       const tag = document.createElement("span");
-      tag.className = "tag";
-      tag.textContent = total > applied ? `${formatAmount(applied.toString())} of ${formatAmount(total.toString())} ₲` : "Completed";
+      tag.className = "tag is-debt";
+      tag.textContent = left > 0n ? `Partial · ${leftPct}% left` : "Partial complete";
       li.append(tag);
     }
     if (item.status === "pending") {
@@ -7967,25 +7994,25 @@ if ($("preset-bin")) {
   node.addEventListener("input", queueSettings);
   node.addEventListener("change", commitSettings);
 });
-let buzz = null;
+let tapPress = null;
 document.addEventListener("pointerdown", (event) => {
   const node = event.target && event.target.closest ? event.target : event.target && event.target.parentElement;
   const hit = node && node.closest ? node.closest("button") : null;
   if (!hit || hit.disabled) {
-    buzz = null;
+    tapPress = null;
     return;
   }
-  buzz = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  tapPress = { id: event.pointerId, x: event.clientX, y: event.clientY };
 }, true);
 document.addEventListener("pointerup", (event) => {
-  if (!buzz || event.pointerId !== buzz.id) return;
-  const moved = Math.hypot(event.clientX - buzz.x, event.clientY - buzz.y);
-  buzz = null;
+  if (!tapPress || event.pointerId !== tapPress.id) return;
+  const moved = Math.hypot(event.clientX - tapPress.x, event.clientY - tapPress.y);
+  tapPress = null;
   if (moved > 12) return;
   buzz(16);
 }, true);
 document.addEventListener("pointercancel", () => {
-  buzz = null;
+  tapPress = null;
 }, true);
 function openArchive(id) {
   closeSessionSides();
