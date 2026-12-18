@@ -1347,8 +1347,8 @@ textarea {
   mask-image: url("tab-sessions.png");
 }
 .tab-resort {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   -webkit-mask-image: url("casino-tab.png");
   mask-image: url("casino-tab.png");
 }
@@ -2166,11 +2166,12 @@ body.theme-fading .app::after {
   40% { opacity: 1; }
   to { opacity: 0; }
 }
-.page-enter {
+/* Animate page content only — never transform .page (breaks fixed FABs). */
+.page-enter > *:not(.page-head) {
   animation: page-enter 0.28s ease;
 }
 @keyframes page-enter {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .sheet:not([hidden]) .sheet-card {
@@ -2206,7 +2207,7 @@ body.theme-fading .app::after {
 }
 @media (prefers-reduced-motion: reduce) {
   body.theme-fading .app::after,
-  .page-enter,
+  .page-enter > *:not(.page-head),
   .sheet:not([hidden]) .sheet-card,
   .feed li,
   .session-card,

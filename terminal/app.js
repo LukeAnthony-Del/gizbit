@@ -20,7 +20,7 @@ const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.40.000";
+const VERSION = "2.41.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -572,7 +572,8 @@ function noteLocalPlay(row) {
 
 function acceptActivity(body, forceReplace) {
   if (!ledger || !body) return;
-  const replace = forceReplace === true || body.replace === true;
+  // Network owns activity/gaming history — replace whenever lists arrive from Network.
+  const replace = forceReplace === true || body.replace === true || body.kind === "activity";
   if (Array.isArray(body.requests)) {
     ledger.requests = replace
       ? body.requests.slice(0, 40)
@@ -596,6 +597,7 @@ function acceptActivity(body, forceReplace) {
     renderBank();
     renderHistory();
     renderGame();
+    renderDash();
   }
 }
 
@@ -603,15 +605,19 @@ function acceptTaxSync(body) {
   if (!body || !Array.isArray(body.taxes)) return;
   const incoming = body.taxes.filter((item) => item && typeof item.id === "string");
   if (!incoming.length && body.replace !== true) return;
-  const current = loadTaxes();
-  const next = body.replace === true
+  // Network tax snapshot is the only list Terminal shows.
+  const next = body.replace === true || forceTaxReplace(body)
     ? incoming.slice(0, 40)
-    : mergeById(current, incoming, 40);
+    : mergeById(loadTaxes(), incoming, 40);
   localStorage.setItem(LOCAL_TAXES, JSON.stringify(next));
   if (sessionPh) {
     renderTaxDash();
     renderDash();
   }
+}
+
+function forceTaxReplace(body) {
+  return body && (body.replace === true || body.full === true);
 }
 
 function acceptLedger(body) {
@@ -624,7 +630,7 @@ function acceptLedger(body) {
     wipedAt = 0;
     localStorage.removeItem(WIPED);
   }
-  // Network owns history: Network rows win on id conflict; replace wipes when flagged.
+  // Prefer Network lists whenever provided so Terminal cannot drift ahead.
   const nextRequests = Array.isArray(body.requests)
     ? (body.replace === true
       ? body.requests.slice(0, 40)
@@ -2495,6 +2501,13 @@ function renderListed() {
   const panel = $("gov-assets-panel");
   if (!panel) return;
   panel.replaceChildren();
+  const note = document.createElement("p");
+  note.className = "quiet";
+  note.textContent = "Assets are listed and assigned on the Network phone.";
+  panel.append(note);
+  return;
+  /* Asset claiming removed from Terminal — Network owns assign/auction. */
+  panel.replaceChildren();
   const items = loadListed();
   if (!items.length) {
     const empty = document.createElement("p");
@@ -2519,21 +2532,17 @@ function renderListed() {
 
 let listedId = "";
 
-function openListed(id) {
-  const item = loadListed().find((entry) => entry.id === id);
-  if (!item || item.claimed) return;
-  listedId = id;
-  $("listed-name").textContent = item.name;
-  $("listed-note").textContent = item.note || "";
-  $("listed-price").textContent = `${formatAmount(item.price)} ₲`;
-  $("listed-msg").textContent = "";
-  $("listed-sheet").hidden = false;
+function openListed() {
+  /* Asset claiming removed — Network assigns and auctions assets. */
 }
 
 function requestListed() {
+  const msg = $("listed-msg");
+  if (msg) msg.textContent = "Assets are assigned on the Network phone.";
+  if ($("listed-sheet")) $("listed-sheet").hidden = true;
+  return;
   const item = loadListed().find((entry) => entry.id === listedId);
   const account = currentAccount();
-  const msg = $("listed-msg");
   if (!item || item.claimed || !account || !sessionPh) {
     msg.textContent = "Log in before requesting an asset.";
     return;
@@ -3342,8 +3351,9 @@ async function commitTax() {
 function finishTaxOk(id, account, totals, ts) {
   dropOutbox(id);
   pendingTaxId = "";
-  const stored = loadTaxes().filter((item) => item.id !== id);
-  stored.unshift({
+  // Do not invent Terminal tax rows — Network tax-sync is the source of truth.
+  // Keep a short confirmed stub only until Network sync arrives, keyed by Network id.
+  const stub = {
     id,
     accountId: account.id,
     owner: account.name,
@@ -3351,15 +3361,20 @@ function finishTaxOk(id, account, totals, ts) {
     session: filingSessionNo(),
     sheet: $("tax-sheet").value,
     totals,
+    status: "paid",
+    fromNetwork: true,
     ts,
-  });
-  localStorage.setItem(LOCAL_TAXES, JSON.stringify(stored.slice(0, 40)));
+  };
+  const stored = mergeById(loadTaxes(), [stub], 40);
+  localStorage.setItem(LOCAL_TAXES, JSON.stringify(stored));
   taxBusy = false;
   $("tax-thanks").hidden = false;
   $("tax-wait").hidden = true;
   $("tax-thanks-body").hidden = false;
   $("tax-msg").textContent = "";
   paintTaxCommit();
+  renderTaxDash();
+  renderDash();
 }
 
 $("open-prefs").addEventListener("click", () => showSide("prefs"));
@@ -3530,9 +3545,14 @@ function showGameTab(name) {
   }
 }
 
-function gamingRows() {
+function networkGamingRows() {
   const account = currentAccount();
-  const rows = (ledger?.plays || []).filter((item) => !account || item.accountId === account.id);
+  return (ledger?.plays || []).filter((item) => !account || item.accountId === account.id);
+}
+
+function gamingRows() {
+  const rows = networkGamingRows().slice();
+  const account = currentAccount();
   if (pendingPlay && account && !rows.some((item) => item.id === pendingPlay.id)) {
     rows.unshift({ ...pendingPlay, accountId: account.id, name: account.name, status: "review", cashOut: "" });
   }
@@ -3540,11 +3560,12 @@ function gamingRows() {
 }
 
 function renderGame() {
-  const rows = gamingRows();
+  // Stats come only from Network plays — pending local cash-ins do not inflate totals.
+  const networkRows = networkGamingRows();
   let gambled = 0n;
   let won = 0n;
   let lost = 0n;
-  rows.forEach((item) => {
+  networkRows.forEach((item) => {
     if (item.status === "review") return;
     const inn = BigInt(item.amount || "0");
     gambled += inn;
@@ -3561,7 +3582,7 @@ function renderGame() {
   const list = $("game-list");
   if (!list) return;
   list.replaceChildren();
-  rows.forEach((item) => {
+  gamingRows().forEach((item) => {
     const li = document.createElement("li");
     if (item.status === "review") li.className = "is-wait";
     const name = document.createElement("span");

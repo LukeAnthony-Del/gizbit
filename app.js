@@ -42,7 +42,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.47.001";
+const VERSION = "2.48.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -814,9 +814,9 @@ function signMarkup() {
 
 function cleanSign(value) {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 12).map((stroke) => {
+  return value.slice(0, 24).map((stroke) => {
     if (!Array.isArray(stroke)) return [];
-    return stroke.slice(0, 160).map((point) => Math.max(0, Math.min(9999, Math.round(Number(point)) || 0)));
+    return stroke.slice(0, 400).map((point) => Math.max(0, Math.min(9999, Math.round(Number(point)) || 0)));
   }).filter((stroke) => stroke.length >= 2);
 }
 
@@ -828,9 +828,11 @@ function signSpace(strokes) {
   return max > 999 ? 9999 : 999;
 }
 
-function drawSignature(canvas, strokes) {
-  const cssWidth = canvas.clientWidth || canvas.offsetWidth || 320;
-  const cssHeight = canvas.clientHeight || canvas.offsetHeight || 180;
+function paintSignature(canvas, strokes) {
+  if (!canvas) return;
+  const clean = cleanSign(strokes);
+  const cssWidth = Math.max(canvas.clientWidth || canvas.offsetWidth || 320, 1);
+  const cssHeight = Math.max(canvas.clientHeight || canvas.offsetHeight || 180, 1);
   const ratio = Math.min(window.devicePixelRatio || 1, 3);
   const ctx = canvas.getContext("2d");
   const nextW = Math.max(1, Math.round(cssWidth * ratio));
@@ -841,12 +843,13 @@ function drawSignature(canvas, strokes) {
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
+  if (!clean.length) return;
   ctx.strokeStyle = "#173a5a";
   ctx.lineWidth = 2.2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  const space = signSpace(strokes);
-  strokes.forEach((stroke) => {
+  const space = signSpace(clean);
+  clean.forEach((stroke) => {
     const points = [];
     for (let i = 0; i + 1 < stroke.length; i += 2) {
       points.push([(stroke[i] / space) * cssWidth, (stroke[i + 1] / space) * cssHeight]);
@@ -862,6 +865,14 @@ function drawSignature(canvas, strokes) {
     const last = points[points.length - 1];
     ctx.lineTo(last[0], last[1]);
     ctx.stroke();
+  });
+}
+
+function drawSignature(canvas, strokes) {
+  paintSignature(canvas, strokes);
+  requestAnimationFrame(() => {
+    paintSignature(canvas, strokes);
+    requestAnimationFrame(() => paintSignature(canvas, strokes));
   });
 }
 
@@ -3540,6 +3551,13 @@ function takeTax(body) {
   renderGovernment();
   showIncoming(`${business} filed a tax return`, "government");
   ackTax(body.id);
+  publish("Tax sync", {
+    v: 1,
+    kind: "tax-sync",
+    replace: false,
+    taxes: [thinTaxSync(taxes[0])],
+    ts: Date.now(),
+  }).catch(() => {});
   return true;
 }
 
@@ -3919,6 +3937,14 @@ function openGamingTax(id) {
     ["Profit", `${formatAmount(profit.toString())} ₲`],
     ["Tax on gaming profits", `${formatAmount(play.tax || "0")} ₲`],
   ]);
+  const signCanvas = $("gaming-tax-sign");
+  const signEmpty = $("gaming-tax-sign-empty");
+  const strokes = cleanSign(play.sign);
+  if (signEmpty) signEmpty.hidden = strokes.length > 0;
+  if (signCanvas) {
+    signCanvas.hidden = strokes.length === 0;
+    if (strokes.length) requestAnimationFrame(() => drawSignature(signCanvas, strokes));
+  }
   setSide("gaming-tax-sheet", true);
 }
 
@@ -5527,19 +5553,23 @@ function cashOutPlay(id) {
   let cut = 0n;
   if (house > 0n && cutRate > 0n && cutAccount && cutAccount.id !== sink.id && cutAccount.id !== player.id) {
     cut = floorBillion(house * cutRate / 100n);
-    if (cut > 0n && BigInt(sink.bal) >= cut && BigInt(cutAccount.bal) + cut <= MAX) {
-      sink.bal = (BigInt(sink.bal) - cut).toString();
-      cutAccount.bal = (BigInt(cutAccount.bal) + cut).toString();
-      play.cut = cut.toString();
+    // After cash-out, house remains in the casino — always pay the share from what is left.
+    const canPay = cut <= BigInt(sink.bal) ? cut : BigInt(sink.bal);
+    const room = MAX - BigInt(cutAccount.bal);
+    const pay = canPay <= room ? canPay : (room > 0n ? room : 0n);
+    if (pay > 0n) {
+      sink.bal = (BigInt(sink.bal) - pay).toString();
+      cutAccount.bal = (BigInt(cutAccount.bal) + pay).toString();
+      play.cut = pay.toString();
       play.cutName = cutAccount.name;
       requests.unshift({
         id: `${play.id}-cut`,
         accountId: sink.id,
         name: sink.name,
         op: "transfer",
-        amount: cut.toString(),
+        amount: pay.toString(),
         status: "done",
-        applied: cut.toString(),
+        applied: pay.toString(),
         toId: cutAccount.id,
         toName: cutAccount.name,
         memo: "Casino profit share",
@@ -7119,7 +7149,7 @@ function thinTaxSync(item) {
     })),
     totals: item.totals || {},
     status: item.status,
-    sign: cleanSign(item.sign).slice(0, 6),
+    sign: cleanSign(item.sign).slice(0, 16),
     ts: item.ts,
   };
 }
