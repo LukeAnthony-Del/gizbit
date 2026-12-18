@@ -15,6 +15,11 @@
     <link rel="icon" href="icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="preload" as="image" href="gov-wallet.png" />
+    <link rel="preload" as="image" href="gov-tax.png" />
+    <link rel="preload" as="image" href="gov-safe.png" />
+    <link rel="preload" as="image" href="tab-sessions.png" />
+    <link rel="preload" as="image" href="casino-tab.png" />
   </head>
   <body>
     <div id="boot" class="boot">
@@ -239,15 +244,7 @@
               <button type="button" id="tax-collected" class="gov-figure">0 ₲</button>
               <div id="tax-bar" class="tax-bar" hidden></div>
               <div id="tax-bar-key" class="tax-bar-key" hidden></div>
-              <button type="button" id="view-taxes" class="btn">
-                <span class="doc-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18">
-                    <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M7 3.5h7l4 4V20.5H7z"/>
-                    <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M14 3.5V8h4M9.5 12h5M9.5 15.5h5"/>
-                  </svg>
-                </span>
-                View all Tax returns
-              </button>
+              <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all Tax returns</button>
             </div>
           </div>
           <div id="gov-assets" hidden>
@@ -266,29 +263,13 @@
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
         <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Funds">
-          <span class="gov-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="26" height="26">
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 7.5h18v11H3z"/>
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M3 10h18"/>
-              <circle cx="16.5" cy="14.5" r="1.4" fill="currentColor"/>
-            </svg>
-          </span>
+          <span class="gov-mark gov-wallet" aria-hidden="true"></span>
         </button>
         <button type="button" id="gov-tab-taxes" role="tab" aria-selected="false" aria-label="Taxes">
-          <span class="gov-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="26" height="26">
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M7 3.5h7l4 4V20.5H7z"/>
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M14 3.5V8h4M9.5 12h5M9.5 15.5h5"/>
-            </svg>
-          </span>
+          <span class="gov-mark gov-tax" aria-hidden="true"></span>
         </button>
         <button type="button" id="gov-tab-assets" role="tab" aria-selected="false" aria-label="Assets">
-          <span class="gov-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="26" height="26">
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 9.5h16v10H4z"/>
-              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 9.5V7.8a4 4 0 0 1 8 0v1.7M12 13.5v3"/>
-            </svg>
-          </span>
+          <span class="gov-mark gov-safe" aria-hidden="true"></span>
         </button>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
@@ -307,12 +288,7 @@
           </span>
         </button>
         <button type="button" role="tab" data-tab="sessions" aria-selected="false" aria-label="Sessions">
-          <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="34" height="34">
-              <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/>
-              <path d="M12 7.5V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
-          </span>
+          <span class="tab-mark tab-img tab-sessions" aria-hidden="true"></span>
         </button>
         <button type="button" role="tab" data-tab="moves" aria-selected="false" aria-label="Exchanges">
           <span class="tab-mark" aria-hidden="true">
@@ -335,12 +311,7 @@
           </span>
         </button>
         <button type="button" role="tab" data-tab="resort" aria-selected="false" aria-label="Diamond Resort Casino">
-          <span class="tab-mark" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="34" height="34">
-              <path fill="currentColor" d="M24 4.5 41 24 24 43.5 7 24Z"/>
-              <path fill="#fff" d="M24 12.5 34.5 24 24 35.5 13.5 24Z" opacity="0.35"/>
-            </svg>
-          </span>
+          <span class="tab-mark tab-img tab-resort" aria-hidden="true"></span>
         </button>
         <button type="button" role="tab" data-tab="settings" aria-selected="false" aria-label="Settings">
           <span class="tab-mark" aria-hidden="true">
@@ -964,7 +935,7 @@
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
       <p>This copy looks stuck on an old shell. Other phones can be fine while this one is not.</p>
-      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.47.000. Avoid Chrome “Delete and reset”; that wipes data.</p>
+      <p>Tap repair below. It only clears the cached app files and reloads — your balances stay on this phone. Settings should show 2.47.001. Avoid Chrome “Delete and reset”; that wipes data.</p>
       <button type="button" id="phone-stuck-repair">Try repair on this phone</button>
     </div>
     <div id="luke-lock" class="luke-lock" hidden>

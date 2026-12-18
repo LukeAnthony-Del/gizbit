@@ -514,11 +514,28 @@ body.gov-theme #gov-centre-tabs {
 .gov-mark {
   width: 26px;
   height: 26px;
-  display: grid;
-  place-items: center;
-  color: inherit;
+  background: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
 }
-.gov-mark svg { display: block; }
+.gov-wallet {
+  -webkit-mask-image: url("gov-wallet.png");
+  mask-image: url("gov-wallet.png");
+}
+.gov-tax {
+  -webkit-mask-image: url("gov-tax.png");
+  mask-image: url("gov-tax.png");
+}
+.gov-safe {
+  -webkit-mask-image: url("gov-safe.png");
+  mask-image: url("gov-safe.png");
+}
 .gov-subhead {
   margin: 0 0 14px;
   color: #fff;
@@ -1310,6 +1327,31 @@ textarea {
 }
 .tab-mark { position: relative; z-index: 1; font-size: 36px; line-height: 1; display: grid; place-items: center; height: 40px; }
 .tab-mark svg { display: block; }
+.tab-img {
+  width: 36px;
+  height: 36px;
+  background: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+}
+.tab-sessions {
+  width: 32px;
+  height: 32px;
+  -webkit-mask-image: url("tab-sessions.png");
+  mask-image: url("tab-sessions.png");
+}
+.tab-resort {
+  width: 34px;
+  height: 34px;
+  -webkit-mask-image: url("casino-tab.png");
+  mask-image: url("casino-tab.png");
+}
 .tab-badge {
   position: absolute;
   top: 10px;
@@ -1896,10 +1938,12 @@ body.gov-theme .gov-detail td,
   width: 18px;
   height: 18px;
   flex: none;
-  display: grid;
-  place-items: center;
+  background: currentColor;
+  -webkit-mask: url("tab-documents.png") center / contain no-repeat;
+  mask: url("tab-documents.png") center / contain no-repeat;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
 }
-.doc-icon svg { display: block; }
 .pie { width: 220px; height: 220px; border-radius: 50%; margin: 8px auto 16px; }
 .pie-key { display: grid; gap: 8px; }
 .pie-key p { display: flex; align-items: center; gap: 8px; margin: 0; color: #f4f4f4; font-size: 14px; font-weight: 700; }
