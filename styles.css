@@ -565,14 +565,9 @@ body.gov-theme #gov-centre-tabs {
 #tax-sheet .btn,
 #gaming-tax-sheet .btn { background: #111; color: #fff; }
 #tax-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
-#gov-dash .resort-list-head { margin-top: 16px; color: #f4f4f4; }
-#gov-dash .resort-list-head h2 { color: #f4f4f4; }
 #gov-dash .head-bin { color: #f4f4f4; }
-#spend-list { display: grid; padding-bottom: 88px; }
-#spend-list .swipe { border-bottom-color: #444; }
-#spend-list .swipe-actions { display: none; }
-#spend-list.is-bin .swipe-actions { display: flex; }
-#spend-list.is-bin .spend-row { transform: translateX(56px); }
+#spend-archive-list .swipe,
+#spend-archive-list .tax-swipe { border-color: #444; }
 .spend-row {
   position: relative;
   z-index: 1;
@@ -1367,6 +1362,122 @@ textarea {
   color: var(--navy);
 }
 #settings .link-panel { margin: 0 0 14px; }
+.settings-list {
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-row:last-child { border-bottom: 0; }
+.settings-row.is-danger span { color: #c0392b; }
+.settings-chevron {
+  flex: none;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.settings-row-check {
+  cursor: default;
+}
+.settings-row-check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.settings-danger { display: grid; gap: 10px; }
+.archive-title-row,
+.preset-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.archive-title-row h1,
+.preset-title-row h1 { margin: 8px 0 0; flex: 1; }
+.cat-switch {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.cat-switch button {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: #161616;
+  color: #c8c8c8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cat-switch button[aria-selected="true"] {
+  background: #3a3a3a;
+  color: #fff;
+}
+#spend-archive-list { padding-bottom: 24px; }
+#spend-archive-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
+#spend-archive-list.is-bin .swipe-actions { display: flex; }
+#spend-archive-list .swipe-actions { display: none; }
+#gov-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
+#gov-list.is-bin .swipe-actions { display: flex; }
+#gov-list .swipe-actions { display: none; }
+.tax-swipe { position: relative; overflow: hidden; border-radius: 14px; }
+#view-expenses,
+#view-assets { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+body.gov-theme #view-expenses,
+body.gov-theme #view-assets { background: #111; color: #fff; }
+#gov-funds-stats { margin-top: 8px; }
+.auction-picks { display: grid; gap: 8px; margin-bottom: 12px; }
+.auction-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #161616;
+  color: #f4f4f4;
+  font-weight: 700;
+}
+.auction-pick input { width: 20px; height: 20px; }
+#asset-detail .btn,
+#asset-assign-choice .btn,
+#asset-assign .btn,
+#asset-auction .btn,
+#asset-auction-sign .btn { width: 100%; margin-top: 10px; }
+#asset-detail,
+#asset-assign-choice,
+#asset-assign,
+#asset-auction,
+#asset-auction-sign,
+#assets-archive { background: #2a2a2a; color: #f4f4f4; }
+#asset-luke-pad,
+#asset-buyer-pad,
+#asset-auction-luke-pad,
+#asset-auction-buyer-pad { touch-action: none; }
 .settings-check {
   display: flex;
   align-items: center;

@@ -19,8 +19,9 @@ const DEFAULT_BANK_LIMIT = "30000000000000000";
 const LOCAL_TAXES = "gizbit-terminal-taxes";
 const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
+const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.41.000";
+const VERSION = "2.42.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -531,7 +532,11 @@ function acceptPlay(body) {
   liveThisSession = true;
   if (pendingPlay && pendingPlay.id === next.id && next.status !== "review") pendingPlay = null;
   refreshStatus();
-  if (sessionPh) renderBank();
+  if (sessionPh) {
+    renderBank();
+    renderGame();
+    renderDash();
+  }
 }
 
 function setTerminalLock(on) {
@@ -556,33 +561,40 @@ function saveLedger() {
   if (ledger) localStorage.setItem(LEDGER, JSON.stringify(ledger));
 }
 
-function noteLocalRequest(row) {
-  if (!ledger || !row || !row.id) return;
-  ledger.requests = mergeById(ledger.requests, [row], 40);
-  saveLedger();
+let pendingLocalRequests = [];
+
+function notePendingRequest(row) {
+  if (!row || !row.id) return;
+  pendingLocalRequests = mergeById(pendingLocalRequests, [row], 20);
   renderHistory();
 }
 
-function noteLocalPlay(row) {
-  if (!ledger || !row || !row.id) return;
-  ledger.plays = mergeById(ledger.plays, [row], 40);
-  saveLedger();
-  renderGame();
+function dropPendingRequest(id) {
+  if (!id) return;
+  pendingLocalRequests = pendingLocalRequests.filter((item) => item.id !== id);
+}
+
+function prunePendingRequests(networkRows) {
+  const ids = new Set((networkRows || []).map((item) => item.id));
+  pendingLocalRequests = pendingLocalRequests.filter((item) => !ids.has(item.id));
 }
 
 function acceptActivity(body, forceReplace) {
   if (!ledger || !body) return;
-  // Network owns activity/gaming history — replace whenever lists arrive from Network.
+  // Network owns activity/gaming history — replace on activity snapshots and replace-flagged sync slices.
   const replace = forceReplace === true || body.replace === true || body.kind === "activity";
   if (Array.isArray(body.requests)) {
     ledger.requests = replace
       ? body.requests.slice(0, 40)
       : mergeById(ledger.requests, body.requests, 40);
+    prunePendingRequests(ledger.requests);
   }
   if (Array.isArray(body.interest)) {
+    const interest = body.interest.slice(0, 40);
     ledger.requests = replace && !Array.isArray(body.requests)
-      ? body.interest.slice(0, 40)
-      : mergeById(ledger.requests, body.interest, 40);
+      ? interest
+      : mergeById(ledger.requests, interest, 40);
+    prunePendingRequests(ledger.requests);
   }
   if (Array.isArray(body.plays)) {
     ledger.plays = replace
@@ -598,26 +610,33 @@ function acceptActivity(body, forceReplace) {
     renderHistory();
     renderGame();
     renderDash();
+    renderTaxDash();
   }
+}
+
+function markNetworkTax(item) {
+  return { ...item, network: true };
+}
+
+function networkTaxes() {
+  return loadTaxes().filter((item) => item && item.network === true && typeof item.id === "string");
 }
 
 function acceptTaxSync(body) {
   if (!body || !Array.isArray(body.taxes)) return;
-  const incoming = body.taxes.filter((item) => item && typeof item.id === "string");
-  if (!incoming.length && body.replace !== true) return;
-  // Network tax snapshot is the only list Terminal shows.
-  const next = body.replace === true || forceTaxReplace(body)
+  const incoming = body.taxes
+    .filter((item) => item && typeof item.id === "string")
+    .map(markNetworkTax);
+  if (!incoming.length && body.replace !== true && body.full !== true) return;
+  // Only Network tax-sync rows are kept — never merge with Terminal-invented stubs.
+  const next = body.replace === true || body.full === true
     ? incoming.slice(0, 40)
-    : mergeById(loadTaxes(), incoming, 40);
+    : mergeById(networkTaxes(), incoming, 40);
   localStorage.setItem(LOCAL_TAXES, JSON.stringify(next));
   if (sessionPh) {
     renderTaxDash();
     renderDash();
   }
-}
-
-function forceTaxReplace(body) {
-  return body && (body.replace === true || body.full === true);
 }
 
 function acceptLedger(body) {
@@ -630,17 +649,15 @@ function acceptLedger(body) {
     wipedAt = 0;
     localStorage.removeItem(WIPED);
   }
-  // Prefer Network lists whenever provided so Terminal cannot drift ahead.
-  const nextRequests = Array.isArray(body.requests)
-    ? (body.replace === true
-      ? body.requests.slice(0, 40)
-      : mergeById(ledger?.requests, body.requests, 40))
+  // Ledger messages update balances only. History/taxes come from activity, play, and tax-sync.
+  // Partial play/request packs must not merge into (or invent) Terminal history.
+  const nextRequests = Array.isArray(body.requests) && body.replace === true
+    ? body.requests.slice(0, 40)
     : (ledger?.requests || []);
-  const nextPlays = Array.isArray(body.plays)
-    ? (body.replace === true
-      ? sanitizePlays(body.plays).slice(0, 40)
-      : mergeById(ledger?.plays, sanitizePlays(body.plays), 40))
+  const nextPlays = Array.isArray(body.plays) && body.replace === true
+    ? sanitizePlays(body.plays).slice(0, 40)
     : (ledger?.plays || []);
+  if (Array.isArray(body.requests) && body.replace === true) prunePendingRequests(nextRequests);
   ledger = {
     rev: Number.isInteger(body.rev) ? body.rev : (ledger?.rev || 0),
     ts: body.ts || Date.now(),
@@ -672,11 +689,27 @@ function acceptLedger(body) {
     $("login-msg").textContent = "That account was removed.";
     return;
   }
-  if (sessionPh) renderBank();
+  if (sessionPh) {
+    renderBank();
+    renderDash();
+    renderTaxDash();
+  }
   checkExchangeResult();
   checkSendResult();
   (body.applied || []).forEach((id) => resolveWait(id, "ok"));
 }
+
+function purgeLocalHistoryOnce() {
+  if (localStorage.getItem(SOT_MARK) === "1") return;
+  localStorage.setItem(SOT_MARK, "1");
+  localStorage.setItem(LOCAL_TAXES, "[]");
+  if (!ledger) return;
+  ledger.plays = [];
+  ledger.requests = [];
+  saveLedger();
+}
+
+purgeLocalHistoryOnce();
 
 function waitFor(id, ms) {
   return new Promise((resolve) => {
@@ -799,7 +832,7 @@ async function handleMessage(data) {
   if (body.kind === "call") takeTerminalCall(body);
   if (body.kind === "play") acceptPlay(body);
   if (body.kind === "tax-delete" && body.id) {
-    const stored = loadTaxes().filter((item) => item.id !== body.id);
+    const stored = networkTaxes().filter((item) => item.id !== body.id);
     localStorage.setItem(LOCAL_TAXES, JSON.stringify(stored));
     if (sessionPh) {
       renderTaxDash();
@@ -842,7 +875,11 @@ async function handleMessage(data) {
   if (body.kind === "play-delete" && body.id && ledger) {
     ledger.plays = (ledger.plays || []).filter((item) => item.id !== body.id);
     localStorage.setItem(LEDGER, JSON.stringify(ledger));
-    if (sessionPh) renderBank();
+    if (sessionPh) {
+      renderBank();
+      renderGame();
+      renderDash();
+    }
   }
 }
 
@@ -1340,10 +1377,14 @@ function renderHistory() {
   if (!list) return;
   const account = currentAccount();
   const signs = loadSigns();
-  const items = (ledger?.requests || []).filter((item) => {
+  const forAccount = (item) => {
     if (!account) return true;
     return item.accountId === account.id || item.toId === account.id;
-  }).slice(0, 20);
+  };
+  const networkRows = (ledger?.requests || []).filter(forAccount);
+  const pendingRows = pendingLocalRequests.filter((item) => forAccount(item) && !networkRows.some((row) => row.id === item.id));
+  // Network list is the record; pending overlays are wait-state only until Network confirms.
+  const items = pendingRows.concat(networkRows).slice(0, 20);
   list.replaceChildren();
   if (empty) empty.hidden = items.length > 0;
   items.forEach((item) => {
@@ -1721,11 +1762,12 @@ function waitForLiveLedger(before, ms) {
 
 function finishExchange(id, status) {
   if (!id || id !== pendingExchangeId || !status || status === "pending") return;
-  noteLocalRequest({ id, status, ts: Date.now() });
+  dropPendingRequest(id);
   holdExchange("");
   if (status === "denied") {
     $("move-msg").textContent = reasons.get(id) || "The network denied this exchange.";
     revealSteps();
+    renderHistory();
     return;
   }
   resetExchange();
@@ -1834,10 +1876,12 @@ function checkSendResult() {
   if (!pendingSendId) return;
   const found = (ledger?.requests || []).find((item) => item.id === pendingSendId);
   if (!found || !found.status || found.status === "pending") return;
+  dropPendingRequest(found.id);
   holdSend("");
   if (found.status === "denied") {
     $("send-msg").textContent = reasons.get(found.id) || "The main phone could not transfer that.";
     revealSend();
+    renderHistory();
     return;
   }
   resetSend();
@@ -1887,7 +1931,7 @@ async function sendGizbits() {
   sendSent = true;
   saveSign(id, strokes);
   holdSend(id);
-  noteLocalRequest({
+  notePendingRequest({
     id,
     accountId: from.id,
     name: from.name,
@@ -2050,7 +2094,7 @@ async function exchange() {
     ts: Date.now(),
   };
   holdExchange(id);
-  noteLocalRequest({
+  notePendingRequest({
     id,
     accountId: latest.id,
     name: latest.name,
@@ -2580,10 +2624,11 @@ function showGovTab(name) {
 
 function renderDash() {
   const account = currentAccount();
-  const filed = loadTaxes().filter((item) => item.accountId === account?.id);
+  // Tax and gaming totals come only from Network lists — never from Terminal drafts.
+  const filed = networkTaxes().filter((item) => item.accountId === account?.id);
   const paid = filed.reduce((sum, item) => sum + BigInt(item.totals?.invoice || "0"), 0n);
   const parts = [
-    ["Tax on gaming profits", (ledger?.plays || []).filter((item) => item.accountId === account?.id).reduce((sum, item) => sum + BigInt(item.tax || "0"), 0n)],
+    ["Tax on gaming profits", networkGamingRows().reduce((sum, item) => sum + BigInt(item.tax || "0"), 0n)],
     ["Income tax", filed.reduce((sum, item) => sum + BigInt(item.totals?.tax || "0"), 0n)],
     ["VAT", filed.reduce((sum, item) => sum + BigInt(item.totals?.vat || "0"), 0n)],
     ["Capital gains tax", 0n],
@@ -2614,7 +2659,13 @@ function renderDash() {
 function loadTaxes() {
   try {
     const data = JSON.parse(localStorage.getItem(LOCAL_TAXES) || "[]");
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) return [];
+    // Drop Terminal-invented rows; only Network tax-sync may set network:true.
+    const network = data.filter((item) => item && item.network === true && typeof item.id === "string");
+    if (network.length !== data.length) {
+      localStorage.setItem(LOCAL_TAXES, JSON.stringify(network));
+    }
+    return network;
   } catch {
     return [];
   }
@@ -2637,7 +2688,7 @@ function businessesFor(accountId) {
 
 function businessUsed(name) {
   const accountId = currentAccount()?.id;
-  return loadTaxes().some((item) => item.accountId === accountId && item.business === name);
+  return networkTaxes().some((item) => item.accountId === accountId && item.business === name);
 }
 
 function deleteBusiness(name) {
@@ -2701,7 +2752,7 @@ function filingSessionNo() {
 }
 
 function nextSheet() {
-  const filed = loadTaxes();
+  const filed = networkTaxes();
   const max = filed.reduce((highest, item) => Math.max(highest, Number(String(item.sheet || "").replace(/\D/g, "")) || 0), 0);
   return String(Math.max(max, filed.length) + 1);
 }
@@ -2775,7 +2826,7 @@ function taxReady() {
 function renderTaxDash() {
   const panel = $("gov-taxes-panel");
   const account = currentAccount();
-  const filed = loadTaxes().filter((item) => item.accountId === account?.id);
+  const filed = networkTaxes().filter((item) => item.accountId === account?.id);
   panel.replaceChildren();
   if (!filed.length) {
     const empty = document.createElement("p");
@@ -3340,33 +3391,18 @@ async function commitTax() {
         flushOutbox().catch(() => {});
         return;
       }
-      finishTaxOk(id, account, totals, ts);
+      finishTaxOk(id);
     });
     flushOutbox().catch(() => {});
     return;
   }
-  finishTaxOk(id, account, totals, ts);
+  finishTaxOk(id);
 }
 
-function finishTaxOk(id, account, totals, ts) {
+function finishTaxOk(id) {
   dropOutbox(id);
   pendingTaxId = "";
-  // Do not invent Terminal tax rows — Network tax-sync is the source of truth.
-  // Keep a short confirmed stub only until Network sync arrives, keyed by Network id.
-  const stub = {
-    id,
-    accountId: account.id,
-    owner: account.name,
-    business: chosenBusiness(),
-    session: filingSessionNo(),
-    sheet: $("tax-sheet").value,
-    totals,
-    status: "paid",
-    fromNetwork: true,
-    ts,
-  };
-  const stored = mergeById(loadTaxes(), [stub], 40);
-  localStorage.setItem(LOCAL_TAXES, JSON.stringify(stored));
+  // Do not invent Terminal tax rows — wait for Network tax-sync before stats update.
   taxBusy = false;
   $("tax-thanks").hidden = false;
   $("tax-wait").hidden = true;
