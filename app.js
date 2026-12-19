@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.001";
+const VERSION = "2.53.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -99,6 +99,30 @@ function writeBackupBag(bag) {
   return true;
 }
 
+function usableAccounts(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(sanitize).filter(Boolean);
+}
+
+function storedUsableCount() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE) || "");
+    return usableAccounts(data && data.accounts).length;
+  } catch {
+    return 0;
+  }
+}
+
+function mirrorUsableCount() {
+  try {
+    const bag = JSON.parse(localStorage.getItem(MIRROR) || "");
+    const raw = accountsFromBag(bag);
+    return raw ? usableAccounts(raw.accounts).length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function restoreFromMirror() {
   try {
     let primary = null;
@@ -107,7 +131,7 @@ function restoreFromMirror() {
     } catch {
       primary = null;
     }
-    if (primary && Array.isArray(primary.accounts) && primary.accounts.length) return;
+    if (usableAccounts(primary && primary.accounts).length) return;
     const raw = localStorage.getItem(MIRROR);
     if (!raw) return;
     writeBackupBag(JSON.parse(raw));
@@ -186,7 +210,7 @@ async function restoreFromVault() {
     } catch {
       primary = null;
     }
-    if (primary && Array.isArray(primary.accounts) && primary.accounts.length) return false;
+    if (usableAccounts(primary && primary.accounts).length) return false;
     const bag = await loadVaultSnapshot();
     if (!writeBackupBag(bag)) return false;
     return true;
@@ -195,10 +219,14 @@ async function restoreFromVault() {
   }
 }
 
+let allowEmptyAccounts = false;
+
 function mirrorData() {
   try {
     const bag = collectBackupBag();
     if (!bag[STORAGE]) return;
+    // An empty boot must not replace a mirror or vault that still holds the real accounts.
+    if (!accountsFromBag(bag) && !allowEmptyAccounts && (mirrorUsableCount() || storedUsableCount())) return;
     localStorage.setItem(MIRROR, JSON.stringify(bag));
     saveVaultSnapshot(bag);
   } catch {
@@ -252,6 +280,17 @@ async function importBackupFile(file) {
 
 restoreFromMirror();
 const state = loadState();
+if (!state.accounts.length) {
+  restoreFromVault().then((restored) => {
+    if (!restored) return;
+    const next = loadState();
+    if (!next.accounts.length) return;
+    state.rev = next.rev;
+    state.accounts = next.accounts;
+    state.settings = next.settings;
+    try { render(); } catch { /* The later boot render will try again. */ }
+  }).catch(() => {});
+}
 const activity = loadList(ACTIVITY);
 const requests = loadList(REQUESTS);
 const passNotes = loadList(PASSNOTES);
@@ -570,6 +609,8 @@ function sanitize(account) {
 }
 
 function saveAccounts() {
+  // A failed or empty boot must never write over accounts that are still saved on this phone.
+  if (!state.accounts.length && !allowEmptyAccounts && (storedUsableCount() || mirrorUsableCount())) return;
   state.rev += 1;
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
   mirrorData();
@@ -6234,7 +6275,9 @@ function deleteAccount(id) {
   const account = state.accounts.find((item) => item.id === id);
   if (!account) return;
   state.accounts = state.accounts.filter((item) => item.id !== account.id);
+  allowEmptyAccounts = state.accounts.length === 0;
   saveAccounts();
+  allowEmptyAccounts = false;
   logActivity(`Removed ${account.name}.`);
   render();
   publishLedger([]).catch(() => {});
@@ -6310,7 +6353,9 @@ function confirmDelete() {
   state.accounts = state.accounts.filter((item) => item.id !== account.id);
   delete usual[account.id];
   saveUsual();
+  allowEmptyAccounts = state.accounts.length === 0;
   saveAccounts();
+  allowEmptyAccounts = false;
   logActivity(`Removed ${account.name}.`);
   render();
   publishLedger([]).catch(() => {});
@@ -7908,6 +7953,19 @@ function setupInstall() {
   if (boot) boot.hidden = true;
 }
 
+// Show the saved accounts before the long control list. A later missing node
+// must not leave the balances page looking empty.
+try {
+  render();
+  showTab("balances");
+  window.__gizbitAppReady = true;
+  try { sessionStorage.removeItem("gizbit-shell-retry"); } catch { /* Private mode may block sessionStorage. */ }
+  const stuckEarly = $("phone-stuck");
+  if (stuckEarly) stuckEarly.hidden = true;
+} catch (err) {
+  console.error(err);
+}
+
 // Bind tabs before the long control list so one missing node cannot leave the
 // shell looking like JavaScript never ran.
 document.querySelectorAll(".tabs button").forEach((button) => {
@@ -8064,6 +8122,7 @@ $("review").addEventListener("click", (event) => {
   if (event.target === $("review")) closeReview();
 });
 function deleteEverything() {
+  allowEmptyAccounts = true;
   state.accounts.splice(0, state.accounts.length);
   state.settings = defaultSettings();
   requests.splice(0, requests.length);
@@ -8100,6 +8159,7 @@ function deleteEverything() {
   localStorage.removeItem(MIRROR);
   clearVaultSnapshot();
   saveAccounts();
+  allowEmptyAccounts = false;
   saveRequests();
   saveActivity();
   render();

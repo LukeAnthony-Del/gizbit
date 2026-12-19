@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "96";
+const SHELL = "97";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
@@ -98,20 +98,35 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for the app shell so close/reopen picks up a release without wiping data.
+  // Prefer a fresh shell, but a slow or hung network must fall back to the saved copy.
+  // Waiting forever is what left phones on the empty "still loading" screen.
   event.respondWith((async () => {
-    try {
-      const response = await fetch(event.request, { cache: "no-store" });
+    const cached = (await caches.match(event.request, { ignoreSearch: true }))
+      || (await caches.match(url.pathname, { ignoreSearch: true }));
+    const network = fetch(event.request, { cache: "no-store" }).then(async (response) => {
       if (response && response.ok) {
         const cache = await caches.open(CACHE);
         cache.put(event.request, response.clone()).catch(() => {});
       }
       return response;
-    } catch {
-      return (await caches.match(event.request, { ignoreSearch: true }))
-        || (await caches.match(url.pathname, { ignoreSearch: true }))
-        || (await caches.match("./"))
-        || Response.error();
+    });
+    if (!cached) {
+      try {
+        return await network;
+      } catch {
+        return (await caches.match("./")) || Response.error();
+      }
     }
+    try {
+      const fresh = await Promise.race([
+        network,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), 2500)),
+      ]);
+      if (fresh && fresh.ok) return fresh;
+    } catch {
+      /* Use the saved shell so the phone can still open with its balances. */
+    }
+    network.catch(() => {});
+    return cached;
   })());
 });

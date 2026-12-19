@@ -1094,7 +1094,7 @@
     <audio id="ringtone" src="ringtone.mp3" preload="auto" loop></audio>
     <p id="toast" class="toast" role="status" hidden></p>
     <div id="phone-stuck" class="phone-stuck" hidden>
-      <p>Still loading the latest app files. Your balances are safe — this never deletes accounts.</p>
+      <p>The app files are still loading. Your balances are still on this phone.</p>
       <button type="button" id="phone-stuck-repair">Refresh app files</button>
     </div>
     <noscript>Gizbit Network needs JavaScript.</noscript>
@@ -1102,8 +1102,73 @@
       // Keep tabs usable even if app.js fails to load or throws on a phone with a stale cache.
       (function () {
         var boot = document.getElementById("boot");
-        if (boot) boot.hidden = true;
-        setTimeout(function () { if (boot) boot.hidden = true; }, 2500);
+        function readSavedAccounts() {
+          function fromAccounts(data) {
+            return data && Array.isArray(data.accounts) && data.accounts.length ? data.accounts : [];
+          }
+          try {
+            var primary = fromAccounts(JSON.parse(localStorage.getItem("gizbit-accounts") || ""));
+            if (primary.length) return primary;
+          } catch (err) { /* Try the mirror copy. */ }
+          try {
+            var bag = JSON.parse(localStorage.getItem("gizbit-mirror") || "");
+            var raw = bag && bag["gizbit-accounts"];
+            if (typeof raw === "string") raw = JSON.parse(raw);
+            return fromAccounts(raw);
+          } catch (err) {
+            return [];
+          }
+        }
+        function formatSavedBalance(value) {
+          var amount = 0n;
+          try { amount = BigInt(value || "0"); } catch (err) { amount = 0n; }
+          if (amount < 0n) amount = -amount;
+          var scales = [[1000000000000n, "Trillion"], [1000000000n, "Billion"]];
+          for (var i = 0; i < scales.length; i += 1) {
+            var unit = scales[i][0];
+            var label = scales[i][1];
+            if (amount < unit) continue;
+            var scaled = (amount * 1000n) / unit;
+            var whole = scaled / 1000n;
+            var frac = scaled % 1000n;
+            var wholeText = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            if (frac === 0n) return wholeText + " " + label + " ₲";
+            var decimals = frac.toString().padStart(3, "0").replace(/0+$/, "");
+            return wholeText + "." + decimals + " " + label + " ₲";
+          }
+          return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " ₲";
+        }
+        function paintSavedAccounts() {
+          var accounts = readSavedAccounts();
+          var rows = document.getElementById("rows");
+          var empty = document.getElementById("empty");
+          if (!accounts.length || !rows) return false;
+          if (window.__gizbitAppReady) return true;
+          rows.textContent = "";
+          var total = 0n;
+          accounts.forEach(function (account) {
+            if (!account || !account.name) return;
+            var line = document.createElement("div");
+            line.className = "acct";
+            var name = document.createElement("span");
+            name.textContent = String(account.name);
+            var bal = document.createElement("span");
+            bal.className = "bal-short";
+            bal.textContent = formatSavedBalance(account.bal);
+            line.appendChild(name);
+            line.appendChild(bal);
+            rows.appendChild(line);
+            try { total += BigInt(account.bal || "0"); } catch (err) { /* Skip a bad balance. */ }
+          });
+          var bank = document.getElementById("bank-sum");
+          if (bank) bank.textContent = formatSavedBalance(total.toString());
+          if (empty) empty.hidden = true;
+          return true;
+        }
+        if (paintSavedAccounts() && boot) boot.hidden = true;
+        setTimeout(function () {
+          if (boot && (window.__gizbitAppReady || paintSavedAccounts())) boot.hidden = true;
+        }, 2500);
         function showTab(name) {
           if (!name) return;
           document.querySelectorAll(".page").forEach(function (page) {
@@ -1169,17 +1234,22 @@
         var stuckBtn = document.getElementById("phone-stuck-repair");
         if (stuckBtn) stuckBtn.addEventListener("click", function () { window.__gizbitRepairPhone(); });
 
-        // If the shell failed to boot, auto-refresh app files once — no scary wipe UI.
+        // A slow phone must keep waiting. Never clear caches or the service worker on a timer,
+        // and never treat a late app.js as a reason to hide the saved balances.
         setTimeout(function () {
           if (window.__gizbitAppReady) return;
-          if (sessionStorage.getItem("gizbit-shell-retry") === "1") {
-            var banner = document.getElementById("phone-stuck");
-            if (banner) banner.hidden = false;
-            return;
+          paintSavedAccounts();
+          if (boot) boot.hidden = true;
+          var banner = document.getElementById("phone-stuck");
+          if (!banner) return;
+          var note = banner.querySelector("p");
+          if (note) {
+            note.textContent = readSavedAccounts().length
+              ? "The app files are still loading. Your balances are still on this phone."
+              : "The app files are still loading. Saved data on this phone has not been cleared.";
           }
-          sessionStorage.setItem("gizbit-shell-retry", "1");
-          refreshAppShell().finally(function () { location.reload(); });
-        }, 2800);
+          banner.hidden = false;
+        }, 10000);
       })();
     </script>
     <script src="link.js"></script>

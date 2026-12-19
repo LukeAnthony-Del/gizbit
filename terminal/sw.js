@@ -1,4 +1,4 @@
-const CACHE = "gizbit-terminal-v66";
+const CACHE = "gizbit-terminal-v67";
 const ASSETS = [
   "./",
   "index.html",
@@ -47,15 +47,32 @@ self.addEventListener("fetch", (event) => {
   }
   const freshUrl = new URL(event.request.url);
   freshUrl.searchParams.set("gv", "58");
-  event.respondWith(
-    fetch(new Request(freshUrl, { cache: "no-store" }))
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  event.respondWith((async () => {
+    const cached = await caches.match(event.request);
+    const network = fetch(new Request(freshUrl, { cache: "no-store" })).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
+    });
+    if (!cached) {
+      try {
+        return await network;
+      } catch {
+        return caches.match("./");
+      }
+    }
+    try {
+      const fresh = await Promise.race([
+        network,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), 2500)),
+      ]);
+      if (fresh && fresh.ok) return fresh;
+    } catch {
+      /* Keep the saved Terminal shell if the network stalls. */
+    }
+    network.catch(() => {});
+    return cached;
+  })());
 });
