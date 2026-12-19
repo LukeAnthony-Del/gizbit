@@ -1,5 +1,6 @@
 // Other phone. Keep TOPIC, encode, and decode identical in ../app.js.
 const TOPIC = "gizbit-net-m3p8k2w7q9n4";
+const PAIR_KEY = "gizbit-pair-topic";
 const NTFY = "https://ntfy.envs.net";
 const LEDGER = "gizbit-terminal-ledger";
 const CURSOR = "gizbit-terminal-cursor";
@@ -21,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.001";
+const VERSION = "2.43.002";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -344,7 +345,7 @@ async function publish(sentence, payload) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const res = await fetch(`${NTFY}/${TOPIC}`, {
+      const res = await fetch(`${NTFY}/${pairTopic()}`, {
         method: "POST",
         body,
         cache: "no-store",
@@ -383,7 +384,7 @@ async function publish(sentence, payload) {
 async function posted(id) {
   try {
     const since = String(Math.floor(Date.now() / 1000) - 30);
-    const res = await fetch(`${NTFY}/${TOPIC}/json?poll=1&since=${since}`, { cache: "no-store" });
+    const res = await fetch(`${NTFY}/${pairTopic()}/json?poll=1&since=${since}`, { cache: "no-store" });
     if (!res.ok) return false;
     return (await res.text()).includes(id);
   } catch {
@@ -440,7 +441,7 @@ function toast(text) {
 }
 
 function refreshStatus() {
-  setLink(!linkBroken && lastPong > 0 && Date.now() - lastPong < 50000);
+  setLink(!linkBroken && lastPong > 0 && Date.now() - lastPong < 90000);
 }
 
 function matching(ph) {
@@ -730,9 +731,21 @@ function resolveWait(id, result) {
   if (done) done(result);
 }
 
+function pairTopic() {
+  try {
+    const saved = localStorage.getItem(PAIR_KEY);
+    if (saved && /^gizbit-net-[a-z0-9]{8,32}$/.test(saved)) return saved;
+    localStorage.setItem(PAIR_KEY, TOPIC);
+  } catch {
+    /* Private mode still uses the baked-in pair. */
+  }
+  return TOPIC;
+}
+
 function sinceQuery() {
   try {
     const saved = JSON.parse(localStorage.getItem(CURSOR) || "");
+    if (saved && typeof saved.id === "string" && saved.id) return saved.id;
     if (saved && Number.isFinite(saved.time)) return String(saved.time);
   } catch {
     /* First connection reads the recent queue. */
@@ -884,7 +897,7 @@ async function handleMessage(data) {
 }
 
 async function catchUp() {
-  const res = await fetch(`${NTFY}/${TOPIC}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
+  const res = await fetch(`${NTFY}/${pairTopic()}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
   if (res.status === 404) {
     refreshStatus();
     return;
@@ -902,21 +915,36 @@ async function catchUp() {
   refreshStatus();
 }
 
+let listenTimer = 0;
+function markStreamAlive() {
+  streamOpen = true;
+  lastStream = Date.now();
+  refreshStatus();
+}
+
 function listen() {
+  if (listenTimer) {
+    clearTimeout(listenTimer);
+    listenTimer = 0;
+  }
   if (source) source.close();
-  source = new EventSource(`${NTFY}/${TOPIC}/sse?since=${encodeURIComponent(sinceQuery())}`);
-  source.onopen = () => {
-    streamOpen = true;
-    lastStream = Date.now();
-    refreshStatus();
-  };
+  source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
+  source.onopen = markStreamAlive;
+  source.addEventListener("open", markStreamAlive);
+  source.addEventListener("keepalive", markStreamAlive);
   source.onerror = () => {
     streamOpen = false;
-    setTimeout(refreshStatus, 4000);
+    refreshStatus();
+    if (source && source.readyState === EventSource.CLOSED && !listenTimer) {
+      listenTimer = setTimeout(() => {
+        listenTimer = 0;
+        listen();
+      }, 1200);
+    }
   };
   let inbound = Promise.resolve();
   source.onmessage = (event) => {
-    lastStream = Date.now();
+    markStreamAlive();
     inbound = inbound.then(async () => {
       try {
         await handleMessage(JSON.parse(event.data));
@@ -4326,7 +4354,7 @@ catchUp().catch(() => refreshStatus()).finally(() => {
 
 function wakeLink() {
   flushOutbox().catch(() => {});
-  if (streamOpen && Date.now() - lastStream < 30000) {
+  if (source && source.readyState === EventSource.OPEN && Date.now() - lastStream < 90000) {
     checkExchangeResult();
     checkSendResult();
     refreshStatus();

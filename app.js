@@ -1,5 +1,6 @@
 // Main bank. Keep TOPIC, encode, and decode identical in terminal/app.js.
 const TOPIC = "gizbit-net-m3p8k2w7q9n4";
+const PAIR_KEY = "gizbit-pair-topic";
 const NTFY = "https://ntfy.envs.net";
 const STORAGE = "gizbit-accounts";
 const ACTIVITY = "gizbit-activity";
@@ -32,7 +33,7 @@ const MAX = 10n ** 18n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION,
   INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
-  LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR,
+  LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
 const DEFAULT_PRESETS = ["100000000000", "250000000000", "500000000000", "750000000000", "1000000000000", "2000000000000"];
 const DEFAULT_MIN = "50000000000";
@@ -48,7 +49,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.52.000";
+const VERSION = "2.52.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -759,7 +760,7 @@ function decode(message) {
 function publish(sentence, payload) {
   const job = postChain.then(async () => {
     const attempt = async () => {
-      const res = await fetch(`${NTFY}/${TOPIC}`, {
+      const res = await fetch(`${NTFY}/${pairTopic()}`, {
         method: "POST",
         body: encode(sentence, payload),
         cache: "no-store",
@@ -945,7 +946,7 @@ function linkStamp(ts) {
 
 function paintLink() {
   const now = Date.now();
-  const on = streamOpen && !linkBroken && lastSend > 0 && now - lastSend < 50000 && lastHear > 0 && now - lastHear < 50000;
+  const on = streamOpen && !linkBroken && lastSend > 0 && now - lastSend < 90000 && lastHear > 0 && now - lastHear < 90000;
   if (on && !connectedSince) connectedSince = now;
   if (!on) connectedSince = 0;
   const mark = $("link-mark");
@@ -3502,9 +3503,21 @@ function closeSheet() {
   $("sheet").hidden = true;
 }
 
+function pairTopic() {
+  try {
+    const saved = localStorage.getItem(PAIR_KEY);
+    if (saved && /^gizbit-net-[a-z0-9]{8,32}$/.test(saved)) return saved;
+    localStorage.setItem(PAIR_KEY, TOPIC);
+  } catch {
+    /* Private mode still uses the baked-in pair. */
+  }
+  return TOPIC;
+}
+
 function sinceQuery() {
   try {
     const saved = JSON.parse(localStorage.getItem(CURSOR) || "");
+    if (saved && typeof saved.id === "string" && saved.id) return saved.id;
     if (saved && Number.isFinite(saved.time)) return String(saved.time);
   } catch {
     /* First run reads the recent queue. */
@@ -5923,7 +5936,7 @@ function renderGovernment() {
 }
 
 async function catchUp() {
-  const res = await fetch(`${NTFY}/${TOPIC}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
+  const res = await fetch(`${NTFY}/${pairTopic()}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
   if (res.status !== 404 && !res.ok) throw new Error(String(res.status));
   const bucket = { ping: false, applied: [] };
   const text = res.status === 404 ? "" : await res.text();
@@ -5960,21 +5973,36 @@ async function catchUp() {
   if (streamOpen) setStatus("Listening for the other phone");
 }
 
+let listenTimer = 0;
+function markStreamAlive() {
+  streamOpen = true;
+  lastStream = Date.now();
+  paintLink();
+}
+
 function listen() {
+  if (listenTimer) {
+    clearTimeout(listenTimer);
+    listenTimer = 0;
+  }
   if (source) source.close();
-  source = new EventSource(`${NTFY}/${TOPIC}/sse?since=${encodeURIComponent(sinceQuery())}`);
-  source.onopen = () => {
-    streamOpen = true;
-    lastStream = Date.now();
-    paintLink();
-  };
+  source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
+  source.onopen = markStreamAlive;
+  source.addEventListener("open", markStreamAlive);
+  source.addEventListener("keepalive", markStreamAlive);
   source.onerror = () => {
     streamOpen = false;
-    setTimeout(paintLink, 4000);
+    paintLink();
+    if (source && source.readyState === EventSource.CLOSED && !listenTimer) {
+      listenTimer = setTimeout(() => {
+        listenTimer = 0;
+        listen();
+      }, 1200);
+    }
   };
   let inbound = Promise.resolve();
   source.onmessage = (event) => {
-    lastStream = Date.now();
+    markStreamAlive();
     inbound = inbound.then(async () => {
       let data;
       try {
@@ -9062,14 +9090,24 @@ function bindBalanceColumn() {
 }
 
 function wakeLink() {
-  if (streamOpen && Date.now() - lastStream < 30000) return;
+  if (source && source.readyState === EventSource.OPEN && Date.now() - lastStream < 90000) {
+    paintLink();
+    return;
+  }
   listen();
   return catchUp().catch(() => setStatus("Reconnecting…"));
+}
+
+function beatLink() {
+  if (document.visibilityState !== "visible") return;
+  if (!state.accounts.length) return;
+  publishPong("beat");
 }
 
 setInterval(() => {
   if (document.visibilityState !== "visible") return;
   wakeLink();
+  beatLink();
   paintLink();
 }, 25000);
 
