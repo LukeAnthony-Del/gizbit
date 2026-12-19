@@ -129,10 +129,6 @@
               <span>Leaderboard</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <label class="settings-row settings-row-check" for="require-passcode">
-              <span>Require Luke Lock passcode</span>
-              <input id="require-passcode" type="checkbox" checked />
-            </label>
             <button type="button" id="lock-go" class="settings-row" aria-label="Lock terminal">
               <span id="lock-label">Lock terminal</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1100,28 +1096,6 @@
     <div id="phone-stuck" class="phone-stuck" hidden>
       <p>Still loading the latest app files. Your balances are safe — this never deletes accounts.</p>
       <button type="button" id="phone-stuck-repair">Refresh app files</button>
-    </div>
-    <div id="luke-lock" class="luke-lock" hidden>
-      <p class="luke-lock-brand">Luke Lock</p>
-      <p class="luke-lock-hint">Enter Passcode</p>
-      <div id="luke-lock-dots" class="luke-lock-dots" aria-hidden="true">
-        <span></span><span></span><span></span><span></span><span></span><span></span>
-      </div>
-      <p id="luke-lock-error" class="luke-lock-error" role="status"></p>
-      <div class="luke-lock-pad" id="luke-lock-pad">
-        <button type="button" data-digit="1">1</button>
-        <button type="button" data-digit="2">2</button>
-        <button type="button" data-digit="3">3</button>
-        <button type="button" data-digit="4">4</button>
-        <button type="button" data-digit="5">5</button>
-        <button type="button" data-digit="6">6</button>
-        <button type="button" data-digit="7">7</button>
-        <button type="button" data-digit="8">8</button>
-        <button type="button" data-digit="9">9</button>
-        <span></span>
-        <button type="button" data-digit="0">0</button>
-        <button type="button" id="luke-lock-del" aria-label="Delete">⌫</button>
-      </div>
     </div>
     <noscript>Gizbit Network needs JavaScript.</noscript>
     <script>

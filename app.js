@@ -26,8 +26,6 @@ const CURSOR = "gizbit-cursor";
 const MIRROR = "gizbit-mirror";
 const VAULT_DB = "gizbit-vault";
 const VAULT_STORE = "snapshots";
-const LOCK_PIN = "280337";
-const LOCK_IDLE_MS = 5 * 60 * 1000;
 const TERM_LOCK = "gizbit-term-lock";
 const MAX = 10n ** 18n;
 const MIRROR_KEYS = [
@@ -54,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.000";
+const VERSION = "2.53.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -465,7 +463,6 @@ function defaultSettings() {
     skipAttend: [],
     dealerIds: [],
     defaultDealerId: "",
-    requirePasscode: true,
   };
 }
 
@@ -525,7 +522,6 @@ function normalizeSettings(value) {
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
-    requirePasscode: value?.requirePasscode !== false,
   };
 }
 
@@ -6021,6 +6017,8 @@ function renderGovernment() {
     swipe.append(actions, card);
     gamingList.append(swipe);
   });
+  // Tax reviews are handled on this tab, so the red dot has to follow the list.
+  paintTabBadges();
 }
 
 // Firebase link: the waiting messages arrive one by one through takeLive, then the accounts are announced once.
@@ -7560,7 +7558,6 @@ function commitSettings() {
     const chosen = document.querySelector("[data-default-dealer]:checked");
     next.defaultDealerId = chosen && next.dealerIds.includes(chosen.value) ? chosen.value : (next.dealerIds[0] || "");
   }
-  if ($("require-passcode")) next.requirePasscode = $("require-passcode").checked;
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
   saveAccounts();
@@ -7579,8 +7576,6 @@ function fillSettings() {
   setGrouped("profit-high", state.settings.profitHigh);
   setGrouped("profit-threshold", state.settings.profitThreshold);
   setGrouped("bank-limit", state.settings.bankLimit);
-  const pass = $("require-passcode");
-  if (pass) pass.checked = state.settings.requirePasscode !== false;
   const terms = $("terms-text");
   if (terms && document.activeElement !== terms) terms.value = state.settings.terms;
   const transferTerms = $("transfer-terms");
@@ -8906,97 +8901,6 @@ setInterval(() => {
   paintSessionClock();
 }, 1000);
 
-let lukePin = "";
-let lukeHiddenAt = 0;
-let lukeUnlocked = false;
-
-function paintLukeDots() {
-  const dots = $("luke-lock-dots");
-  if (!dots) return;
-  [...dots.children].forEach((dot, index) => {
-    dot.classList.toggle("is-on", index < lukePin.length);
-  });
-}
-
-function unlockLukeLock() {
-  lukeUnlocked = true;
-  lukePin = "";
-  paintLukeDots();
-  const err = $("luke-lock-error");
-  if (err) err.textContent = "";
-  const lock = $("luke-lock");
-  if (lock) lock.hidden = true;
-}
-
-function showLukeLock() {
-  if (state.settings.requirePasscode === false) {
-    unlockLukeLock();
-    return;
-  }
-  lukeUnlocked = false;
-  lukePin = "";
-  paintLukeDots();
-  const err = $("luke-lock-error");
-  if (err) err.textContent = "";
-  const lock = $("luke-lock");
-  if (lock) lock.hidden = false;
-}
-
-function pressLukeDigit(digit) {
-  if (lukeUnlocked || lukePin.length >= 6) return;
-  lukePin += digit;
-  paintLukeDots();
-  if (lukePin.length < 6) return;
-  if (lukePin === LOCK_PIN) {
-    unlockLukeLock();
-    return;
-  }
-  const err = $("luke-lock-error");
-  if (err) err.textContent = "Wrong passcode";
-  lukePin = "";
-  paintLukeDots();
-}
-
-function setupLukeLock() {
-  const pad = $("luke-lock-pad");
-  const del = $("luke-lock-del");
-  if (pad && !pad.dataset.bound) {
-    pad.dataset.bound = "1";
-    pad.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-digit]");
-      if (!button) return;
-      pressLukeDigit(button.dataset.digit);
-    });
-  }
-  if (del && !del.dataset.bound) {
-    del.dataset.bound = "1";
-    del.addEventListener("click", () => {
-      lukePin = lukePin.slice(0, -1);
-      paintLukeDots();
-      const err = $("luke-lock-error");
-      if (err) err.textContent = "";
-    });
-  }
-  const pass = $("require-passcode");
-  if (pass && !pass.dataset.bound) {
-    pass.dataset.bound = "1";
-    pass.addEventListener("change", () => {
-      state.settings.requirePasscode = pass.checked;
-      saveAccounts();
-      if (!pass.checked) unlockLukeLock();
-    });
-  }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
-      lukeHiddenAt = Date.now();
-      return;
-    }
-    if (state.settings.requirePasscode === false) return;
-    if (lukeHiddenAt && Date.now() - lukeHiddenAt >= LOCK_IDLE_MS) showLukeLock();
-  });
-  showLukeLock();
-}
-
 try {
   bindViewport();
   sealClosedLayers();
@@ -9036,13 +8940,11 @@ try {
   absorbStoredSigns();
   render();
   showTab("balances");
-  setupLukeLock();
   maybeOpenLinked();
 } catch (err) {
   console.error(err);
   try { render(); } catch { /* Keep going so restore can still run. */ }
   try { showTab("balances"); } catch { /* Inline tabs still work. */ }
-  try { setupLukeLock(); } catch { /* Lock can wait. */ }
 }
 
 window.__gizbitAppReady = true;

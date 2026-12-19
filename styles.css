@@ -1491,7 +1491,7 @@ textarea {
   color: #fff;
 }
 #spend-archive-list { padding-bottom: 24px; }
-#spend-archive-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
+#spend-archive-list.is-bin .spend-row { animation: none; transform: translateX(56px); }
 #spend-archive-list.is-bin .swipe-actions { display: flex; }
 #spend-archive-list .swipe-actions { display: none; }
 #gov-list.is-bin .tax-swipe .tax-file { transform: translateX(56px); }
@@ -1684,67 +1684,6 @@ body.gov-theme .gov-detail td,
 #gaming-tax-sheet .gov-detail td {
   color: #fff;
 }
-.luke-lock {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: #000;
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
-}
-.luke-lock[hidden] { display: none !important; }
-.luke-lock-brand {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-.luke-lock-hint { margin: 0; color: #c8c8c8; font-size: 15px; font-weight: 600; }
-.luke-lock-dots {
-  display: flex;
-  gap: 14px;
-  margin: 8px 0 4px;
-}
-.luke-lock-dots span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.5px solid #fff;
-  box-sizing: border-box;
-}
-.luke-lock-dots span.is-on { background: #fff; }
-.luke-lock-error {
-  min-height: 18px;
-  margin: 0;
-  color: #ff6b6b;
-  font-size: 14px;
-  font-weight: 700;
-}
-.luke-lock-pad {
-  display: grid;
-  grid-template-columns: repeat(3, 76px);
-  gap: 18px 22px;
-  justify-content: center;
-  margin-top: 8px;
-}
-.luke-lock-pad button {
-  width: 76px;
-  height: 76px;
-  border: 0;
-  border-radius: 50%;
-  background: #1c1c1e;
-  color: #fff;
-  font-size: 28px;
-  font-weight: 500;
-}
-.luke-lock-pad button:active { background: #3a3a3c; }
-.luke-lock-pad > span { width: 76px; height: 76px; }
-
 .sheet {
   position: fixed;
   z-index: 20;
@@ -1817,7 +1756,7 @@ body.gov-theme .gov-detail td,
 #resort .head-bin { color: var(--navy); }
 #resort-list .swipe-actions { display: none; }
 #resort-list.is-bin .swipe-actions { display: flex; }
-#resort-list.is-bin .log-row { transform: translateX(56px); }
+#resort-list.is-bin .log-row { animation: none; transform: translateX(56px); }
 .resort-row { width: 100%; border: 0; background: #fff; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px; text-align: left; font: inherit; color: var(--navy); transition: transform 0.18s ease; }
 .resort-row span:nth-child(2) { grid-column: 1; color: var(--muted); font-size: 13px; }
 .resort-row strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
