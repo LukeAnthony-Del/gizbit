@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.003";
+const VERSION = "2.43.004";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -1835,6 +1835,27 @@ function waitForLiveLedger(before, ms) {
   });
 }
 
+function waitForAccount(ph, before, ms) {
+  const ready = () => matching(ph).length > 0 || (ledger && ledger.ts > before);
+  if (ready()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done(ready()), ms);
+    const poll = setInterval(() => {
+      catchUp().catch(() => {});
+    }, 2500);
+    function done(ok) {
+      clearTimeout(timer);
+      clearInterval(poll);
+      window.removeEventListener("gizbit-ledger", onLedger);
+      resolve(ok);
+    }
+    function onLedger() {
+      if (ready()) done(true);
+    }
+    window.addEventListener("gizbit-ledger", onLedger);
+  });
+}
+
 function finishExchange(id, status) {
   if (!id || id !== pendingExchangeId || !status || status === "pending") return;
   dropPendingRequest(id);
@@ -2044,15 +2065,22 @@ async function login(password) {
     const before = ledger?.ts || 0;
     const known = matching(ph).length > 0;
     if (!known) message.textContent = "Checking with the main phone…";
-    publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now() }).catch(() => {});
-    if (!known) {
-      const live = await waitForLiveLedger(before, 12000);
-      if (!live && !matching(ph).length) {
+    try {
+      await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now() });
+    } catch {
+      if (!matching(ph).length) {
         message.textContent = "Open Gizbit Network on the main phone, then try again.";
         return;
       }
+    }
+    if (!known) {
+      let live = await waitForAccount(ph, before, 12000);
       if (!matching(ph).length) {
-        message.textContent = "That password doesn't match an account.";
+        await catchUp().catch(() => {});
+        live = live || matching(ph).length > 0 || Boolean(ledger && ledger.ts > before);
+      }
+      if (!matching(ph).length) {
+        message.textContent = live ? "That password doesn't match an account." : "Open Gizbit Network on the main phone, then try again.";
         return;
       }
     } else {

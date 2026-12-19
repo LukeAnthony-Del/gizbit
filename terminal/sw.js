@@ -1,4 +1,4 @@
-const CACHE = "gizbit-terminal-v63";
+const CACHE = "gizbit-terminal-v64";
 const ASSETS = [
   "./",
   "index.html",

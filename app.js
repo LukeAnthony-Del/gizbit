@@ -49,7 +49,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.52.002";
+const VERSION = "2.52.003";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -6025,7 +6025,8 @@ function listen() {
       }
       if (bucket.ping) publishPong(bucket.ping);
       const work = Boolean(bucket.sync || bucket.applied.length || bucket.requests || bucket.restored);
-      if (!work && (!bucket.ping || Date.now() - lastAnnounce < 40000)) return;
+      // Always answer a Terminal ping with the latest ledger so a newly opened account can log in.
+      if (!work && !bucket.ping) return;
       if (bucket.sync) showSyncing();
       try {
         await publishLedger(bucket.applied, bucket.ping || "");
