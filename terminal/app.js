@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.002";
+const VERSION = "2.43.003";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -48,6 +48,60 @@ let lastPong = 0;
 let lastPing = 0;
 let linkBroken = false;
 let toastTimer = 0;
+let syncStep = 0;
+let syncTotal = 0;
+let syncWatch = 0;
+let syncHide = 0;
+let syncClosedAt = 0;
+
+function hideTerminalSync(delay) {
+  clearTimeout(syncHide);
+  syncHide = setTimeout(() => {
+    const sheet = $("syncing");
+    if (sheet) sheet.hidden = true;
+    syncStep = 0;
+    syncTotal = 0;
+    syncClosedAt = Date.now();
+  }, delay);
+}
+
+function watchTerminalSync() {
+  clearTimeout(syncWatch);
+  syncWatch = setTimeout(() => {
+    const sheet = $("syncing");
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    syncStep = 0;
+    syncTotal = 0;
+    syncClosedAt = Date.now();
+    toast("Sync finished on this phone. Tap Sync if balances look behind.");
+  }, 16000);
+}
+
+function paintTerminalSync(body) {
+  const sheet = $("syncing");
+  const fill = $("sync-fill");
+  const left = $("sync-left");
+  if (!sheet || !fill || !left || !(body.step || body.done)) return;
+  if (!body.done && Date.now() - syncClosedAt < 4000) return;
+  const step = Number(body.step) || 0;
+  const total = Number(body.total) || 1;
+  if (!body.done && syncTotal === total && step && step < syncStep) return;
+  sheet.hidden = false;
+  syncStep = Math.max(syncStep, step);
+  syncTotal = total;
+  fill.style.width = body.done ? "100%" : `${Math.min(100, Math.round((step / total) * 100))}%`;
+  const remain = body.done ? 0 : Math.max(0, total - step) * 2000;
+  const seconds = Math.ceil(remain / 1000);
+  if (body.failed) left.textContent = "Could not finish. Try again.";
+  else left.textContent = body.done || seconds <= 0 ? "Finished" : seconds < 60 ? `${seconds} seconds left` : `${Math.ceil(seconds / 60)} minutes left`;
+  if (body.done) {
+    clearTimeout(syncWatch);
+    hideTerminalSync(900);
+    return;
+  }
+  watchTerminalSync();
+}
 let pendingExchangeId = loadHold(WAIT_EXCHANGE);
 let pendingSendId = loadHold(WAIT_SEND);
 let pendingLoanId = "";
@@ -827,19 +881,7 @@ async function handleMessage(data) {
   if (body.kind === "tax-sync") acceptTaxSync(body);
   if (body.kind === "sync") {
     if (Array.isArray(body.requests) || Array.isArray(body.plays)) acceptActivity(body);
-    const sheet = $("syncing");
-    const fill = $("sync-fill");
-    const left = $("sync-left");
-    if (sheet && fill && left && (body.step || body.done)) {
-      sheet.hidden = false;
-      const step = Number(body.step) || 0;
-      const total = Number(body.total) || 1;
-      fill.style.width = body.done ? "100%" : `${Math.min(100, Math.round((step / total) * 100))}%`;
-      const remain = body.done ? 0 : Math.max(0, total - step) * 2000;
-      const seconds = Math.ceil(remain / 1000);
-      left.textContent = body.done || seconds <= 0 ? "Finished" : seconds < 60 ? `${seconds} seconds left` : `${Math.ceil(seconds / 60)} minutes left`;
-      if (body.done) setTimeout(() => { sheet.hidden = true; }, 900);
-    }
+    paintTerminalSync(body);
   }
   if (body.kind === "loans") acceptLoans(body);
   if (body.kind === "call") takeTerminalCall(body);
