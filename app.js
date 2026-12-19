@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.002";
+const VERSION = "2.53.003";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -439,6 +439,12 @@ const cloud = (() => {
       deviceKey: CLOUD_DEVICE,
       prune: true,
       onMessage: (data) => takeLive(data),
+      onLedger: (text) => {
+        // An empty main phone can take the last saved ledger back. A phone that still has accounts keeps its own.
+        if (state.accounts.length) return;
+        const body = decode(text);
+        if (body && (body.kind === "ledger" || body.kind === "ledger-restore")) acceptLedgerRestore(body);
+      },
       onLink: (on) => {
         if (!cloudOn()) return;
         streamOpen = on;
@@ -3697,6 +3703,8 @@ function acceptLedgerRestore(body) {
   if (body.settings) state.settings = normalizeSettings(body.settings);
   state.rev = Math.max(state.rev, rev || state.rev);
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
+  mirrorData();
+  saveVaultSnapshot();
   if (typeof body.locked === "boolean") terminalLocked = body.locked;
   if (Array.isArray(body.requests) && body.requests.length) {
     body.requests.forEach((item) => {
