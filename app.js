@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.003";
+const VERSION = "2.53.004";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -123,6 +123,24 @@ function mirrorUsableCount() {
   }
 }
 
+function listMissing(raw) {
+  return raw == null || raw === "" || raw === "[]" || raw === "null";
+}
+
+function fillMissingLists(bag) {
+  if (!bag || typeof bag !== "object") return false;
+  let changed = false;
+  BACKUP_KEYS.forEach((key) => {
+    if (key === STORAGE) return;
+    if (!listMissing(localStorage.getItem(key))) return;
+    const saved = bag[key];
+    if (saved == null || saved === "" || saved === "[]" || saved === "null") return;
+    localStorage.setItem(key, typeof saved === "string" ? saved : JSON.stringify(saved));
+    changed = true;
+  });
+  return changed;
+}
+
 function restoreFromMirror() {
   try {
     let primary = null;
@@ -131,10 +149,10 @@ function restoreFromMirror() {
     } catch {
       primary = null;
     }
-    if (usableAccounts(primary && primary.accounts).length) return;
     const raw = localStorage.getItem(MIRROR);
-    if (!raw) return;
-    writeBackupBag(JSON.parse(raw));
+    const bag = raw ? JSON.parse(raw) : null;
+    if (!usableAccounts(primary && primary.accounts).length && bag) writeBackupBag(bag);
+    if (bag) fillMissingLists(bag);
   } catch {
     /* Keep whatever is already on this phone. */
   }
@@ -227,6 +245,16 @@ function mirrorData() {
     if (!bag[STORAGE]) return;
     // An empty boot must not replace a mirror or vault that still holds the real accounts.
     if (!accountsFromBag(bag) && !allowEmptyAccounts && (mirrorUsableCount() || storedUsableCount())) return;
+    try {
+      const previous = JSON.parse(localStorage.getItem(MIRROR) || "null");
+      if (previous && !allowEmptyAccounts) {
+        BACKUP_KEYS.forEach((key) => {
+          if (listMissing(bag[key]) && !listMissing(previous[key])) bag[key] = previous[key];
+        });
+      }
+    } catch {
+      /* The new mirror still gets written. */
+    }
     localStorage.setItem(MIRROR, JSON.stringify(bag));
     saveVaultSnapshot(bag);
   } catch {
@@ -279,6 +307,10 @@ async function importBackupFile(file) {
 }
 
 restoreFromMirror();
+loadVaultSnapshot().then((bag) => {
+  if (!fillMissingLists(bag)) return;
+  location.reload();
+}).catch(() => {});
 const state = loadState();
 if (!state.accounts.length) {
   restoreFromVault().then((restored) => {
@@ -2109,7 +2141,8 @@ function paintSessionClock() {
   document.querySelectorAll("[data-live-dur]").forEach((node) => {
     node.textContent = text;
   });
-  if (viewingSession === sessionLive.id && $("session-view").classList.contains("is-open")) {
+  const sessionView = $("session-view");
+  if (viewingSession === sessionLive.id && sessionView && sessionView.classList.contains("is-open")) {
     const node = $("session-duration");
     if (node) node.textContent = text;
   }
@@ -2373,7 +2406,8 @@ function paintSessions() {
   paintSessionClock();
   paintOpenSession();
   paintFabs();
-  if ($("session-attend").classList.contains("is-open")) renderAttendance();
+  const attend = $("session-attend");
+  if (attend && attend.classList.contains("is-open")) renderAttendance();
 }
 
 function reasonField(value, onInput) {
@@ -3538,22 +3572,14 @@ function settleContract(id) {
 }
 
 function render() {
-  renderRows();
-  renderAccounts();
-  renderActivity();
-  renderRequests();
-  renderGovernment();
-  fillTaxAccount();
-  fillGamingAccount();
-  fillInterestAccount();
-  fillMarkRows(false);
-  paintSessions();
-  renderInterestRows();
-  renderResort();
-  renderLoans();
-  fillLoanAccount();
-  paintTabBadges();
-  sweepNotifications();
+  [
+    renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
+    fillTaxAccount, fillGamingAccount, fillInterestAccount,
+    () => fillMarkRows(false), paintSessions, renderInterestRows, renderResort,
+    renderLoans, fillLoanAccount, paintTabBadges, sweepNotifications,
+  ].forEach((paint) => {
+    try { paint(); } catch (err) { console.error(err); }
+  });
 }
 
 function paintTabBadges() {
@@ -6476,6 +6502,45 @@ function takeRequest(req) {
 
 function savePlays() {
   localStorage.setItem(PLAYS, JSON.stringify(plays.slice(0, 40)));
+  mirrorData();
+}
+
+function applyRecoveredActivity(body) {
+  if (!body) return false;
+  let changed = false;
+  if (!plays.length && Array.isArray(body.plays) && body.plays.length) {
+    body.plays.forEach((item) => {
+      if (item && typeof item.id === "string") plays.unshift(item);
+    });
+    localStorage.setItem(PLAYS, JSON.stringify(plays.slice(0, 40)));
+    changed = true;
+  }
+  if (!requests.length && Array.isArray(body.requests) && body.requests.length) {
+    body.requests.forEach((item) => {
+      if (!item || typeof item.id !== "string" || requests.some((row) => row.id === item.id)) return;
+      requests.unshift(item);
+    });
+    localStorage.setItem(REQUESTS, JSON.stringify(requests.slice(0, 40)));
+    changed = true;
+  }
+  return changed;
+}
+
+async function recoverCloudHistory() {
+  if (!cloudOn() || typeof cloud.history !== "function") return false;
+  if (plays.length && requests.length) return false;
+  const rows = await cloud.history();
+  let activity = null;
+  rows.forEach((row) => {
+    const body = decode(row.b);
+    if (!body || body.v !== 1 || body.kind !== "activity") return;
+    if (!activity || (Number(body.ts) || 0) >= (Number(activity.ts) || 0)) activity = body;
+  });
+  if (!applyRecoveredActivity(activity)) return false;
+  mirrorData();
+  try { render(); } catch { /* The lists are saved even if a section cannot paint. */ }
+  toast("Restored saved casino and exchange history");
+  return true;
 }
 
 function takeGaming(body) {
@@ -9206,6 +9271,7 @@ catchUp()
       }
       askLedgerRestore();
     } else {
+      await recoverCloudHistory().catch(() => {});
       saveVaultSnapshot();
     }
     maybeOpenLinked();

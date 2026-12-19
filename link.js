@@ -385,6 +385,19 @@
     return start().then((ok) => (ok ? firstLoad : null));
   }
 
+  // Recent messages, including ones this phone sent. Used only to refill lists that went empty.
+  function history() {
+    if (!paired()) return Promise.resolve([]);
+    return ready().then(() => db.ref(path("msgs")).limitToLast(400).once("value")).then((snap) => {
+      const rows = [];
+      snap.forEach((child) => {
+        const value = child.val();
+        if (value && typeof value.b === "string") rows.push({ b: value.b, t: Number(value.t) || 0 });
+      });
+      return rows;
+    }).catch(() => []);
+  }
+
   function publish(text) {
     if (!paired()) return Promise.reject(fail("not-paired"));
     return withTimeout(ready(), 9000, "offline")
@@ -496,6 +509,7 @@
     pending,
     online: () => connected,
     caughtUp,
+    history,
     publish,
     saveLedger,
     invite,
