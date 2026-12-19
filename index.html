@@ -141,6 +141,10 @@
               <span>Notifications</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
+            <button type="button" id="pair-go" class="settings-row">
+              <span id="pair-label">Pair phones</span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <button type="button" id="sync-go" class="settings-row">
               <span>Sync</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -818,6 +822,18 @@
       </form>
     </div>
 
+    <div id="pair-sheet" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+        <h2 id="pair-title">Pair phones</h2>
+        <p id="pair-state" class="settings-tip"></p>
+        <p id="pair-code" class="pair-code" hidden></p>
+        <p id="pair-error" class="error" role="status"></p>
+        <button type="button" id="pair-new" class="btn">Show pairing code</button>
+        <button type="button" id="pair-off" class="btn ghost" hidden>Go back to the old link</button>
+        <button type="button" id="pair-close" class="btn ghost">Close</button>
+      </div>
+    </div>
+
     <div id="pass-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pass-title">
         <h2 id="pass-title">Password</h2>
@@ -1192,6 +1208,7 @@
         }, 2800);
       })();
     </script>
+    <script src="link.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

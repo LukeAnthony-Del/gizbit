@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.43.004";
+const VERSION = "2.44.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -114,6 +114,58 @@ const waits = new Map();
 const reasons = new Map();
 
 const $ = (id) => document.getElementById(id);
+
+// Firebase link (../link.js). It stays idle until this phone is paired; until then the old relay carries everything.
+const CLOUD_PAIR = "gizbit-terminal-cloud-pair";
+const CLOUD_CURSOR = "gizbit-terminal-cloud-cursor";
+const CLOUD_DEVICE = "gizbit-terminal-cloud-device";
+let greeted = false;
+const cloud = (() => {
+  try {
+    if (typeof GizbitLink === "undefined") return null;
+    return GizbitLink.setup({
+      base: "../",
+      pairKey: CLOUD_PAIR,
+      cursorKey: CLOUD_CURSOR,
+      deviceKey: CLOUD_DEVICE,
+      onMessage: (data) => handleMessage(data),
+      onLedger: (text) => takeCloudLedger(text),
+      onLink: (on) => {
+        if (!cloudOn()) return;
+        streamOpen = on;
+        if (on) {
+          lastStream = Date.now();
+          // Back online: say hello so the main phone answers in full, and send anything that was waiting.
+          greeted = false;
+          lastPing = 0;
+          publishPing().catch(() => {});
+          flushOutbox().catch(() => {});
+        }
+        refreshStatus();
+      },
+    });
+  } catch {
+    return null;
+  }
+})();
+
+function cloudOn() {
+  return Boolean(cloud && cloud.paired());
+}
+
+// The newest accounts the main phone saved, readable even while the main phone is closed.
+function takeCloudLedger(text) {
+  const body = decode(text);
+  if (!body || body.v !== 1) return;
+  const ts = Number(body.ts) || 0;
+  if (body.kind === "reset") {
+    if (ts && ts > wipedAt && (!ledger || !ledger.ts || ts > ledger.ts)) acceptReset(body);
+    return;
+  }
+  if (body.kind !== "ledger") return;
+  if (ledger && ts && ledger.ts && ts <= ledger.ts) return;
+  acceptLedger(body);
+}
 
 function loadHold(key) {
   try {
@@ -395,6 +447,18 @@ function decode(message) {
 
 async function publish(sentence, payload) {
   const body = encode(sentence, payload);
+  if (cloudOn()) {
+    try {
+      await cloud.publish(body);
+    } catch (err) {
+      linkBroken = true;
+      setLink(false);
+      throw err;
+    }
+    linkBroken = false;
+    refreshStatus();
+    return;
+  }
   const attempt = async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -452,7 +516,12 @@ function publishPing(sync) {
   lastPing = now;
   const payload = { v: 1, kind: "ping", id: uid(), ts: now };
   if (sync) payload.sync = true;
-  return publish(sync ? "Syncing with terminal" : "Checking accounts", payload);
+  // The first ping after connecting asks for a full answer; later ones only need "still here".
+  const hello = !greeted;
+  if (hello) payload.hello = true;
+  return publish(sync ? "Syncing with terminal" : "Checking accounts", payload).then(() => {
+    if (hello) greeted = true;
+  });
 }
 
 function publishLedgerRestore() {
@@ -495,7 +564,8 @@ function toast(text) {
 }
 
 function refreshStatus() {
-  setLink(!linkBroken && lastPong > 0 && Date.now() - lastPong < 90000);
+  const heard = !linkBroken && lastPong > 0 && Date.now() - lastPong < 90000;
+  setLink(cloudOn() ? heard && streamOpen : heard);
 }
 
 function matching(ph) {
@@ -868,7 +938,9 @@ async function handleMessage(data) {
   if (body.kind === "ledger-restore") return;
   if (body.kind === "ledger") acceptLedger(body);
   if (body.kind === "pong" || body.kind === "ledger") {
-    lastPong = Date.now();
+    // A message replayed from before this phone opened does not mean the main phone is there now.
+    const heardAt = Date.now() - (data.age > 0 ? data.age : 0);
+    if (heardAt > lastPong) lastPong = heardAt;
     linkBroken = false;
     refreshStatus();
   }
@@ -939,6 +1011,11 @@ async function handleMessage(data) {
 }
 
 async function catchUp() {
+  if (cloudOn()) {
+    await cloud.caughtUp();
+    refreshStatus();
+    return;
+  }
   const res = await fetch(`${NTFY}/${pairTopic()}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
   if (res.status === 404) {
     refreshStatus();
@@ -970,6 +1047,11 @@ function listen() {
     listenTimer = 0;
   }
   if (source) source.close();
+  if (cloudOn()) {
+    source = null;
+    cloud.start();
+    return;
+  }
   source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
   source.onopen = markStreamAlive;
   source.addEventListener("open", markStreamAlive);
@@ -1075,6 +1157,71 @@ function openSettings() {
   $("settings").hidden = false;
   $("main").scrollTop = 0;
   renderSettingsAccounts();
+  paintPair();
+}
+
+// Pairing: the main phone shows a short code once; typing it here moves both phones to the Firebase link.
+function paintPair() {
+  const note = $("pair-state");
+  if (!note) return;
+  const on = cloudOn();
+  if (!cloud) note.textContent = "Pairing needs the newest app files. Close this app, open it again, then try once more.";
+  else if (on) note.textContent = "Paired with the main phone. It stays paired through updates.";
+  else note.textContent = "Not paired yet. On the main phone open Settings, tap Pair phones, then type the code here.";
+  const go = $("pair-go");
+  if (go) {
+    go.hidden = !cloud;
+    go.textContent = on ? "Pair again" : "Pair with main phone";
+  }
+  const off = $("pair-off");
+  if (off) off.hidden = !on;
+}
+
+async function joinPair() {
+  if (!cloud) return;
+  const button = $("pair-go");
+  const message = $("pair-msg");
+  message.textContent = "";
+  const code = cloud.cleanCode($("pair-code").value);
+  if (code.length !== 8) {
+    message.textContent = "Type the 8 characters shown on the main phone.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    await cloud.join(code);
+    $("pair-code").value = "";
+    streamOpen = cloud.online();
+    if (streamOpen) lastStream = Date.now();
+    greeted = false;
+    lastPing = 0;
+    listen();
+    await catchUp().catch(() => {});
+    publishPing().catch(() => {});
+    toast("Paired with the main phone");
+  } catch (err) {
+    const why = err && err.code;
+    if (why === "no-code") message.textContent = "That code is not right. Check it on the main phone.";
+    else if (why === "expired") message.textContent = "That code has run out. Tap New code on the main phone.";
+    else message.textContent = "Could not reach the pairing service. Check this phone is online, then try again.";
+  } finally {
+    button.disabled = false;
+    paintPair();
+    refreshStatus();
+  }
+}
+
+function leaveCloud() {
+  if (!cloud) return;
+  const ok = window.confirm("Go back to the old link? Do the same on the main phone, or the two phones will not reach each other.");
+  if (!ok) return;
+  cloud.unpair();
+  streamOpen = false;
+  greeted = false;
+  listen();
+  catchUp().catch(() => {});
+  paintPair();
+  refreshStatus();
 }
 
 function closeSettings() {
@@ -2066,7 +2213,8 @@ async function login(password) {
     const known = matching(ph).length > 0;
     if (!known) message.textContent = "Checking with the main phone…";
     try {
-      await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now() });
+      // "hello" asks the main phone for a full answer, so a wrong password is told apart from a closed main phone.
+      await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now(), hello: true });
     } catch {
       if (!matching(ph).length) {
         message.textContent = "Open Gizbit Network on the main phone, then try again.";
@@ -2485,6 +2633,8 @@ $("settings-password").addEventListener("focus", () => {
   setTimeout(() => window.scrollTo(0, 0), 50);
 });
 $("settings-back").addEventListener("click", closeSettings);
+if ($("pair-go")) $("pair-go").addEventListener("click", joinPair);
+if ($("pair-off")) $("pair-off").addEventListener("click", leaveCloud);
 $("sync-phones").addEventListener("click", async () => {
   const button = $("sync-phones");
   button.disabled = true;
@@ -4424,6 +4574,13 @@ catchUp().catch(() => refreshStatus()).finally(() => {
 
 function wakeLink() {
   flushOutbox().catch(() => {});
+  if (cloudOn()) {
+    cloud.wake();
+    checkExchangeResult();
+    checkSendResult();
+    refreshStatus();
+    return;
+  }
   if (source && source.readyState === EventSource.OPEN && Date.now() - lastStream < 90000) {
     checkExchangeResult();
     checkSendResult();

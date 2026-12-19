@@ -720,6 +720,15 @@ body.gov-theme #gov-centre-tabs {
   line-height: 1.35;
   font-weight: 650;
 }
+.pair-code {
+  margin: 0;
+  text-align: center;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--navy);
+}
+.pair-code[hidden] { display: none; }
 .end-now { min-height: 56px; font-size: 20px; font-weight: 800; }
 .end-earlier-link {
   display: block;

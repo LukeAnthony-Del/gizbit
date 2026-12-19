@@ -542,6 +542,15 @@
           <h1>Settings</h1>
           <button type="button" id="sync-phones" class="btn">Sync</button>
           <p class="quiet">Asks the main phone for the latest accounts.</p>
+          <h2>Pairing</h2>
+          <p id="pair-state" class="quiet"></p>
+          <label class="field">
+            <span>Code from the main phone</span>
+            <input id="pair-code" maxlength="12" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" />
+          </label>
+          <p id="pair-msg" class="error" role="status"></p>
+          <button type="button" id="pair-go" class="btn">Pair with main phone</button>
+          <button type="button" id="pair-off" class="btn ghost" hidden>Go back to the old link</button>
           <h2>Accounts</h2>
           <ul id="account-list" class="account-list"></ul>
         </section>
@@ -668,6 +677,7 @@
     <audio id="success-sound" src="success.mp3" preload="auto"></audio>
     <p id="toast" class="toast" role="status" hidden></p>
     <noscript>Gizbit Terminal needs JavaScript.</noscript>
+    <script src="../link.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

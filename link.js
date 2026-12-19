@@ -260,7 +260,9 @@
     chain = chain.then(async () => {
       try {
         // The old cursor is for the old relay, so no time is passed and it stays untouched.
-        const work = Promise.resolve(opts.onMessage({ event: "message", id: key, message: value.b }));
+        // The age lets the app tell a message sent just now from one replayed after being away.
+        const age = Number.isFinite(t) && t > 0 ? Math.max(0, serverNow() - t) : 0;
+        const work = Promise.resolve(opts.onMessage({ event: "message", id: key, message: value.b, age }));
         await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 30000))]);
       } catch {
         /* One bad message must not stop the ones behind it. */

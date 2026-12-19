@@ -35,6 +35,11 @@ const MIRROR_KEYS = [
   INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
   LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
+// The Firebase pair. It goes into backups, but "Delete everything" keeps it so the Terminal still hears the reset.
+const CLOUD_PAIR = "gizbit-cloud-pair";
+const CLOUD_CURSOR = "gizbit-cloud-cursor";
+const CLOUD_DEVICE = "gizbit-cloud-device";
+const BACKUP_KEYS = MIRROR_KEYS.concat([CLOUD_PAIR]);
 const DEFAULT_PRESETS = ["100000000000", "250000000000", "500000000000", "750000000000", "1000000000000", "2000000000000"];
 const DEFAULT_MIN = "50000000000";
 const DEFAULT_EURO = "5000000000";
@@ -49,7 +54,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.52.003";
+const VERSION = "2.53.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -75,7 +80,7 @@ function collectBackupBag() {
     version: VERSION,
     savedAt: Date.now(),
   };
-  MIRROR_KEYS.forEach((key) => {
+  BACKUP_KEYS.forEach((key) => {
     const value = localStorage.getItem(key);
     if (value != null) bag[key] = value;
   });
@@ -84,7 +89,7 @@ function collectBackupBag() {
 
 function writeBackupBag(bag) {
   if (!accountsFromBag(bag)) return false;
-  MIRROR_KEYS.forEach((key) => {
+  BACKUP_KEYS.forEach((key) => {
     if (bag[key] == null) return;
     localStorage.setItem(key, typeof bag[key] === "string" ? bag[key] : JSON.stringify(bag[key]));
   });
@@ -385,6 +390,37 @@ let postChain = Promise.resolve();
 let toastTimer = 0;
 
 const $ = (id) => document.getElementById(id);
+
+// Firebase link (link.js). It stays idle until the phones are paired; until then the old relay carries everything.
+const cloud = (() => {
+  try {
+    if (typeof GizbitLink === "undefined") return null;
+    return GizbitLink.setup({
+      base: "",
+      pairKey: CLOUD_PAIR,
+      cursorKey: CLOUD_CURSOR,
+      deviceKey: CLOUD_DEVICE,
+      prune: true,
+      onMessage: (data) => takeLive(data),
+      onLink: (on) => {
+        if (!cloudOn()) return;
+        streamOpen = on;
+        if (on) {
+          lastStream = Date.now();
+          refreshCloudLedger();
+        }
+        paintLink();
+      },
+      onPaired: () => cloudPaired(),
+    });
+  } catch {
+    return null;
+  }
+})();
+
+function cloudOn() {
+  return Boolean(cloud && cloud.paired());
+}
 
 function loadState() {
   try {
@@ -759,6 +795,19 @@ function decode(message) {
 
 function publish(sentence, payload) {
   const job = postChain.then(async () => {
+    if (cloudOn()) {
+      try {
+        await cloud.publish(encode(sentence, payload));
+      } catch (err) {
+        linkBroken = true;
+        paintLink();
+        throw err;
+      }
+      linkBroken = false;
+      lastSend = Date.now();
+      paintLink();
+      return;
+    }
     const attempt = async () => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
@@ -795,6 +844,25 @@ function publish(sentence, payload) {
 }
 
 function publishLedger(applied, answered) {
+  const payload = ledgerPayload(applied, answered);
+  saveCloudLedger(payload);
+  return publish("Balances updated", payload);
+}
+
+// On the Firebase link the newest accounts also sit in one shared place, so the Terminal can read them while this phone is closed.
+function saveCloudLedger(payload) {
+  if (!cloudOn() || !payload.accounts.length) return;
+  const copy = { ...payload, applied: [], answered: "" };
+  const { ts, ...rest } = copy;
+  cloud.saveLedger(encode("Balances updated", copy), JSON.stringify(rest)).catch(() => {});
+}
+
+function refreshCloudLedger() {
+  if (!cloudOn() || !state.accounts.length) return;
+  saveCloudLedger(ledgerPayload([], ""));
+}
+
+function ledgerPayload(applied, answered) {
   const payload = {
     v: 1,
     kind: "ledger",
@@ -857,10 +925,11 @@ function publishLedger(applied, answered) {
   pack("requests", requestRows);
   pack("plays", playRows);
   if (books.length && fits({ ...payload, lastBooks: books })) payload.lastBooks = books;
-  return publish("Balances updated", payload);
+  return payload;
 }
 
-function publishActivity() {
+let activityMark = "";
+function publishActivity(force) {
   const requestRows = requests.filter((item) => item.op !== "interest").slice(0, 16).map((item) => {
     const row = {
       id: item.id,
@@ -917,7 +986,16 @@ function publishActivity() {
     longest.pop();
   }
   if (!body.requests.length && !body.plays.length && !body.interest.length) return;
-  publish("Activity", body).catch(() => {});
+  if (cloudOn()) {
+    // Routine pings arrive every few seconds; only send the history again when it has changed.
+    const { ts, ...rest } = body;
+    const mark = JSON.stringify(rest);
+    if (!force && mark === activityMark) return;
+    activityMark = mark;
+  }
+  publish("Activity", body).catch(() => {
+    activityMark = "";
+  });
 }
 
 function publishPlay(play) {
@@ -3573,7 +3651,9 @@ function attachmentPending(data, text) {
 function acceptLedgerRestore(body) {
   if (!body || !Array.isArray(body.accounts) || !body.accounts.length) return false;
   const rev = Number.isInteger(body.rev) ? body.rev : 0;
-  if (state.accounts.length && rev <= state.rev) return false;
+  // This phone is the source of truth once it has accounts. Taking a ledger from the link here
+  // would let a second copy of the app (or a stranger on the old relay) overwrite real balances.
+  if (state.accounts.length) return false;
   const next = body.accounts.map(sanitize).filter(Boolean);
   if (!next.length) return false;
   state.accounts = next;
@@ -3637,6 +3717,7 @@ async function handleMessage(data, bucket) {
     if (!remember(`ping:${body.id}`)) return;
     bucket.ping = body.id;
     if (body.sync) bucket.sync = true;
+    if (body.hello) bucket.hello = true;
     return;
   }
   if (body.kind === "request") {
@@ -5942,7 +6023,39 @@ function renderGovernment() {
   });
 }
 
+// Firebase link: the waiting messages arrive one by one through takeLive, then the accounts are announced once.
+async function cloudCatchUp() {
+  await cloud.caughtUp();
+  if (!state.accounts.length) {
+    askLedgerRestore();
+    return;
+  }
+  if (announced) return;
+  await publishLedger([], "");
+  publishActivity(true);
+  announced = true;
+  lastAnnounce = Date.now();
+  if (streamOpen) setStatus("Listening for the other phone");
+}
+
+// The Terminal typed the pairing code: leave the old relay and carry on over Firebase.
+function cloudPaired() {
+  streamOpen = cloud.online();
+  if (streamOpen) lastStream = Date.now();
+  announced = false;
+  pairInvite = null;
+  listen();
+  catchUp().catch(() => {});
+  paintPair();
+  paintLink();
+  showBanner("Phones paired", "");
+}
+
 async function catchUp() {
+  if (cloudOn()) {
+    await cloudCatchUp();
+    return;
+  }
   const res = await fetch(`${NTFY}/${pairTopic()}/json?poll=1&since=${encodeURIComponent(sinceQuery())}`, { cache: "no-store" });
   if (res.status !== 404 && !res.ok) throw new Error(String(res.status));
   const bucket = { ping: false, applied: [] };
@@ -5987,12 +6100,53 @@ function markStreamAlive() {
   paintLink();
 }
 
+// One message from the other phone, whichever link carried it. Messages are handled strictly in order.
+let inbound = Promise.resolve();
+function takeLive(data) {
+  inbound = inbound.then(async () => {
+    const bucket = { ping: false, applied: [] };
+    await handleMessage(data, bucket);
+    if (!state.accounts.length) {
+      askLedgerRestore();
+      return;
+    }
+    if (bucket.ping) publishPong(bucket.ping);
+    const work = Boolean(bucket.sync || bucket.applied.length || bucket.requests || bucket.restored);
+    // Always answer a Terminal ping with the latest ledger so a newly opened account can log in.
+    if (!work && !bucket.ping) return;
+    // On the Firebase link the shared ledger already holds the newest accounts, so a routine ping needs only the pong.
+    if (!work && !bucket.hello && cloudOn()) {
+      refreshCloudLedger();
+      publishActivity();
+      return;
+    }
+    if (bucket.sync) showSyncing();
+    try {
+      await publishLedger(bucket.applied, bucket.ping || "");
+      if (bucket.ping || bucket.sync) publishActivity(true);
+      if (bucket.sync) await publishTaxSnapshot();
+      lastAnnounce = Date.now();
+      if (streamOpen) setStatus("Listening for the other phone");
+    } catch {
+      setStatus("Saved on this phone. The other phone will catch up when the connection is back.");
+    } finally {
+      if (bucket.sync) hideSyncing();
+    }
+  }).catch(() => {});
+  return inbound;
+}
+
 function listen() {
   if (listenTimer) {
     clearTimeout(listenTimer);
     listenTimer = 0;
   }
   if (source) source.close();
+  if (cloudOn()) {
+    source = null;
+    cloud.start();
+    return;
+  }
   source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
   source.onopen = markStreamAlive;
   source.addEventListener("open", markStreamAlive);
@@ -6007,39 +6161,15 @@ function listen() {
       }, 1200);
     }
   };
-  let inbound = Promise.resolve();
   source.onmessage = (event) => {
     markStreamAlive();
-    inbound = inbound.then(async () => {
-      let data;
-      try {
-        data = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-      const bucket = { ping: false, applied: [] };
-      await handleMessage(data, bucket);
-      if (!state.accounts.length) {
-        askLedgerRestore();
-        return;
-      }
-      if (bucket.ping) publishPong(bucket.ping);
-      const work = Boolean(bucket.sync || bucket.applied.length || bucket.requests || bucket.restored);
-      // Always answer a Terminal ping with the latest ledger so a newly opened account can log in.
-      if (!work && !bucket.ping) return;
-      if (bucket.sync) showSyncing();
-      try {
-        await publishLedger(bucket.applied, bucket.ping || "");
-        if (bucket.ping || bucket.sync) publishActivity();
-        if (bucket.sync) await publishTaxSnapshot();
-        lastAnnounce = Date.now();
-        if (streamOpen) setStatus("Listening for the other phone");
-      } catch {
-        setStatus("Saved on this phone. The other phone will catch up when the connection is back.");
-      } finally {
-        if (bucket.sync) hideSyncing();
-      }
-    }).catch(() => {});
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    takeLive(data);
   };
 }
 
@@ -7985,7 +8115,10 @@ function deleteEverything() {
   if (verify) verify.value = "";
   if ($("delete-yes")) $("delete-yes").disabled = true;
   toast("Everything on this phone was deleted");
-  publish("Balances cleared", { v: 1, kind: "reset", ts: Date.now() })
+  const wipe = { v: 1, kind: "reset", ts: Date.now() };
+  // The shared ledger must not keep offering the deleted accounts to the Terminal.
+  if (cloudOn()) cloud.saveLedger(encode("Balances cleared", wipe), "reset").catch(() => {});
+  publish("Balances cleared", wipe)
     .catch(() => setStatus("Deleted on this phone. The terminal clears when the connection is back."));
 }
 $("delete-all").addEventListener("click", () => {
@@ -8092,7 +8225,7 @@ async function publishTaxSnapshot() {
 async function runFullSync() {
   const button = $("sync-go");
   button.disabled = true;
-  const steps = [() => publishLedger([]), () => publishActivity()];
+  const steps = [() => publishLedger([]), () => publishActivity(true)];
   for (let index = 0; index < requests.length; index += 8) {
     const slice = requests.slice(index, index + 8).map(thinSyncRow);
     steps.push(() => publish("Syncing exchanges", { v: 1, kind: "sync", replace: index === 0, requests: slice, ts: Date.now() }));
@@ -9002,6 +9135,95 @@ if ($("backup-file")) {
   });
 }
 
+// Pairing: this phone shows a short code once, the Terminal types it, and both move to the Firebase link.
+let pairInvite = null;
+let pairExpiry = 0;
+
+function paintPair() {
+  const note = $("pair-state");
+  if (!note) return;
+  const on = cloudOn();
+  const fresh = Boolean(pairInvite && pairInvite.exp > Date.now());
+  if (!cloud) note.textContent = "Pairing needs the newest app files. Tap “Refresh app files” in Settings, then try again.";
+  else if (fresh) note.textContent = "On the Terminal phone open Settings and type this code under Pairing. It works for 10 minutes.";
+  else if (on) note.textContent = "These phones are paired. They stay paired through updates.";
+  else note.textContent = "These phones still use the old link. Pair them once and they stay paired through updates.";
+  const code = $("pair-code");
+  if (code) {
+    code.hidden = !fresh;
+    code.textContent = fresh ? `${pairInvite.code.slice(0, 4)} ${pairInvite.code.slice(4)}` : "";
+  }
+  const again = $("pair-new");
+  if (again) {
+    again.hidden = !cloud;
+    again.textContent = fresh ? "New code" : on ? "Pair a Terminal again" : "Show pairing code";
+  }
+  const off = $("pair-off");
+  if (off) off.hidden = !cloud || !(on || cloud.pending());
+  const label = $("pair-label");
+  if (label) label.textContent = on ? "Pair phones · paired" : "Pair phones";
+}
+
+async function makePairCode() {
+  if (!cloud) return;
+  const button = $("pair-new");
+  const error = $("pair-error");
+  if (error) error.textContent = "";
+  if (button) button.disabled = true;
+  try {
+    pairInvite = await cloud.invite();
+    clearTimeout(pairExpiry);
+    pairExpiry = setTimeout(paintPair, Math.max(1000, pairInvite.exp - Date.now() + 500));
+  } catch {
+    if (error) error.textContent = "Could not reach the pairing service. Check this phone is online, then try again.";
+  } finally {
+    if (button) button.disabled = false;
+    paintPair();
+  }
+}
+
+function leaveCloud() {
+  if (!cloud) return;
+  const ok = window.confirm("Go back to the old link? Do the same on the Terminal phone, or the two phones will not reach each other.");
+  if (!ok) return;
+  cloud.unpair();
+  pairInvite = null;
+  streamOpen = false;
+  announced = false;
+  listen();
+  catchUp().catch(() => {});
+  paintPair();
+  paintLink();
+}
+
+if ($("pair-go")) {
+  $("pair-go").addEventListener("click", () => {
+    buzz(12);
+    if ($("pair-error")) $("pair-error").textContent = "";
+    paintPair();
+    $("pair-sheet").hidden = false;
+  });
+}
+if ($("pair-new")) $("pair-new").addEventListener("click", makePairCode);
+if ($("pair-off")) $("pair-off").addEventListener("click", leaveCloud);
+if ($("pair-close")) {
+  $("pair-close").addEventListener("click", () => {
+    $("pair-sheet").hidden = true;
+  });
+}
+if ($("pair-sheet")) {
+  $("pair-sheet").addEventListener("click", (event) => {
+    if (event.target === $("pair-sheet")) $("pair-sheet").hidden = true;
+  });
+}
+try {
+  paintPair();
+  // A code was shown before this visit: keep watching for the Terminal to type it.
+  if (cloud && cloud.pending()) cloud.start();
+} catch {
+  /* Pairing can wait; the phone must still start. */
+}
+
 catchUp()
   .catch(() => setStatus("Saved on this phone. The other phone connects when this one is online."))
   .finally(async () => {
@@ -9099,6 +9321,11 @@ function bindBalanceColumn() {
 }
 
 function wakeLink() {
+  if (cloudOn()) {
+    cloud.wake();
+    paintLink();
+    return;
+  }
   if (source && source.readyState === EventSource.OPEN && Date.now() - lastStream < 90000) {
     paintLink();
     return;

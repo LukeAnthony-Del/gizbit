@@ -1,11 +1,15 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "93";
+const SHELL = "94";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
   "index.html",
   "styles.css",
   "app.js",
+  "link.js",
+  "vendor/firebase-app-compat.js",
+  "vendor/firebase-auth-compat.js",
+  "vendor/firebase-database-compat.js",
   "manifest.json",
   "icon-192.png",
   "icon-512.png",
@@ -78,6 +82,21 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+
+  // The Firebase files are large and only change with a new shell number, so the saved copy is served first.
+  if (url.pathname.includes("/vendor/")) {
+    event.respondWith((async () => {
+      const saved = await caches.match(event.request, { ignoreSearch: true });
+      if (saved) return saved;
+      const response = await fetch(event.request);
+      if (response && response.ok) {
+        const cache = await caches.open(CACHE);
+        cache.put(event.request, response.clone()).catch(() => {});
+      }
+      return response;
+    })());
+    return;
+  }
 
   // Network-first for the app shell so close/reopen picks up a release without wiping data.
   event.respondWith((async () => {
