@@ -2037,7 +2037,9 @@ body.gov-theme .gov-detail td,
 .reason-line input { width: min(220px, 70%); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .reason-line input::placeholder { font-style: italic; }
 #rows .swipe { border-bottom: 1px solid var(--line); }
-#rows .acct { cursor: pointer; }
+#rows .swipe-actions { display: none; }
+#balances.show-account-trash #rows .swipe-actions { display: flex; }
+#rows .acct { cursor: pointer; background: #fff; }
 #rows .acct.is-open { animation: none; transform: translateX(56px); }
 .flow-chart {
   display: grid;
