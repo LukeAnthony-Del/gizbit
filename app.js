@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.001";
+const VERSION = "2.54.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -482,6 +482,8 @@ const cloud = (() => {
         }
       },
       onBank: (text, rev, ts) => {
+        // A Network that already has accounts keeps its own saved bank. The shared copy is only for an empty phone.
+        if (state.accounts.length) return;
         applyServerBank(text, rev, ts);
       },
       onLink: (on) => {
@@ -6809,9 +6811,10 @@ function mergeMissingBankLists(bag) {
 function applyServerBank(text, rev, ts) {
   const bag = typeof text === "string" ? (decode(text) || (() => { try { return JSON.parse(text); } catch { return null; } })()) : text;
   if (!bag || bag.kind !== "bank" || !Array.isArray(bag.accounts) || !bag.accounts.length) return false;
+  // Never let a shared copy replace accounts that are already on this phone.
+  if (state.accounts.length) return false;
   const bankRev = Number.isInteger(bag.rev) ? bag.rev : (Number(rev) || 0);
   const bankTs = Number(ts) || Number(bag.ts) || 0;
-  if (state.accounts.length && bankRev < state.rev) return false;
   if (state.accounts.length && bankTs && lastBankTs && bankTs < lastBankTs && bankRev <= state.rev) return false;
   const next = bag.accounts.map(sanitize).filter(Boolean);
   if (!next.length) return false;
@@ -6821,22 +6824,19 @@ function applyServerBank(text, rev, ts) {
     if (bag.settings) state.settings = normalizeSettings(bag.settings);
     state.rev = Math.max(state.rev, bankRev);
     localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
-    takeBankList(plays, bag.plays, PLAYS, 40);
-    takeBankList(requests, bag.requests, REQUESTS, 40);
-    takeBankList(taxes, bag.taxes, TAXES, 80);
-    takeBankList(sessions, bag.sessions, SESSIONS, 40);
-    takeBankList(spends, bag.spends, SPENDS, 80);
-    takeBankList(activity, bag.activity, ACTIVITY, 40);
-    takeBankList(loans, bag.loans, LOANS, 40);
-    takeBankList(contracts, bag.contracts, CONTRACTS, 40);
-    takeBankList(assets, bag.assets, LISTED, 40);
-    takeBankList(assetBuys, bag.assetBuys, ASSET_BUYS, 40);
+    if (Array.isArray(bag.plays) && bag.plays.length) takeBankList(plays, bag.plays, PLAYS, 40);
+    if (Array.isArray(bag.requests) && bag.requests.length) takeBankList(requests, bag.requests, REQUESTS, 40);
+    if (Array.isArray(bag.taxes) && bag.taxes.length) takeBankList(taxes, bag.taxes, TAXES, 80);
+    if (Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, bag.sessions, SESSIONS, 40);
+    if (Array.isArray(bag.spends) && bag.spends.length) takeBankList(spends, bag.spends, SPENDS, 80);
+    if (Array.isArray(bag.activity) && bag.activity.length) takeBankList(activity, bag.activity, ACTIVITY, 40);
+    if (Array.isArray(bag.loans) && bag.loans.length) takeBankList(loans, bag.loans, LOANS, 40);
+    if (Array.isArray(bag.contracts) && bag.contracts.length) takeBankList(contracts, bag.contracts, CONTRACTS, 40);
+    if (Array.isArray(bag.assets) && bag.assets.length) takeBankList(assets, bag.assets, LISTED, 40);
+    if (Array.isArray(bag.assetBuys) && bag.assetBuys.length) takeBankList(assetBuys, bag.assetBuys, ASSET_BUYS, 40);
     if (bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
       sessionLive = bag.sessionLive;
       localStorage.setItem(SESSION, JSON.stringify(sessionLive));
-    } else {
-      sessionLive = null;
-      localStorage.removeItem(SESSION);
     }
     if (typeof bag.locked === "boolean") terminalLocked = bag.locked;
     noteBankTs(bankTs);
@@ -6857,26 +6857,34 @@ function queueCloudBank() {
   }, 700);
 }
 
+function keepSavedList(current, local, key) {
+  const older = Array.isArray(current && current[key]) ? current[key] : [];
+  const newer = Array.isArray(local && local[key]) ? local[key] : [];
+  if (!newer.length && older.length) return older;
+  return newer;
+}
+
+function mergeBankForSave(current, local) {
+  if (!current || current.kind !== "bank") return local;
+  const bag = { ...local };
+  ["plays", "requests", "taxes", "sessions", "spends", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
+    bag[key] = keepSavedList(current, local, key);
+  });
+  if (!bag.sessionLive && current.sessionLive) bag.sessionLive = current.sessionLive;
+  return bag;
+}
+
 async function saveServerBank() {
   if (!cloudOn() || typeof cloud.saveBank !== "function" || applyingBank || !state.accounts.length) return false;
   const current = typeof cloud.loadBank === "function" ? await cloud.loadBank() : null;
   const currentBag = parseCloudBag(current);
   const currentRev = Number(current && current.rev) || Number(currentBag && currentBag.rev) || 0;
-  const currentTs = Number(current && current.t) || 0;
-  if (currentBag && currentRev > state.rev) {
-    applyServerBank(currentBag, currentRev, currentTs);
-    return false;
-  }
+  if (currentBag && Array.isArray(currentBag.accounts) && currentBag.accounts.length > state.accounts.length + 1) return false;
   if (currentRev >= state.rev) state.rev = currentRev + 1;
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
-  const bag = bankPayload();
+  const bag = mergeBankForSave(currentBag, bankPayload());
   const saved = await cloud.saveBank(JSON.stringify(bag), bag.rev, lastBankTs);
-  if (!saved) {
-    const latest = await cloud.loadBank();
-    const latestBag = parseCloudBag(latest);
-    if (latestBag) applyServerBank(latestBag, Number(latest && latest.rev) || 0, Number(latest && latest.t) || 0);
-    return false;
-  }
+  if (!saved) return false;
   const written = await cloud.loadBank();
   noteBankTs(Number(written && written.t) || Date.now());
   saveCloudLedger(ledgerPayload([], ""));
@@ -6889,12 +6897,12 @@ async function syncServerBank() {
   const bag = parseCloudBag(raw);
   const bankRev = Number(raw && raw.rev) || Number(bag && bag.rev) || 0;
   const bankTs = Number(raw && raw.t) || Number(bag && bag.ts) || 0;
-  if (bag && Array.isArray(bag.accounts) && bag.accounts.length && (!state.accounts.length || bankRev > state.rev || (bankRev === state.rev && bankTs > lastBankTs))) {
-    return applyServerBank(bag, bankRev, bankTs);
+  if (!state.accounts.length && bag && Array.isArray(bag.accounts) && bag.accounts.length) {
+    applyServerBank(bag, bankRev, bankTs);
   }
-  if (bag && state.accounts.length && bankRev < state.rev) mergeMissingBankLists(bag);
+  if (bag) mergeMissingBankLists(bag);
   if (state.accounts.length) await saveServerBank().catch(() => false);
-  return false;
+  return Boolean(state.accounts.length);
 }
 
 async function recoverCloudHistory() {
@@ -9567,8 +9575,8 @@ function paintPair() {
   const fresh = Boolean(pairInvite && pairInvite.exp > Date.now());
   if (!cloud) note.textContent = "Pairing needs the newest app files. Tap “Refresh app files” in Settings, then try again.";
   else if (fresh) note.textContent = "On the Terminal phone open Settings and type this code under Pairing. It works for 10 minutes.";
-  else if (on) note.textContent = "This phone is connected to the shared bank. Every connected device shows the same amounts.";
-  else note.textContent = "Connect this phone once so it can use the shared bank. After that every device shows the same amounts.";
+  else if (on) note.textContent = "This Network is connected. Pair another Terminal any time for another kiosk. The phones stay paired through updates.";
+  else note.textContent = "Show a pairing code, then type it on the Terminal. Only phones with that code can connect.";
   const code = $("pair-code");
   if (code) {
     code.hidden = !fresh;
@@ -9577,7 +9585,7 @@ function paintPair() {
   const again = $("pair-new");
   if (again) {
     again.hidden = !cloud;
-    again.textContent = fresh ? "New code" : on ? "Pair a Terminal again" : "Show pairing code";
+    again.textContent = fresh ? "New code" : on ? "Pair another Terminal" : "Show pairing code";
   }
   const off = $("pair-off");
   if (off) off.hidden = !cloud || !(on || cloud.pending());

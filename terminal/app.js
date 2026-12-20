@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.45.000";
+const VERSION = "2.45.001";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -161,6 +161,7 @@ function takeCloudBank(text) {
     try { body = JSON.parse(text); } catch { body = null; }
   }
   if (!body || body.kind !== "bank" || !Array.isArray(body.accounts) || !body.accounts.length) return;
+  if (ledger && Array.isArray(ledger.accounts) && ledger.accounts.length > body.accounts.length + 1) return;
   acceptLedger({
     v: 1,
     kind: "ledger",
@@ -186,6 +187,7 @@ function takeCloudLedger(text) {
   }
   if (body.kind !== "ledger") return;
   if (ledger && ts && ledger.ts && ts <= ledger.ts) return;
+  if (ledger && Array.isArray(ledger.accounts) && Array.isArray(body.accounts) && ledger.accounts.length > body.accounts.length + 1) return;
   acceptLedger(body);
 }
 
@@ -1188,8 +1190,8 @@ function paintPair() {
   if (!note) return;
   const on = cloudOn();
   if (!cloud) note.textContent = "Pairing needs the newest app files. Close this app, open it again, then try once more.";
-  else if (on) note.textContent = "Connected to the shared bank. This phone shows the same amounts as every other device.";
-  else note.textContent = "Connect once: on the main phone open Settings, tap Pair phones, then type the code here.";
+  else if (on) note.textContent = "Connected to the Network. This kiosk shows the same amounts as the main phone. More Terminals can join the same Network.";
+  else note.textContent = "On the Network phone open Settings, tap Pair phones, then type the code here. Each kiosk uses its own code from that same Network.";
   const go = $("pair-go");
   if (go) {
     go.hidden = !cloud;

@@ -436,14 +436,41 @@
     }).catch(() => []);
   }
 
+  function bagFromText(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return null;
+    try {
+      const direct = JSON.parse(raw);
+      if (direct && typeof direct === "object") return direct;
+    } catch {
+      /* The human sentence sits on the first line. */
+    }
+    const line = raw.split("\n").map((part) => part.trim()).reverse().find((part) => part.startsWith("{"));
+    if (!line) return null;
+    try {
+      return JSON.parse(line);
+    } catch {
+      return null;
+    }
+  }
+
+  function accountCount(text) {
+    const bag = bagFromText(text);
+    return bag && Array.isArray(bag.accounts) ? bag.accounts.length : 0;
+  }
+
   function saveBank(text, rev, baseT) {
     if (!paired() || !text) return Promise.resolve(false);
     const nextRev = Number(rev) || 0;
     const seenT = Number(baseT) || 0;
+    const nextCount = accountCount(text);
+    if (!nextCount) return Promise.resolve(false);
     return ready().then(() => db.ref(path("bank")).transaction((current) => {
       if (current && Number(current.rev) > nextRev) return;
       // Another Network wrote after this phone last read the bank. Keep that newer copy.
       if (current && seenT && Number(current.t) > seenT && Number(current.rev) >= nextRev) return;
+      // A poorer copy must not drop several saved accounts at once.
+      if (current && accountCount(current.b) > nextCount + 1) return;
       return { b: text, rev: nextRev, t: stamp() };
     })).then((result) => Boolean(result && result.committed));
   }
@@ -483,9 +510,20 @@
   function saveLedger(text, mark) {
     if (!paired() || !text) return Promise.resolve(false);
     if (mark && mark === savedStamp) return Promise.resolve(false);
-    return ready().then(() => db.ref(path("ledger")).set({ b: text, t: stamp() })).then(() => {
-      savedStamp = mark || "";
-      return true;
+    if (mark === "reset") {
+      return ready().then(() => db.ref(path("ledger")).set({ b: text, t: stamp() })).then(() => {
+        savedStamp = mark;
+        return true;
+      });
+    }
+    const nextCount = accountCount(text);
+    if (!nextCount) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("ledger")).transaction((current) => {
+      if (current && accountCount(current.b) > nextCount + 1) return;
+      return { b: text, t: stamp() };
+    })).then((result) => {
+      if (result && result.committed) savedStamp = mark || "";
+      return Boolean(result && result.committed);
     });
   }
 
@@ -497,6 +535,7 @@
   async function invite() {
     await withTimeout(ready(), 12000, "offline");
     await waitOnline(8000);
+    // Keep the existing private pair so extra Terminals join this Network, not a new one.
     if (!pair) {
       pair = { pair: randomText(48, ID_LETTERS), active: false };
       savePair();
