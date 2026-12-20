@@ -245,7 +245,15 @@
             </div>
           </div>
           <hr />
-          <p id="gov-subhead" class="gov-subhead">Funds</p>
+          <div class="gov-subhead-row">
+            <p id="gov-subhead" class="gov-subhead">Funds</p>
+            <button type="button" id="tax-print-go" class="icon-btn tax-print-go" hidden aria-label="Print taxes">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
           <div id="gov-dash">
             <p class="gov-kicker">Funds available</p>
             <button type="button" id="gov-funds" class="gov-figure">0 ₲</button>
@@ -1335,6 +1343,7 @@
     <script src="link.js"></script>
     <article id="account-statement" hidden></article>
     <article id="exchange-print" hidden></article>
+    <article id="tax-print" hidden></article>
     <script src="app.js"></script>
   </body>
 </html>

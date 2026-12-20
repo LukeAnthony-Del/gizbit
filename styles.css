@@ -572,12 +572,33 @@ body.gov-theme #gov-centre-tabs {
   -webkit-mask-image: url("gov-safe.png");
   mask-image: url("gov-safe.png");
 }
-.gov-subhead {
+.gov-subhead-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   margin: 0 0 14px;
+}
+.gov-subhead {
+  margin: 0;
   color: #fff;
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.02em;
+}
+#tax-print-go.tax-print-go {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  display: grid;
+  place-items: center;
 }
 #gov-assets .btn { width: 100%; margin-top: 14px; background: #111; color: #fff; }
 #gov-assets { padding-bottom: 84px; }
@@ -2087,6 +2108,7 @@ body.gov-theme .flow-col strong { color: #fff; }
 #account-print { margin-top: 10px; }
 #account-statement { display: none; }
 #exchange-print { display: none; }
+#tax-print { display: none; }
 body.print-exchanges #exchange-print,
 body.print-statement #account-statement {
   display: block;
@@ -2100,13 +2122,35 @@ body.print-statement #account-statement {
   line-height: 1.25;
   background: #fff;
 }
+body.print-taxes #tax-print {
+  display: block;
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 210mm;
+  background: #fff;
+  color: #000;
+}
+body.print-taxes .tax-print-sign {
+  display: block;
+  width: 100%;
+  height: 16mm;
+}
 body.print-exchanges .exchange-print-sign,
 body.print-statement .exchange-print-sign {
   display: block;
-  width: 54px;
-  height: 20px;
+  width: 100%;
+  max-width: 74px;
+  height: 22px;
 }
 @media print {
+  @page {
+    size: A4;
+    margin: 8mm;
+  }
+  body.print-taxes {
+    background: #fff !important;
+  }
   body.print-statement .app,
   body.print-statement .tabs,
   body.print-statement .fab,
@@ -2114,7 +2158,12 @@ body.print-statement .exchange-print-sign {
   body.print-exchanges .app,
   body.print-exchanges .tabs,
   body.print-exchanges .fab,
-  body.print-exchanges .sheet { display: none !important; }
+  body.print-exchanges .sheet,
+  body.print-taxes .app,
+  body.print-taxes .tabs,
+  body.print-taxes .fab,
+  body.print-taxes .sheet,
+  body.print-taxes .boot { display: none !important; }
   body.print-statement #account-statement,
   body.print-exchanges #exchange-print {
     display: block !important;
@@ -2125,6 +2174,15 @@ body.print-statement .exchange-print-sign {
     color: #173a5a;
     font-size: 9px;
     line-height: 1.25;
+  }
+  body.print-taxes #tax-print {
+    display: block !important;
+    position: static;
+    left: auto;
+    width: auto;
+    padding: 0;
+    color: #000;
+    background: #fff;
   }
   body.print-statement #account-statement h1,
   body.print-exchanges #exchange-print h1 {
@@ -2191,35 +2249,35 @@ body.print-statement .exchange-print-sign {
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(1),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(1),
   body.print-exchanges .exchange-print-table th:nth-child(1),
-  body.print-exchanges .exchange-print-table td:nth-child(1) { width: 12%; }
+  body.print-exchanges .exchange-print-table td:nth-child(1) { width: 11%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(2),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(2),
   body.print-exchanges .exchange-print-table th:nth-child(2),
-  body.print-exchanges .exchange-print-table td:nth-child(2) { width: 10%; }
+  body.print-exchanges .exchange-print-table td:nth-child(2) { width: 9%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(3),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(3),
   body.print-exchanges .exchange-print-table th:nth-child(3),
-  body.print-exchanges .exchange-print-table td:nth-child(3) { width: 13%; }
+  body.print-exchanges .exchange-print-table td:nth-child(3) { width: 12%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(4),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(4),
   body.print-exchanges .exchange-print-table th:nth-child(4),
-  body.print-exchanges .exchange-print-table td:nth-child(4) { width: 14%; }
+  body.print-exchanges .exchange-print-table td:nth-child(4) { width: 12%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(5),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(5),
   body.print-exchanges .exchange-print-table th:nth-child(5),
-  body.print-exchanges .exchange-print-table td:nth-child(5) { width: 14%; }
+  body.print-exchanges .exchange-print-table td:nth-child(5) { width: 13%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(6),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(6),
   body.print-exchanges .exchange-print-table th:nth-child(6),
-  body.print-exchanges .exchange-print-table td:nth-child(6) { width: 14%; }
+  body.print-exchanges .exchange-print-table td:nth-child(6) { width: 13%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(7),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(7),
   body.print-exchanges .exchange-print-table th:nth-child(7),
-  body.print-exchanges .exchange-print-table td:nth-child(7) { width: 11%; }
+  body.print-exchanges .exchange-print-table td:nth-child(7) { width: 10%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(8),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(8),
   body.print-exchanges .exchange-print-table th:nth-child(8),
-  body.print-exchanges .exchange-print-table td:nth-child(8) { width: 7%; }
+  body.print-exchanges .exchange-print-table td:nth-child(8) { width: 8%; }
   body.print-statement .exchange-print-table:not(.statement-facts) th:nth-child(9),
   body.print-statement .exchange-print-table:not(.statement-facts) td:nth-child(9),
   body.print-statement .exchange-print-table:not(.statement-facts) th:last-child,
@@ -2228,16 +2286,171 @@ body.print-statement .exchange-print-sign {
   body.print-exchanges .exchange-print-table td:nth-child(9),
   body.print-exchanges .exchange-print-table th:last-child,
   body.print-exchanges .exchange-print-table td:last-child {
-    width: 5%;
+    width: 78px;
+    min-width: 78px;
     text-align: left;
+    overflow: visible;
   }
   body.print-statement .exchange-print-sign-cell,
-  body.print-exchanges .exchange-print-sign-cell { width: 58px; }
+  body.print-exchanges .exchange-print-sign-cell {
+    width: 78px;
+    min-width: 78px;
+    overflow: visible;
+    padding-right: 2px;
+  }
   body.print-statement .exchange-print-sign,
   body.print-exchanges .exchange-print-sign {
     display: block;
-    width: 54px;
-    height: 20px;
+    width: 100%;
+    max-width: 74px;
+    height: 22px;
+    overflow: visible;
+  }
+  body.print-taxes .tax-print-page {
+    box-sizing: border-box;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 10mm 12mm 12mm;
+    color: #000;
+    background: #fff;
+    break-after: page;
+    page-break-after: always;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.print-taxes .tax-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  body.print-taxes .tax-print-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0 0 10px;
+  }
+  body.print-taxes .tax-print-logo {
+    flex: none;
+    width: 42mm;
+    text-align: center;
+    color: #000;
+  }
+  body.print-taxes .tax-print-logo svg {
+    display: block;
+    width: 28mm;
+    height: auto;
+    margin: 0 auto 2mm;
+  }
+  body.print-taxes .tax-print-logo p {
+    margin: 0;
+    font-size: 7px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+  body.print-taxes .tax-print-id {
+    width: 118mm;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  body.print-taxes .tax-print-id th,
+  body.print-taxes .tax-print-id td {
+    border: 1px solid #000;
+    padding: 3px 6px;
+    font-size: 10px;
+    font-weight: 800;
+    text-align: left;
+    color: #000;
+    background: #fff;
+    height: 8mm;
+    vertical-align: middle;
+    width: auto;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  body.print-taxes .tax-print-id th { width: 42%; }
+  body.print-taxes .tax-print-id tr.tax-print-sign-row th,
+  body.print-taxes .tax-print-id tr.tax-print-sign-row td {
+    height: 22mm;
+    vertical-align: top;
+  }
+  body.print-taxes .tax-print-sign {
+    display: block;
+    width: 100%;
+    height: 16mm;
+  }
+  body.print-taxes .tax-print-unit {
+    margin: 0 0 3px;
+    text-align: right;
+    font-size: 10px;
+    font-weight: 800;
+    color: #000;
+  }
+  body.print-taxes .tax-print-title {
+    margin: 8mm 0 8mm;
+    font-size: 22px;
+    font-weight: 800;
+    color: #000;
+  }
+  body.print-taxes .tax-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin: 0 0 8px;
+  }
+  body.print-taxes .tax-print-table th,
+  body.print-taxes .tax-print-table td {
+    border: 1px solid #000;
+    padding: 3px 5px;
+    font-size: 9px;
+    font-weight: 700;
+    text-align: left;
+    color: #000;
+    background: #fff;
+    height: 7.2mm;
+    vertical-align: middle;
+    width: auto;
+    overflow-wrap: normal;
+    word-break: normal;
+    white-space: nowrap;
+  }
+  body.print-taxes .tax-print-goods th:nth-child(1),
+  body.print-taxes .tax-print-goods td:nth-child(1) { width: 28%; white-space: normal; }
+  body.print-taxes .tax-print-goods th:nth-child(2),
+  body.print-taxes .tax-print-goods td:nth-child(2) { width: 18%; }
+  body.print-taxes .tax-print-goods th:nth-child(3),
+  body.print-taxes .tax-print-goods td:nth-child(3) { width: 10%; }
+  body.print-taxes .tax-print-goods th:nth-child(4),
+  body.print-taxes .tax-print-goods td:nth-child(4) { width: 16%; }
+  body.print-taxes .tax-print-goods th:nth-child(5),
+  body.print-taxes .tax-print-goods td:nth-child(5) { width: 12%; }
+  body.print-taxes .tax-print-goods th:nth-child(6),
+  body.print-taxes .tax-print-goods td:nth-child(6) { width: 16%; }
+  body.print-taxes .tax-print-levy th:nth-child(1),
+  body.print-taxes .tax-print-levy td:nth-child(1) { width: 42%; white-space: normal; }
+  body.print-taxes .tax-print-levy th:nth-child(2),
+  body.print-taxes .tax-print-levy td:nth-child(2) { width: 20%; }
+  body.print-taxes .tax-print-levy th:nth-child(3),
+  body.print-taxes .tax-print-levy td:nth-child(3) { width: 16%; }
+  body.print-taxes .tax-print-levy th:nth-child(4),
+  body.print-taxes .tax-print-levy td:nth-child(4) { width: 22%; }
+  body.print-taxes .tax-print-table th {
+    background: #ececec;
+    font-weight: 800;
+  }
+  body.print-taxes .tax-print-table .num { text-align: right; }
+  body.print-taxes .tax-print-table tr.is-total td {
+    background: #ececec;
+    font-weight: 800;
+  }
+  body.print-taxes .tax-print-legal {
+    margin: 8px 0 0;
+    font-size: 8px;
+    font-weight: 800;
+    color: #000;
+  }
+  body.print-taxes .tax-print-sum {
+    width: 118mm;
+    margin: 0 0 10px;
   }
 }
 .statement-sign { margin-top: 28px; }

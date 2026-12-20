@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.64.000";
+const VERSION = "2.65.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1318,7 +1318,7 @@ function signSpace(strokes) {
   return max > 999 ? 9999 : 999;
 }
 
-function paintSignature(canvas, strokes, lineWidth) {
+function paintSignature(canvas, strokes, lineWidth, strokeStyle) {
   if (!canvas) return;
   const clean = cleanSign(strokes);
   const cssWidth = Math.max(canvas.clientWidth || canvas.offsetWidth || 320, 1);
@@ -1334,7 +1334,7 @@ function paintSignature(canvas, strokes, lineWidth) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
   if (!clean.length) return;
-  ctx.strokeStyle = "#173a5a";
+  ctx.strokeStyle = strokeStyle || "#173a5a";
   ctx.lineWidth = Number(lineWidth) > 0 ? Number(lineWidth) : 2.2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -4569,6 +4569,8 @@ function paintGovPane() {
   govPane = pane;
   const head = $("gov-subhead");
   if (head) head.textContent = names[pane];
+  const taxPrint = $("tax-print-go");
+  if (taxPrint) taxPrint.hidden = pane !== "taxes";
   [
     ["dash", "gov-dash", "gov-tab-dash"],
     ["taxes", "gov-taxes", "gov-tab-taxes"],
@@ -6022,6 +6024,250 @@ function printExchanges() {
   if (box) box.hidden = false;
   document.body.classList.add("print-exchanges");
   paintPrintSigns(box);
+  window.print();
+}
+
+const taxPrintInk = new WeakMap();
+
+function taxPrintLogo() {
+  const wrap = document.createElement("div");
+  wrap.className = "tax-print-logo";
+  wrap.innerHTML = `<svg viewBox="0 0 64 48" aria-hidden="true"><path fill="currentColor" d="M32 1.5 60 16H4L32 1.5z"/><path fill="currentColor" d="M2 16h60v5H2z"/><path fill="currentColor" d="M7 22h9v3H7zm13 0h9v3h-9zm13 0h9v3h-9zm13 0h9v3h-9z"/><path fill="currentColor" d="M8.2 25h6.6v12H8.2zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6z"/><path fill="currentColor" d="M7 37h9v2.4H7zm13 0h9v2.4h-9zm13 0h9v2.4h-9zm13 0h9v2.4h-9z"/><path fill="currentColor" d="M6 40.2h52v2.6H6zM2 43.2h60v2.4H2zM0 46h64v2H0z"/></svg>`;
+  const cap = document.createElement("p");
+  cap.textContent = "NATIONAL GIZBIT GOVERNMENT";
+  wrap.append(cap);
+  return wrap;
+}
+
+function taxPrintCell(text, numeric) {
+  const cell = document.createElement("td");
+  cell.textContent = text;
+  if (numeric) cell.className = "num";
+  return cell;
+}
+
+function taxPrintBlankForm() {
+  return {
+    blank: true,
+    business: "",
+    owner: "",
+    session: "",
+    sheet: "",
+    sign: [],
+    lines: [],
+    expenses: [],
+    vatRate: state.settings.vatRate || DEFAULT_VAT,
+    lowRate: state.settings.profitLow || DEFAULT_PROFIT_LOW,
+    highRate: state.settings.profitHigh || DEFAULT_PROFIT_HIGH,
+    threshold: state.settings.profitThreshold || DEFAULT_PROFIT_THRESHOLD,
+    totals: { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0", invoice: "0" },
+  };
+}
+
+function fillTaxPrintPageOne(item) {
+  const page = document.createElement("section");
+  page.className = "tax-print-page";
+  const top = document.createElement("div");
+  top.className = "tax-print-top";
+  const id = document.createElement("table");
+  id.className = "tax-print-id";
+  [
+    ["BUSINESS NAME", item.business || ""],
+    ["OWNER FULL NAME", item.owner || ""],
+    ["SESSION NUMBER", item.session || ""],
+    ["SHEET NUMBER", item.sheet || ""],
+  ].forEach(([label, value]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.textContent = label;
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(name, cell);
+    id.append(row);
+  });
+  const signRow = document.createElement("tr");
+  signRow.className = "tax-print-sign-row";
+  const signName = document.createElement("th");
+  signName.textContent = "SIGNATURE";
+  const signCell = document.createElement("td");
+  const canvas = document.createElement("canvas");
+  canvas.className = "tax-print-sign";
+  canvas.width = 280;
+  canvas.height = 64;
+  canvas.setAttribute("aria-label", cleanSign(item.sign).length ? "Signature" : "No signature");
+  taxPrintInk.set(canvas, cleanSign(item.sign));
+  signCell.append(canvas);
+  signRow.append(signName, signCell);
+  id.append(signRow);
+  top.append(id, taxPrintLogo());
+  const unit = document.createElement("p");
+  unit.className = "tax-print-unit";
+  unit.textContent = "*BILLION (GZBT ₲)";
+  const table = document.createElement("table");
+  table.className = "tax-print-table tax-print-goods";
+  const head = document.createElement("tr");
+  ["DESCRIPTION OF GOODS", "PURCHASER", "QNT", "GROSS AMOUNT*", "VAT*", "NET PROFIT*"].forEach((label) => {
+    const cell = document.createElement("th");
+    cell.textContent = label;
+    head.append(cell);
+  });
+  table.append(head);
+  const lines = item.lines || [];
+  const rate = item.vatRate || state.settings.vatRate || "0";
+  let gross = 0n;
+  let vat = 0n;
+  let profit = 0n;
+  const slots = Math.max(16, lines.length);
+  for (let index = 0; index < slots; index += 1) {
+    const row = document.createElement("tr");
+    const line = lines[index];
+    if (line) {
+      const parts = splitVat(line.revenue, rate);
+      gross += parts.revenue;
+      vat += parts.vat;
+      profit += parts.profit;
+      row.append(
+        taxPrintCell(line.name || ""),
+        taxPrintCell(line.purchaser || ""),
+        taxPrintCell(formatFull(line.qty), true),
+        taxPrintCell(formatBillions(parts.revenue), true),
+        taxPrintCell(formatBillions(parts.vat), true),
+        taxPrintCell(formatBillions(parts.profit), true),
+      );
+    } else {
+      row.append(taxPrintCell(""), taxPrintCell(""), taxPrintCell(""), taxPrintCell(""), taxPrintCell(""), taxPrintCell(""));
+    }
+    table.append(row);
+  }
+  const total = document.createElement("tr");
+  total.className = "is-total";
+  total.append(
+    taxPrintCell("TOTAL: *"),
+    taxPrintCell("N/A"),
+    taxPrintCell("N/A"),
+    taxPrintCell(item.blank ? "" : formatBillions(gross), true),
+    taxPrintCell(item.blank ? "" : formatBillions(vat), true),
+    taxPrintCell(item.blank ? "" : formatBillions(profit), true),
+  );
+  table.append(total);
+  const legal = document.createElement("p");
+  legal.className = "tax-print-legal";
+  legal.textContent = "THE SUBMISSION OF FALSE OR INCORRECT INFORMATION IS PUNISHABLE BY LAW AND MAY RESULT IN FINES";
+  page.append(top, unit, table, legal);
+  return page;
+}
+
+function fillTaxPrintPageTwo(item) {
+  const page = document.createElement("section");
+  page.className = "tax-print-page";
+  const top = document.createElement("div");
+  top.className = "tax-print-top";
+  const title = document.createElement("h1");
+  title.className = "tax-print-title";
+  title.textContent = "GROSS TAX PAYABLE";
+  top.append(title, taxPrintLogo());
+  const unit = document.createElement("p");
+  unit.className = "tax-print-unit";
+  unit.textContent = "*BILLION (GZBT ₲)";
+  const totals = item.totals || { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0" };
+  const sum = document.createElement("table");
+  sum.className = "tax-print-table tax-print-sum";
+  [
+    ["TOTAL REVENUE*", item.blank ? "" : formatBillions(totals.revenue)],
+    ["TOTAL EXPENSES*", item.blank ? "" : formatBillions(totals.expenses || "0")],
+    ["TOTAL PROFITS*", item.blank ? "" : formatBillions(totals.profit)],
+  ].forEach(([label, value]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.textContent = label;
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(name, cell);
+    sum.append(row);
+  });
+  const levy = document.createElement("table");
+  levy.className = "tax-print-table tax-print-levy";
+  const levyHead = document.createElement("tr");
+  ["NAME", "TOTAL*", "TAX RATE (%)", "GROSS TAX*"].forEach((label) => {
+    const cell = document.createElement("th");
+    cell.textContent = label;
+    levyHead.append(cell);
+  });
+  levy.append(levyHead);
+  const threshold = BigInt(item.threshold || state.settings.profitThreshold || "0");
+  const taxable = BigInt(totals.profit || "0");
+  const under = taxable < threshold ? taxable : threshold;
+  const over = taxable > threshold ? taxable - threshold : 0n;
+  const low = BigInt(item.lowRate || state.settings.profitLow || "0");
+  const high = BigInt(item.highRate || state.settings.profitHigh || "0");
+  const officialTax = BigInt(totals.tax || "0");
+  let underTax = floorBillion((under * low) / 100n);
+  let overTax = floorBillion((over * high) / 100n);
+  const drift = officialTax - (underTax + overTax);
+  if (over > 0n) overTax += drift;
+  else underTax += drift;
+  const levyRows = [
+    [`PROFITS UNDER ${formatBillions(threshold)} THRESHOLD`, item.blank ? "" : formatBillions(under), String(low), item.blank ? "" : formatBillions(underTax)],
+    [`PROFITS OVER ${formatBillions(threshold)} THRESHOLD`, item.blank ? "" : formatBillions(over), String(high), item.blank ? "" : formatBillions(overTax)],
+    ["VAT*", item.blank ? "" : formatBillions(totals.revenue), String(item.vatRate || state.settings.vatRate || 0), item.blank ? "" : formatBillions(totals.vat)],
+  ];
+  levyRows.forEach((cells) => {
+    const row = document.createElement("tr");
+    row.append(taxPrintCell(cells[0]), taxPrintCell(cells[1], true), taxPrintCell(cells[2], true), taxPrintCell(cells[3], true));
+    levy.append(row);
+  });
+  const levyTotal = document.createElement("tr");
+  levyTotal.className = "is-total";
+  levyTotal.append(
+    taxPrintCell("TOTAL: *"),
+    taxPrintCell("N/A"),
+    taxPrintCell("N/A"),
+    taxPrintCell(item.blank ? "" : formatBillions(officialTax + BigInt(totals.vat || "0")), true),
+  );
+  levy.append(levyTotal);
+  page.append(top, unit, sum, levy);
+  return page;
+}
+
+function fillTaxPrint() {
+  const box = $("tax-print");
+  if (!box) return;
+  const forms = paidTaxes().slice().sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+  const items = forms.length ? forms : [taxPrintBlankForm()];
+  box.replaceChildren();
+  items.forEach((item) => {
+    box.append(fillTaxPrintPageOne(item), fillTaxPrintPageTwo(item));
+  });
+}
+
+function paintTaxPrintSigns(box) {
+  if (!box) return;
+  box.querySelectorAll("canvas.tax-print-sign").forEach((canvas) => {
+    paintSignature(canvas, taxPrintInk.get(canvas) || [], 0.8, "#000");
+  });
+}
+
+function setTaxPrintPageRule(on) {
+  let style = $("tax-print-page-rule");
+  if (!on) {
+    if (style) style.remove();
+    return;
+  }
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "tax-print-page-rule";
+    document.head.append(style);
+  }
+  style.textContent = "@media print { @page { size: A4; margin: 0; } }";
+}
+
+function printTaxes() {
+  fillTaxPrint();
+  const box = $("tax-print");
+  if (box) box.hidden = false;
+  document.body.classList.add("print-taxes");
+  setTaxPrintPageRule(true);
+  paintTaxPrintSigns(box);
   window.print();
 }
 
@@ -10666,13 +10912,18 @@ if ($("account-view-pass")) $("account-view-pass").addEventListener("click", () 
 });
 if ($("account-print")) $("account-print").addEventListener("click", printAccountStatement);
 if ($("exchange-print-go")) $("exchange-print-go").addEventListener("click", printExchanges);
+if ($("tax-print-go")) $("tax-print-go").addEventListener("click", printTaxes);
 window.addEventListener("afterprint", () => {
   document.body.classList.remove("print-statement");
   document.body.classList.remove("print-exchanges");
+  document.body.classList.remove("print-taxes");
+  setTaxPrintPageRule(false);
   const sheet = $("account-statement");
   if (sheet) sheet.hidden = true;
   const exchanges = $("exchange-print");
   if (exchanges) exchanges.hidden = true;
+  const taxesPrint = $("tax-print");
+  if (taxesPrint) taxesPrint.hidden = true;
 });
 if ($("notes-bin")) $("notes-bin").addEventListener("click", () => {
   notesBin = !notesBin;
