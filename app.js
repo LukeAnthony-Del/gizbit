@@ -29,6 +29,7 @@ const VAULT_DB = "gizbit-vault";
 const VAULT_STORE = "snapshots";
 const TERM_LOCK = "gizbit-term-lock";
 const MAX = 10n ** 18n;
+const BILLION = 1000000000n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION, SESSION_GONE,
   INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
@@ -53,7 +54,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.004";
+const VERSION = "2.55.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -339,6 +340,8 @@ const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
 let govPane = "dash";
 let spendBin = false;
+let assetBin = false;
+let assetEdit = false;
 let presetBin = false;
 let spendInk = [];
 let spendOpenId = "";
@@ -558,6 +561,7 @@ function defaultSettings() {
     skipAttend: [],
     dealerIds: [],
     defaultDealerId: "",
+    lockedAccounts: [],
   };
 }
 
@@ -617,6 +621,7 @@ function normalizeSettings(value) {
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
+    lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
   };
 }
 
@@ -727,8 +732,6 @@ function formatFull(value) {
   const text = moneyText(value, false) || "0";
   return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
-
-const BILLION = 1000000000n;
 
 function floorBillion(value) {
   const amount = BigInt(value || "0");
@@ -983,6 +986,7 @@ function ledgerPayload(applied, answered) {
     })),
     settings: state.settings,
     locked: terminalLocked,
+    lockedAccounts: state.settings.lockedAccounts || [],
     sessionNo: currentSessionLabel(),
     ts: Date.now(),
   };
@@ -1845,13 +1849,13 @@ function renderRows() {
     full.className = "bal-full";
     full.textContent = `${formatFull(account.bal)} GZBT`;
     row.append(name, type, short, full);
-    bindNameHold(name);
     bindPasswordHold(row);
     line.append(trash, row);
     body.append(line);
   });
   $("empty").hidden = state.accounts.length > 0;
   paintBankTotal();
+  paintAccountTrash();
 }
 
 function showBalancePasswords() {
@@ -1920,25 +1924,14 @@ function bindPasswordHold(row) {
   row.addEventListener("contextmenu", (event) => event.preventDefault());
 }
 
-function bindNameHold(name) {
-  let timer = 0;
-  const stop = () => {
-    clearTimeout(timer);
-    timer = 0;
-  };
-  name.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    stop();
-    timer = window.setTimeout(() => {
-      timer = 0;
-      showAccountTrash = true;
-      renderRows();
-    }, 450);
-  });
-  name.addEventListener("pointermove", stop);
-  name.addEventListener("pointerup", stop);
-  name.addEventListener("pointercancel", stop);
-  name.addEventListener("contextmenu", (event) => event.preventDefault());
+function paintAccountTrash() {
+  const button = $("account-trash");
+  const page = $("balances");
+  if (button) {
+    button.classList.toggle("is-on", showAccountTrash);
+    button.setAttribute("aria-pressed", showAccountTrash ? "true" : "false");
+  }
+  if (page) page.classList.toggle("show-account-trash", showAccountTrash);
 }
 
 function renderAccounts() {
@@ -2454,6 +2447,8 @@ function paintFabs() {
   const spend = $("spend-add");
   if (start) start.hidden = !sessionsOn || Boolean(sessionLive);
   if (spend) spend.hidden = !govOn || govPane !== "dash";
+  const listAsset = $("list-asset");
+  if (listAsset) listAsset.hidden = !govOn || govPane !== "assets";
 }
 
 function paintSessions() {
@@ -2632,11 +2627,24 @@ function fillSessionFacts(record) {
   if (attendEdit) fillSessionEdit(record);
 }
 
+function sessionRollIds(record) {
+  const ids = [];
+  const push = (id) => {
+    if (id && !ids.includes(id)) ids.push(id);
+  };
+  (record.present || []).forEach(push);
+  (record.absent || []).forEach(push);
+  state.accounts.forEach((account) => {
+    if (!skippedAttendance(account.id)) push(account.id);
+  });
+  return ids.filter((id) => !skippedAttendance(id) || (record.present || []).includes(id) || (record.absent || []).includes(id));
+}
+
 function fillSessionEdit(record) {
   const list = $("session-edit-rows");
   if (!list) return;
   list.replaceChildren();
-  richestIds(attendanceIds(record), record).forEach((id) => {
+  richestIds(sessionRollIds(record), record).forEach((id) => {
     const name = personName(id, record);
     if (!name) return;
     const row = document.createElement("div");
@@ -3020,19 +3028,33 @@ function readBillion(value) {
   return floored > 0n ? floored.toString() : "";
 }
 
+function readAssetPrice(value) {
+  const raw = String(value ?? "").replace(/[,\s]/g, "");
+  if (!raw) return null;
+  if (/^0+$/.test(raw)) return "0";
+  const amount = moneyText(raw, false);
+  if (amount == null) return null;
+  if (BigInt(amount) < BILLION) return "";
+  return floorBillion(amount).toString();
+}
+
 function listAsset(event) {
   event.preventDefault();
   const error = $("asset-error");
   error.textContent = "";
   const name = $("asset-name").value.trim().slice(0, 40);
   const note = $("asset-note").value.trim().slice(0, 200);
-  const price = readBillion($("asset-price").value);
+  const price = readAssetPrice($("asset-price").value);
   if (!name) {
     error.textContent = "Enter the asset name.";
     return;
   }
-  if (!price) {
-    error.textContent = "Enter at least 1 billion gizbits.";
+  if (price == null) {
+    error.textContent = "Enter 0 gizbits or at least 1 billion.";
+    return;
+  }
+  if (price === "") {
+    error.textContent = "Enter 0 gizbits or at least 1 billion.";
     return;
   }
   assets.unshift({ id: uid(), name, note, price, ts: Date.now() });
@@ -4471,22 +4493,49 @@ function paintGovPane() {
 
 function renderGovAssets() {
   const count = $("assets-claimed");
-  if (!count) return;
-  count.textContent = String(assets.filter((item) => item.claimed).length);
+  const available = $("assets-available");
+  if (count) count.textContent = String(assets.filter((item) => item.claimed).length);
+  if (available) available.textContent = String(assets.filter((item) => !item.claimed).length);
+}
+
+function deleteAsset(id) {
+  const index = assets.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  assets.splice(index, 1);
+  saveAssets();
+  if (assetDetailId === id) {
+    assetDetailId = "";
+    assetEdit = false;
+    setSide("asset-detail", false);
+  }
+  publishAssets();
+  renderGovernment();
 }
 
 function renderAssetsArchive() {
   const list = $("assets-archive-list");
   const empty = $("assets-archive-empty");
   if (!list || !empty) return;
+  list.classList.toggle("is-bin", assetBin);
+  const bin = $("assets-archive-bin");
+  if (bin) bin.classList.toggle("is-on", assetBin);
   list.replaceChildren();
   empty.hidden = assets.length > 0;
   assets.forEach((item) => {
     const swipe = document.createElement("div");
-    swipe.className = "swipe";
+    swipe.className = "swipe tax-swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "swipe-trash";
+    trash.setAttribute("aria-label", `Delete ${item.name || "asset"}`);
+    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    trash.addEventListener("click", () => deleteAsset(item.id));
+    actions.append(trash);
     const open = document.createElement("button");
     open.type = "button";
-    open.className = "spend-row";
+    open.className = item.claimed ? "spend-row" : "spend-row is-unclaimed";
     const who = document.createElement("span");
     who.textContent = item.name || "Asset";
     const when = document.createElement("span");
@@ -4494,8 +4543,11 @@ function renderAssetsArchive() {
     const money = document.createElement("strong");
     money.textContent = `${formatAmount(item.claimed ? (item.paid || item.price) : item.price)} ₲`;
     open.append(who, when, money);
-    open.addEventListener("click", () => openAssetDetail(item.id));
-    swipe.append(open);
+    open.addEventListener("click", () => {
+      if (assetBin) return;
+      openAssetDetail(item.id);
+    });
+    swipe.append(actions, open);
     list.append(swipe);
   });
 }
@@ -4519,8 +4571,21 @@ function openAssetDetail(id) {
     rows.push(["Owner", item.owner || ""], ["Paid", `${formatAmount(item.paid || item.price)} ₲`]);
   }
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
-  if (assign) assign.hidden = Boolean(item.claimed);
-  if (transfer) transfer.hidden = !item.claimed;
+  const editForm = $("asset-edit-form");
+  const pen = $("asset-edit");
+  if (pen) pen.classList.toggle("is-on", assetEdit);
+  if (editForm) editForm.hidden = !assetEdit;
+  table.hidden = assetEdit;
+  if (assetEdit) {
+    const note = $("asset-edit-note");
+    const price = $("asset-edit-price");
+    const error = $("asset-edit-error");
+    if (note) note.value = item.note || "";
+    if (price) price.value = formatFull(item.price || "0");
+    if (error) error.textContent = "";
+  }
+  if (assign) assign.hidden = Boolean(item.claimed) || assetEdit;
+  if (transfer) transfer.hidden = !item.claimed || assetEdit;
   const pad = $("asset-detail-sign");
   const empty = $("asset-detail-sign-empty");
   const buyerStrokes = cleanSign(item.buyerSign || item.sign || []);
@@ -4551,8 +4616,30 @@ function openAssetDetail(id) {
 
 function closeAssetSides() {
   assetDetailId = "";
+  assetEdit = false;
   stopAuctionTimer();
   ["asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "asset-transfer"].forEach((id) => setSide(id, false));
+}
+
+function saveAssetEdit(event) {
+  event.preventDefault();
+  const item = assets.find((row) => row.id === assetDetailId);
+  const error = $("asset-edit-error");
+  if (!item || !error) return;
+  error.textContent = "";
+  const note = $("asset-edit-note").value.trim().slice(0, 200);
+  const price = readAssetPrice($("asset-edit-price").value);
+  if (price == null || price === "") {
+    error.textContent = "Enter 0 gizbits or at least 1 billion.";
+    return;
+  }
+  item.note = note;
+  item.price = price;
+  saveAssets();
+  publishAssets();
+  assetEdit = false;
+  openAssetDetail(item.id);
+  renderGovernment();
 }
 
 function fillAssetBuyerPicker() {
@@ -4645,7 +4732,7 @@ function confirmAssetAssign() {
   const buyerId = $("asset-buyer")?.dataset.value;
   const buyer = state.accounts.find((row) => row.id === buyerId);
   const sink = state.accounts.find((row) => row.id === state.settings.taxAccountId);
-  const amount = readBillion($("asset-assign-price").value);
+  const amount = readAssetPrice($("asset-assign-price").value);
   if (!buyer) {
     error.textContent = "Choose the buyer account.";
     return;
@@ -4658,8 +4745,8 @@ function confirmAssetAssign() {
     error.textContent = "Choose a different account for tax payments.";
     return;
   }
-  if (!amount) {
-    error.textContent = "Enter at least 1 billion gizbits.";
+  if (amount == null || amount === "") {
+    error.textContent = "Enter 0 gizbits or at least 1 billion.";
     return;
   }
   if (!cleanSign(assetLukeInk).length || !cleanSign(assetBuyerInk).length) {
@@ -4819,9 +4906,9 @@ function startAssetAuction() {
     error.textContent = "Choose at least one participating account.";
     return;
   }
-  const amount = readBillion($("asset-auction-start").value);
-  if (!amount) {
-    error.textContent = "Enter a starting amount.";
+  const amount = readAssetPrice($("asset-auction-start").value);
+  if (amount == null || amount === "") {
+    error.textContent = "Enter 0 gizbits or at least 1 billion.";
     return;
   }
   auctionBids = [{ accountId: "", name: "Starting bid", amount }];
@@ -4995,14 +5082,22 @@ function paintSpendSwitch() {
     spendCats.filter((name) => used.has(name) && name !== "Uncategorised")
   ).filter((name, index, all) => all.indexOf(name) === index);
   if (used.has("Uncategorised")) visible.push("Uncategorised");
-  if (spendPane !== "all" && !visible.includes(spendPane)) spendPane = "all";
+  if (visible.length === 1) spendPane = visible[0];
+  else if (spendPane !== "all" && !visible.includes(spendPane)) spendPane = "all";
   box.className = "spend-switch";
+  if (visible.length <= 1) box.classList.add("is-one");
+  else if (visible.length === 2) box.classList.add("is-two");
   box.replaceChildren();
   const pill = document.createElement("span");
   pill.className = "spend-switch-pill";
   pill.setAttribute("aria-hidden", "true");
   box.append(pill);
-  const tabs = [{ id: "all", label: "All" }, ...visible.map((name) => ({ id: name, label: name }))];
+  const tabs = visible.length === 1
+    ? visible.map((name) => ({ id: name, label: name }))
+    : visible.length === 2
+      ? visible.map((name) => ({ id: name, label: name }))
+      : [{ id: "all", label: "All" }, ...visible.map((name) => ({ id: name, label: name }))];
+  if (visible.length === 2 && spendPane === "all") spendPane = visible[0];
   tabs.forEach((tab) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -5021,15 +5116,16 @@ function paintSpendSwitch() {
     const on = [...box.querySelectorAll("button")].find((btn) => btn.dataset.pane === spendPane) || box.querySelector("button");
     if (!on || !pill) return;
     const left = on.offsetLeft;
+    const top = on.offsetTop;
     const width = on.offsetWidth;
+    const height = on.offsetHeight;
     pill.style.width = `${Math.max(width, 48)}px`;
-    pill.style.transform = `translateX(${left}px)`;
-    // Scroll only the switch track — never scrollIntoView (that yanks .app sideways
-    // because closed archives sit at translateX(100%) and expand scrollWidth).
-    const max = Math.max(0, box.scrollWidth - box.clientWidth);
-    if (max > 0) {
-      const target = Math.min(max, Math.max(0, left - (box.clientWidth - width) / 2));
-      box.scrollTo({ left: target, behavior: "smooth" });
+    pill.style.height = `${Math.max(height, 40)}px`;
+    pill.style.transform = `translate(${left}px, ${top - 4}px)`;
+    const maxY = Math.max(0, box.scrollHeight - box.clientHeight);
+    if (maxY > 0) {
+      const target = Math.min(maxY, Math.max(0, top - (box.clientHeight - height) / 2));
+      box.scrollTo({ top: target, behavior: "smooth" });
     }
   });
 }
@@ -8203,6 +8299,7 @@ function fillSettings() {
   fillLoanAccount();
   fillMarkRows(true);
   fillDealerRows();
+  fillLockRows();
 }
 
 function revealField(node, extra = 72) {
@@ -8448,12 +8545,18 @@ function stopOverscroll(scroller) {
   }, { passive: true });
   scroller.addEventListener("touchmove", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (target && target.closest(".sign-view, canvas")) return;
+    if (target && target.closest("canvas") && !target.closest("#asset-detail")) return;
     if (event.touches.length > 1) {
       if (event.cancelable) event.preventDefault();
       return;
     }
     const delta = event.touches[0].clientY - startY;
+    const nested = target && target.closest("#asset-detail td, #asset-detail th");
+    if (nested && nested.scrollHeight > nested.clientHeight + 1) {
+      const nestedTop = nested.scrollTop <= 0;
+      const nestedBottom = nested.scrollTop + nested.clientHeight >= nested.scrollHeight - 1;
+      if (!((nestedTop && delta > 10) || (nestedBottom && delta < -10))) return;
+    }
     const top = scroller.scrollTop <= 0;
     const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
     if ((top && delta > 10) || (bottom && delta < -10)) {
@@ -8536,7 +8639,7 @@ try {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -8914,7 +9017,7 @@ $("sync-go").addEventListener("click", () => {
   runFullSync();
 });
 function openSetting(id) {
-  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks"].forEach((name) => setSide(name, name === id));
+  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock"].forEach((name) => setSide(name, name === id));
   fillSettings();
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
@@ -8928,6 +9031,7 @@ $("open-marks").addEventListener("click", () => openSetting("set-marks"));
   ["terms-back", "set-terms"],
   ["roles-back", "set-roles"],
   ["marks-back", "set-marks"],
+  ["lock-back", "set-lock"],
 ].forEach(([id, page]) => {
   $(id).addEventListener("click", () => {
     commitSettings();
@@ -9133,7 +9237,25 @@ $("list-asset").addEventListener("click", () => {
   setSide("asset-sheet", true);
   $("asset-name").focus();
 });
-if ($("asset-detail-back")) $("asset-detail-back").addEventListener("click", () => setSide("asset-detail", false));
+if ($("asset-detail-back")) $("asset-detail-back").addEventListener("click", () => {
+  assetEdit = false;
+  setSide("asset-detail", false);
+});
+if ($("asset-edit")) $("asset-edit").addEventListener("click", () => {
+  if (!assetDetailId) return;
+  assetEdit = !assetEdit;
+  openAssetDetail(assetDetailId);
+});
+if ($("asset-edit-form")) $("asset-edit-form").addEventListener("submit", saveAssetEdit);
+if ($("asset-edit-price")) $("asset-edit-price").addEventListener("input", () => placeGroupedCaret($("asset-edit-price")));
+if ($("assets-archive-bin")) $("assets-archive-bin").addEventListener("click", () => {
+  assetBin = !assetBin;
+  renderAssetsArchive();
+});
+if ($("account-trash")) $("account-trash").addEventListener("click", () => {
+  showAccountTrash = !showAccountTrash;
+  renderRows();
+});
 if ($("asset-assign-go")) $("asset-assign-go").addEventListener("click", openAssetAssignForm);
 if ($("asset-assign-choice-back")) $("asset-assign-choice-back").addEventListener("click", () => setSide("asset-assign-choice", false));
 if ($("asset-assign-account")) $("asset-assign-account").addEventListener("click", openAssetAssignForm);
@@ -9201,7 +9323,6 @@ if ($("end-earlier-open")) $("end-earlier-open").addEventListener("click", () =>
   if (err) err.textContent = "";
 });
 if ($("end-earlier-go")) $("end-earlier-go").addEventListener("click", endSessionEarlier);
-if ($("end-session-close")) $("end-session-close").addEventListener("click", closeEndSessionSheet);
 if ($("end-session-sheet")) $("end-session-sheet").addEventListener("click", (event) => {
   if (event.target === $("end-session-sheet")) closeEndSessionSheet();
 });
@@ -9242,12 +9363,83 @@ $("contract-make").addEventListener("click", makeContract);
 $("contract-amount").addEventListener("input", () => placeGroupedCaret($("contract-amount")));
 function paintLock() {
   const button = $("lock-go");
-  if (!button) return;
-  button.classList.toggle("is-locked", terminalLocked);
-  const label = terminalLocked ? "Unlock terminal" : "Lock terminal";
-  button.setAttribute("aria-label", label);
-  const text = $("lock-label");
-  if (text) text.textContent = label;
+  if (button) {
+    button.classList.toggle("is-locked", terminalLocked);
+    button.setAttribute("aria-label", "Lock terminal");
+    const text = $("lock-label");
+    if (text) text.textContent = "Lock terminal";
+  }
+  const phone = $("lock-phone");
+  if (phone) phone.textContent = terminalLocked ? "Unlock entire phone" : "Lock entire phone";
+}
+
+function lockedAccountIds() {
+  return Array.isArray(state.settings.lockedAccounts) ? state.settings.lockedAccounts : [];
+}
+
+function fillLockRows() {
+  const box = $("lock-rows");
+  if (!box) return;
+  box.replaceChildren();
+  const locked = new Set(lockedAccountIds());
+  const ranked = state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
+  ranked.forEach((account) => {
+    const row = document.createElement("div");
+    row.className = "lock-row";
+    const name = document.createElement("span");
+    name.textContent = account.name;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    const on = locked.has(account.id);
+    toggle.classList.toggle("is-locked", on);
+    toggle.textContent = on ? "Unlock" : "Lock";
+    toggle.addEventListener("click", () => setAccountLock(account.id, !on));
+    row.append(name, toggle);
+    box.append(row);
+  });
+}
+
+async function publishLockState() {
+  await publish(terminalLocked ? "Terminal locked" : "Terminal unlocked", {
+    v: 1,
+    kind: "lock",
+    locked: terminalLocked,
+    lockedAccounts: lockedAccountIds(),
+    ts: Date.now(),
+  });
+  publishLedger([]).catch(() => {});
+}
+
+async function setPhoneLock(next) {
+  const phone = $("lock-phone");
+  if (phone) phone.disabled = true;
+  try {
+    await publish(next ? "Terminal locked" : "Terminal unlocked", {
+      v: 1,
+      kind: "lock",
+      locked: next,
+      lockedAccounts: lockedAccountIds(),
+      ts: Date.now(),
+    });
+    terminalLocked = next;
+    localStorage.setItem(TERM_LOCK, next ? "1" : "0");
+    paintLock();
+    publishLedger([]).catch(() => {});
+  } catch {
+    /* Keep the previous lock if the terminal cannot be reached. */
+  } finally {
+    if (phone) phone.disabled = false;
+  }
+}
+
+function setAccountLock(id, on) {
+  const next = new Set(lockedAccountIds());
+  if (on) next.add(id);
+  else next.delete(id);
+  state.settings.lockedAccounts = [...next];
+  saveAccounts();
+  fillLockRows();
+  publishLockState().catch(() => {});
 }
 
 const CALL_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -9406,27 +9598,12 @@ document.addEventListener("pointerdown", () => {
     audio.muted = false;
   }).catch(() => {});
 }, { once: true });
-$("lock-go").addEventListener("click", async () => {
-  const button = $("lock-go");
-  button.disabled = true;
-  const next = !terminalLocked;
-  try {
-    await publish(next ? "Terminal locked" : "Terminal unlocked", {
-      v: 1,
-      kind: "lock",
-      locked: next,
-      ts: Date.now(),
-    });
-    terminalLocked = next;
-    localStorage.setItem(TERM_LOCK, next ? "1" : "0");
-    paintLock();
-    toast(next ? "Terminal locked" : "Terminal unlocked");
-  } catch {
-    toast("Couldn't reach the terminal. Try again.");
-  } finally {
-    button.disabled = false;
-  }
+$("lock-go").addEventListener("click", () => {
+  openSetting("set-lock");
+  paintLock();
+  fillLockRows();
 });
+if ($("lock-phone")) $("lock-phone").addEventListener("click", () => setPhoneLock(!terminalLocked));
 $("tax-collected").addEventListener("click", () => openTaxSplit("total"));
 $("tax-split-back").addEventListener("click", () => setSide("tax-split", false));
 if ($("tax-tab-income")) $("tax-tab-income").addEventListener("click", () => {
@@ -9547,11 +9724,13 @@ try {
   if (main) stopOverscroll(main);
   const sheetCard = document.querySelector(".sheet-card");
   if (sheetCard) stopOverscroll(sheetCard);
+  const assetBody = document.querySelector("#asset-detail .archive-body");
+  if (assetBody) stopOverscroll(assetBody);
   lockGestures();
   setupInstall();
   fillSettings();
   document.addEventListener("pointerdown", (event) => {
-    if (showAccountTrash && !event.target.closest(".acct-trash, .acct-name")) {
+    if (showAccountTrash && !event.target.closest(".acct-trash, #account-trash")) {
       showAccountTrash = false;
       renderRows();
     }

@@ -30,6 +30,11 @@
         <section id="balances" class="page is-active" role="tabpanel">
           <div class="page-head">
             <h1>Registered Accounts</h1>
+            <button type="button" id="account-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
           </div>
           <hr />
           <div class="cols" aria-hidden="true">
@@ -234,10 +239,17 @@
             </div>
           </div>
           <div id="gov-assets" hidden>
-            <p class="gov-kicker">Assets claimed</p>
-            <p id="assets-claimed" class="gov-figure">0</p>
+            <div class="gov-asset-counts">
+              <div>
+                <p class="gov-kicker">Assets claimed</p>
+                <p id="assets-claimed" class="gov-figure">0</p>
+              </div>
+              <div>
+                <p class="gov-kicker">Assets available</p>
+                <p id="assets-available" class="gov-figure">0</p>
+              </div>
+            </div>
             <button type="button" id="view-assets" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all assets</button>
-            <button type="button" id="list-asset" class="btn">List asset</button>
           </div>
         </section>
       </main>
@@ -245,6 +257,7 @@
       <!-- FABs live outside .page so tab enter animations cannot re-anchor position:fixed. -->
       <button type="button" id="start-session" class="btn fab" aria-label="Start session" hidden>+</button>
       <button type="button" id="spend-add" class="btn fab" aria-label="New government expense" hidden>+</button>
+      <button type="button" id="list-asset" class="btn fab" aria-label="List asset" hidden>+</button>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
         <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Funds">
@@ -567,7 +580,14 @@
             </svg>
             Back
           </button>
-          <h1>Assets</h1>
+          <div class="archive-title-row">
+            <h1>Assets</h1>
+            <button type="button" id="assets-archive-bin" class="head-bin" aria-label="Delete assets">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="archive-body">
           <p id="assets-archive-empty" class="empty">No assets listed yet.</p>
@@ -638,7 +658,7 @@
         <form id="asset-form">
           <label class="field"><span>Asset name</span><input id="asset-name" maxlength="40" autocomplete="off" /></label>
           <label class="field"><span>Asset description</span><textarea id="asset-note" rows="3" maxlength="200"></textarea></label>
-          <label class="field"><span>Asking price</span><input id="asset-price" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+          <label class="field"><span>Asking price</span><input id="asset-price" inputmode="numeric" autocomplete="off" placeholder="0 or at least 1 billion" /></label>
           <p id="asset-error" class="error" role="status"></p>
           <button type="submit" class="btn">List asset</button>
         </form>
@@ -652,10 +672,21 @@
           </svg>
           Back
         </button>
-        <h1 id="asset-detail-name">Asset</h1>
+        <div class="archive-title-row">
+          <h1 id="asset-detail-name">Asset</h1>
+          <button type="button" id="asset-edit" class="session-pen" aria-label="Edit asset">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </button>
+        </div>
       </div>
       <div class="archive-body">
         <table id="asset-detail-table" class="facts-table play-table"></table>
+        <form id="asset-edit-form" hidden>
+          <label class="field"><span>Asset description</span><textarea id="asset-edit-note" rows="3" maxlength="200"></textarea></label>
+          <label class="field"><span>Asking price</span><input id="asset-edit-price" inputmode="numeric" autocomplete="off" placeholder="0 or at least 1 billion" /></label>
+          <p id="asset-edit-error" class="error" role="status"></p>
+          <button type="submit" class="btn">Save</button>
+        </form>
         <p id="asset-detail-sign-empty" class="quiet" hidden>No signatures saved for this asset.</p>
         <canvas id="asset-detail-sign" class="sign-view" hidden></canvas>
         <button type="button" id="asset-assign-go" class="btn" hidden>Assign</button>
@@ -698,7 +729,7 @@
       </div>
       <div class="archive-body">
         <div class="field"><span>Account</span><div id="asset-buyer" class="picker" data-value=""></div></div>
-        <label class="field"><span>Price (₲)</span><input id="asset-assign-price" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+        <label class="field"><span>Price (₲)</span><input id="asset-assign-price" inputmode="numeric" autocomplete="off" placeholder="0 or at least 1 billion" /></label>
         <div class="sign-block">
           <div class="sign-head"><p class="tax-kicker">Luke signature</p><button type="button" id="asset-luke-clear" class="pad-clear" aria-label="Clear signature">×</button></div>
           <canvas id="asset-luke-pad" class="sign-view"></canvas>
@@ -725,7 +756,7 @@
         <p id="asset-auction-timer" class="session-clock">0:30</p>
         <p id="asset-auction-high" class="quiet"></p>
         <div id="asset-auction-accounts" class="auction-picks"></div>
-        <label class="field" id="asset-auction-start-wrap"><span>Starting amount (₲)</span><input id="asset-auction-start" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+        <label class="field" id="asset-auction-start-wrap"><span>Starting amount (₲)</span><input id="asset-auction-start" inputmode="numeric" autocomplete="off" placeholder="0 or at least 1 billion" /></label>
         <button type="button" id="asset-auction-begin" class="btn">Start auction</button>
         <button type="button" id="asset-auction-bid" class="btn" hidden>Raise bid</button>
         <ul id="asset-auction-history" class="feed"></ul>
@@ -890,7 +921,7 @@
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="end-session-title">
         <h2 id="end-session-title">End session</h2>
         <button type="button" id="end-now" class="btn end-now">End Now</button>
-        <button type="button" id="end-earlier-open" class="end-earlier-link">Session ended earlier</button>
+        <button type="button" id="end-earlier-open" class="btn ghost">Session ended earlier</button>
         <div id="end-earlier-box" class="end-earlier-box" hidden>
           <label class="field">
             <span>Ending time</span>
@@ -899,7 +930,6 @@
           <button type="button" id="end-earlier-go" class="btn">End at that time</button>
         </div>
         <p id="end-session-error" class="error" role="status"></p>
-        <button type="button" id="end-session-close" class="btn ghost">Cancel</button>
       </div>
     </div>
 
@@ -1010,6 +1040,17 @@
       <div class="archive-body">
         <div class="mark-head"><span>Account</span><span>Not on leaderboard</span><span>Exclude from attending</span></div>
         <div id="mark-rows"></div>
+      </div>
+    </section>
+    <section id="set-lock" class="side-page" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="lock-back" class="side-back">Back</button>
+        <h1>Lock terminal</h1>
+      </div>
+      <div class="archive-body">
+        <button type="button" id="lock-phone" class="btn">Lock entire phone</button>
+        <p class="quiet">Locked accounts cannot log in on the terminal.</p>
+        <div id="lock-rows"></div>
       </div>
     </section>
     <div id="dealer-pick" class="sheet" hidden>
@@ -1191,8 +1232,10 @@
           if (add) add.hidden = name !== "balances";
           var start = document.getElementById("start-session");
           var spend = document.getElementById("spend-add");
+          var listAsset = document.getElementById("list-asset");
           if (start) start.hidden = name !== "sessions";
           if (spend) spend.hidden = name !== "government";
+          if (listAsset) listAsset.hidden = true;
           var wantGov = name === "government";
           if (document.body.classList.contains("gov-theme") !== wantGov) {
             document.body.classList.add("theme-fading");

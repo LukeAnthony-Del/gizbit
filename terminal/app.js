@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.45.001";
+const VERSION = "2.46.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -385,6 +385,7 @@ function normalizeSettings(value) {
     skipAttend: cleanIdList(value?.skipAttend, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
+    lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
   };
 }
 
@@ -694,6 +695,39 @@ function setTerminalLock(on) {
   if (node) node.hidden = !on;
 }
 
+function lockedAccountIds() {
+  const fromLedger = ledger?.settings?.lockedAccounts;
+  if (Array.isArray(fromLedger)) return fromLedger;
+  try {
+    const saved = JSON.parse(localStorage.getItem("gizbit-term-locked-accounts") || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function setLockedAccounts(ids) {
+  const next = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  localStorage.setItem("gizbit-term-locked-accounts", JSON.stringify(next));
+  if (ledger) {
+    if (!ledger.settings) ledger.settings = {};
+    ledger.settings.lockedAccounts = next;
+    localStorage.setItem(LEDGER, JSON.stringify(ledger));
+  }
+  if (sessionPh) {
+    const account = matching(sessionPh)[0];
+    if (account && next.includes(account.id)) {
+      sessionPh = "";
+      showLogin();
+      $("login-msg").textContent = "This account is locked.";
+    }
+  }
+}
+
+function accountIsLocked(id) {
+  return lockedAccountIds().includes(id);
+}
+
 function mergeById(current, incoming, limit) {
   const map = new Map();
   (Array.isArray(current) ? current : []).forEach((item) => {
@@ -790,6 +824,8 @@ function acceptTaxSync(body) {
 
 function acceptLedger(body) {
   if (body && typeof body.locked === "boolean") setTerminalLock(body.locked);
+  if (body && Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
+  else if (body && body.settings && Array.isArray(body.settings.lockedAccounts)) setLockedAccounts(body.settings.lockedAccounts);
   if (!body || !Array.isArray(body.accounts) || !body.accounts.length) return;
   const ts = Number(body.ts) || 0;
   if (wipedAt && ts && ts <= wipedAt) return;
@@ -837,6 +873,15 @@ function acceptLedger(body) {
     showLogin();
     $("login-msg").textContent = "That account was removed.";
     return;
+  }
+  if (sessionPh) {
+    const current = matching(sessionPh)[0];
+    if (current && accountIsLocked(current.id)) {
+      sessionPh = "";
+      showLogin();
+      $("login-msg").textContent = "This account is locked.";
+      return;
+    }
   }
   if (sessionPh) {
     renderBank();
@@ -968,7 +1013,10 @@ async function handleMessage(data) {
     linkBroken = false;
     refreshStatus();
   }
-  if (body.kind === "lock") setTerminalLock(body.locked === true);
+  if (body.kind === "lock") {
+    setTerminalLock(body.locked === true);
+    if (Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
+  }
   if (body.kind === "ring") {
     const ring = $("ring");
     if (ring) ring.hidden = false;
@@ -2260,8 +2308,13 @@ async function login(password) {
         if (sessionPh) renderBank();
       });
     }
+    const account = matching(ph)[0];
+    if (account && accountIsLocked(account.id)) {
+      message.textContent = "This account is locked.";
+      return;
+    }
     sessionPh = ph;
-    accountId = matching(ph)[0].id;
+    accountId = account.id;
     $("settings").hidden = true;
     $("login").hidden = true;
     $("bank").hidden = false;
@@ -2818,7 +2871,7 @@ function acceptAssets(body) {
     const note = String(item?.note || "").trim().slice(0, 200);
     const price = moneyText(item?.price, false);
     const paid = moneyText(item?.paid, false) || "";
-    if (!/^[\w-]{8,}$/.test(id) || !name || !price) return null;
+    if (!/^[\w-]{8,}$/.test(id) || !name || price == null || price === "") return null;
     return { id, name, note, price, claimed: Boolean(item?.claimed), owner: String(item?.owner || "").slice(0, 40), paid };
   }).filter(Boolean);
   localStorage.setItem(LOCAL_ASSETS, JSON.stringify(items));
