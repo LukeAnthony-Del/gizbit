@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.000";
+const VERSION = "2.63.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1318,7 +1318,7 @@ function signSpace(strokes) {
   return max > 999 ? 9999 : 999;
 }
 
-function paintSignature(canvas, strokes) {
+function paintSignature(canvas, strokes, lineWidth) {
   if (!canvas) return;
   const clean = cleanSign(strokes);
   const cssWidth = Math.max(canvas.clientWidth || canvas.offsetWidth || 320, 1);
@@ -1335,7 +1335,7 @@ function paintSignature(canvas, strokes) {
   ctx.clearRect(0, 0, cssWidth, cssHeight);
   if (!clean.length) return;
   ctx.strokeStyle = "#173a5a";
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = Number(lineWidth) > 0 ? Number(lineWidth) : 2.2;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   const space = signSpace(clean);
@@ -5842,22 +5842,35 @@ function fillAccountStatement(account) {
   const box = $("account-statement");
   if (!box || !account) return;
   const flow = accountMoneyFlow(account);
-  const lines = accountStatementLines(account);
+  const lines = accountStatementLines(account).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
   box.replaceChildren();
   const title = document.createElement("h1");
   title.textContent = `${account.name} statement`;
   const when = document.createElement("p");
-  when.textContent = formatWhen(Date.now());
+  when.className = "exchange-print-when";
+  when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
   box.append(title, when);
   const facts = document.createElement("table");
-  facts.className = "facts-table";
-  fillFacts(facts, [
-    ["Balance", `${formatFull(account.bal)} ₲`],
-    ["Euro", euroOf(BigInt(account.bal || "0"))],
-    ["Money received", `${formatAmount(flow.received.toString())} ₲`],
-    ["Money spent", `${formatAmount(flow.spent.toString())} ₲`],
-    ["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`],
-  ]);
+  facts.className = "exchange-print-table statement-facts";
+  const factHead = document.createElement("tr");
+  ["Balance", "Euro", "Money received", "Money spent", "Tax paid"].forEach((label) => {
+    const cell = document.createElement("th");
+    cell.textContent = label;
+    factHead.append(cell);
+  });
+  const factRow = document.createElement("tr");
+  [
+    `${formatFull(account.bal)} GZBT`,
+    euroOf(BigInt(account.bal || "0")),
+    `${formatFull(flow.received.toString())} GZBT`,
+    `${formatFull(flow.spent.toString())} GZBT`,
+    `${formatFull(accountTaxPaid(account).toString())} GZBT`,
+  ].forEach((value) => {
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    factRow.append(cell);
+  });
+  facts.append(factHead, factRow);
   box.append(facts);
   const sign = document.createElement("div");
   sign.className = "statement-sign";
@@ -5878,23 +5891,7 @@ function fillAccountStatement(account) {
     box.append(empty);
     return;
   }
-  lines.forEach((item) => {
-    const block = document.createElement("table");
-    block.className = "facts-table statement-move";
-    const from = item.name || "Account";
-    const to = isTransfer(item) ? (item.toName || "another account") : (item.op === "withdraw" ? "Cash" : "Account");
-    fillFacts(block, [
-      ["When", formatWhen(item.ts)],
-      ["Type", statementKind(item)],
-      ["From", from],
-      ["To", to],
-      ["Amount", `${formatFull(item.amount || "0")} GZBT`],
-      ["Received", `${formatFull(item.applied || item.amount || "0")} GZBT`],
-      ["Note", exchangeMemo(item) || "—"],
-      ["Status", item.status || "—"],
-    ]);
-    box.append(block);
-  });
+  appendPrintDays(box, lines);
 }
 
 function printAccountStatement() {
@@ -5904,6 +5901,7 @@ function printAccountStatement() {
   const box = $("account-statement");
   if (box) box.hidden = false;
   document.body.classList.add("print-statement");
+  paintPrintSigns(box);
   window.print();
 }
 
@@ -5933,23 +5931,7 @@ function exchangePrintTo(item) {
   return item.toName || item.name || "Account";
 }
 
-function fillExchangePrint() {
-  const box = $("exchange-print");
-  if (!box) return;
-  const lines = requests.filter((item) => item && item.ts).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
-  box.replaceChildren();
-  const title = document.createElement("h1");
-  title.textContent = "Registered Exchanges";
-  const when = document.createElement("p");
-  when.className = "exchange-print-when";
-  when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
-  box.append(title, when);
-  if (!lines.length) {
-    const empty = document.createElement("p");
-    empty.textContent = "No exchanges yet.";
-    box.append(empty);
-    return;
-  }
+function appendPrintDays(box, lines) {
   const groups = [];
   lines.forEach((item) => {
     const key = dayKey(item.ts);
@@ -6007,11 +5989,30 @@ function fillExchangePrint() {
   });
 }
 
-function paintExchangePrintSigns() {
+function fillExchangePrint() {
   const box = $("exchange-print");
   if (!box) return;
+  const lines = requests.filter((item) => item && item.ts).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+  box.replaceChildren();
+  const title = document.createElement("h1");
+  title.textContent = "Registered Exchanges";
+  const when = document.createElement("p");
+  when.className = "exchange-print-when";
+  when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
+  box.append(title, when);
+  if (!lines.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No exchanges yet.";
+    box.append(empty);
+    return;
+  }
+  appendPrintDays(box, lines);
+}
+
+function paintPrintSigns(box) {
+  if (!box) return;
   box.querySelectorAll("canvas.exchange-print-sign").forEach((canvas) => {
-    paintSignature(canvas, exchangePrintInk.get(canvas) || []);
+    paintSignature(canvas, exchangePrintInk.get(canvas) || [], 0.7);
   });
 }
 
@@ -6020,7 +6021,7 @@ function printExchanges() {
   const box = $("exchange-print");
   if (box) box.hidden = false;
   document.body.classList.add("print-exchanges");
-  paintExchangePrintSigns();
+  paintPrintSigns(box);
   window.print();
 }
 
