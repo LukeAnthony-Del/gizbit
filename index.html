@@ -30,11 +30,19 @@
         <section id="balances" class="page is-active" role="tabpanel">
           <div class="page-head">
             <h1>Registered Accounts</h1>
-            <button type="button" id="account-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
+            <div class="head-tools">
+              <button type="button" id="home-notes" class="icon-btn head-filter" aria-label="Messages">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M4 6h16v10H8l-4 3V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                </svg>
+                <span id="home-notes-count" class="head-count" hidden></span>
+              </button>
+              <button type="button" id="account-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
           <hr />
           <div class="cols" aria-hidden="true">
@@ -60,8 +68,11 @@
             <tbody>
               <tr><td>Total session time:</td><td id="session-total"></td></tr>
               <tr><td>Number of sessions:</td><td id="session-count"></td></tr>
+              <tr><td>Attendance rate:</td><td id="session-attend-rate"></td></tr>
+              <tr><td>Average session length:</td><td id="session-avg-length"></td></tr>
             </tbody>
           </table>
+          <button type="button" id="open-close-sheet" class="btn">Daily close</button>
           <hr class="session-rule" />
           <ul id="session-list" class="feed"></ul>
         </section>
@@ -197,6 +208,8 @@
           <button type="button" id="resort-profit" class="resort-figure">0 ₲</button>
           <div id="resort-bar" class="tax-bar" hidden></div>
           <table id="resort-stats" class="facts-table resort-stats"></table>
+          <table id="resort-session-stats" class="facts-table resort-stats"></table>
+          <table id="resort-by-session" class="facts-table resort-stats"></table>
           <div class="resort-list-head">
             <h2>Cash ins</h2>
             <button type="button" id="gaming-bin" class="head-bin" aria-label="Delete listings">
@@ -231,6 +244,7 @@
             <button type="button" id="gov-funds" class="gov-figure">0 ₲</button>
             <div id="gov-funds-bar" class="tax-bar" hidden></div>
             <div id="gov-funds-key" class="tax-bar-key"></div>
+            <div id="funds-flow" class="flow-chart" aria-label="Funds in, funds spent, and funds left"></div>
             <button type="button" id="view-expenses" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all expenses</button>
           </div>
           <div id="gov-taxes" hidden>
@@ -239,6 +253,7 @@
               <button type="button" id="tax-collected" class="gov-figure">0 ₲</button>
               <div id="tax-bar" class="tax-bar" hidden></div>
               <div id="tax-bar-key" class="tax-bar-key" hidden></div>
+              <table id="tax-session-stats" class="facts-table"></table>
               <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all Tax returns</button>
             </div>
           </div>
@@ -507,6 +522,40 @@
           <h1 id="play-title">Gaming</h1>
         </div>
         <div class="archive-body" id="play-body"></div>
+      </section>
+      <section id="account-page" class="side-page" aria-hidden="true">
+        <div class="archive-head">
+          <button type="button" id="account-page-back" class="side-back">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Back
+          </button>
+          <h1 id="account-page-title">Account</h1>
+        </div>
+        <div class="archive-body">
+          <p id="account-page-type" class="quiet"></p>
+          <table id="account-page-facts" class="facts-table"></table>
+          <button type="button" id="account-view-pass" class="btn">View password</button>
+          <button type="button" id="account-change-pass" class="btn">Change password</button>
+        </div>
+      </section>
+      <section id="close-sheet" class="side-page" aria-hidden="true">
+        <div class="archive-head">
+          <button type="button" id="close-sheet-back" class="side-back">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Back
+          </button>
+          <h1>Daily close</h1>
+        </div>
+        <div class="archive-body">
+          <p id="close-sheet-when" class="quiet"></p>
+          <table id="close-sheet-facts" class="facts-table"></table>
+          <h2>Balances</h2>
+          <div id="close-sheet-books"></div>
+        </div>
       </section>
       <section id="notes-page" class="side-page" aria-hidden="true">
         <div class="archive-head">

@@ -55,7 +55,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.56.000";
+const VERSION = "2.57.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1795,6 +1795,8 @@ function bindReveal(row, openRight, openLeft) {
 let balanceEdit = false;
 let showAccountTrash = false;
 let showExchangeTrash = false;
+let viewingAccountId = "";
+let skipAccountOpen = false;
 
 function setBalanceHead() {
   const head = $("bal-head");
@@ -1838,12 +1840,13 @@ function renderRows() {
     return a.name.localeCompare(b.name);
   });
   ranked.forEach((account) => {
-    const line = document.createElement("div");
-    line.className = "acct-line";
+    const swipe = document.createElement("div");
+    swipe.className = "swipe acct-swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
     const trash = document.createElement("button");
     trash.type = "button";
-    trash.className = "acct-trash";
-    trash.hidden = !showAccountTrash;
+    trash.className = "swipe-trash";
     trash.setAttribute("aria-label", `Delete ${account.name}`);
     trash.innerHTML = trashMarkup();
     let taps = 0;
@@ -1861,8 +1864,10 @@ function renderRows() {
         taps = 0;
       }, 450);
     });
+    actions.append(trash);
     const row = document.createElement("div");
     row.className = "acct";
+    if (showAccountTrash) row.classList.add("is-open");
     const name = document.createElement("span");
     name.className = "acct-name";
     name.textContent = account.name;
@@ -1885,12 +1890,18 @@ function renderRows() {
     full.textContent = `${formatFull(account.bal)} GZBT`;
     row.append(name, type, short, full);
     bindPasswordHold(row);
-    line.append(trash, row);
-    body.append(line);
+    row.addEventListener("click", () => {
+      if (skipAccountOpen || balanceEdit || showAccountTrash) return;
+      if (document.body.classList.contains("show-passwords")) return;
+      openAccountPage(account.id);
+    });
+    swipe.append(actions, row);
+    body.append(swipe);
   });
   $("empty").hidden = state.accounts.length > 0;
   paintBankTotal();
   paintAccountTrash();
+  if (viewingAccountId) fillAccountPage(viewingAccountId);
 }
 
 function showBalancePasswords() {
@@ -1935,7 +1946,7 @@ function bindPasswordHold(row) {
     hideBalancePasswords();
   };
   row.addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".acct-name, .acct-trash")) return;
+    if (event.target.closest(".acct-name, .swipe-trash")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     startX = event.clientX;
     startY = event.clientY;
@@ -1954,7 +1965,11 @@ function bindPasswordHold(row) {
       timer = 0;
     }
   });
-  row.addEventListener("pointerup", stop);
+  row.addEventListener("pointerup", () => {
+    if (!timer && document.body.classList.contains("show-passwords")) skipAccountOpen = true;
+    stop();
+    window.setTimeout(() => { skipAccountOpen = false; }, 0);
+  });
   row.addEventListener("pointercancel", stop);
   row.addEventListener("contextmenu", (event) => event.preventDefault());
 }
@@ -2310,7 +2325,8 @@ function setSide(id, on) {
 }
 
 function closeArchives() {
-  ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "spend-archive", "loans-page", "contracts-page"].forEach((id) => setSide(id, false));
+  ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "spend-archive", "loans-page", "contracts-page", "account-page", "close-sheet"].forEach((id) => setSide(id, false));
+  viewingAccountId = "";
 }
 
 function closeSessionSides() {
@@ -2503,6 +2519,12 @@ function paintSessions() {
     total.textContent = all.length ? sessionSpanText(ms) : "";
   }
   if (count) count.textContent = all.length ? String(all.length) : "";
+  const attendRate = $("session-attend-rate");
+  const avgLength = $("session-avg-length");
+  const bankStats = bankSessionStats();
+  if (attendRate) attendRate.textContent = bankStats.rate;
+  if (avgLength) avgLength.textContent = bankStats.avg;
+  if ($("close-sheet") && $("close-sheet").classList.contains("is-open")) fillCloseSheet();
   paintSessionClock();
   paintOpenSession();
   paintFabs();
@@ -3706,6 +3728,7 @@ function render() {
     fillTaxAccount, fillGamingAccount,
     () => fillMarkRows(false), paintSessions, renderResort,
     paintTabBadges, sweepNotifications, renderNotes,
+    () => { if ($("close-sheet") && $("close-sheet").classList.contains("is-open")) fillCloseSheet(); },
   ].forEach((paint) => {
     try { paint(); } catch (err) { console.error(err); }
   });
@@ -5339,6 +5362,13 @@ function renderNotes() {
   const label = $("notes-label");
   const unread = notes.filter((item) => item && !item.seen).length;
   if (label) label.textContent = unread ? `Messages (${unread})` : "Messages";
+  const homeCount = $("home-notes-count");
+  const homeNotes = $("home-notes");
+  if (homeCount) {
+    homeCount.hidden = unread < 1;
+    homeCount.textContent = unread > 9 ? "9+" : String(unread);
+  }
+  if (homeNotes) homeNotes.setAttribute("aria-label", unread ? `Messages (${unread})` : "Messages");
   if (!list || !empty) return;
   list.replaceChildren();
   empty.hidden = notes.length > 0;
@@ -5366,6 +5396,302 @@ function openNotes() {
   saveNotes();
   renderNotes();
   setSide("notes-page", true);
+}
+
+function fillFacts(table, rows) {
+  if (!table) return;
+  table.replaceChildren();
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = label;
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(name, cell);
+    table.append(row);
+  });
+}
+
+function euroOf(amount) {
+  let rate;
+  try { rate = BigInt(state.settings.euroRate || DEFAULT_EURO); } catch { rate = BigInt(DEFAULT_EURO); }
+  if (rate <= 0n) return "—";
+  const sign = amount < 0n ? "-" : "";
+  const abs = amount < 0n ? -amount : amount;
+  const cents = (abs * 100n) / rate;
+  return `${sign}${formatFull((cents / 100n).toString())}.${(cents % 100n).toString().padStart(2, "0")} EUR`;
+}
+
+function sessionSpanMs(record) {
+  const end = record.live ? Date.now() : Number(record.ended) || record.started;
+  return Math.max(0, end - record.started);
+}
+
+function bankSessionStats() {
+  const all = sessionChrono();
+  const people = state.accounts.filter((account) => !skippedAttendance(account.id));
+  let expected = 0;
+  let present = 0;
+  let ms = 0;
+  all.forEach((record) => {
+    ms += sessionSpanMs(record);
+    people.forEach((account) => {
+      expected += 1;
+      if ((record.present || []).includes(account.id)) present += 1;
+    });
+  });
+  return {
+    rate: expected ? `${Math.round((present * 100) / expected)}%` : "",
+    avg: all.length ? sessionSpanText(ms / all.length) : "",
+  };
+}
+
+function accountSessionStats(account) {
+  if (skippedAttendance(account.id)) return { rate: "Skipped", avg: "Skipped" };
+  const all = sessionChrono();
+  let present = 0;
+  let ms = 0;
+  all.forEach((record) => {
+    if (!(record.present || []).includes(account.id)) return;
+    present += 1;
+    ms += sessionSpanMs(record);
+  });
+  return {
+    rate: all.length ? `${Math.round((present * 100) / all.length)}%` : "No sessions yet",
+    avg: present ? sessionSpanText(ms / present) : "No sessions attended",
+  };
+}
+
+function leaderboardPlace(account) {
+  const skip = state.settings.boardSkip || [];
+  if (skip.includes(account.id)) return "Not on the leaderboard";
+  const ranked = state.accounts.filter((item) => !skip.includes(item.id)).sort((a, b) => {
+    const left = BigInt(b.bal || "0");
+    const right = BigInt(a.bal || "0");
+    if (left > right) return 1;
+    if (left < right) return -1;
+    return a.name.localeCompare(b.name);
+  });
+  const index = ranked.findIndex((item) => item.id === account.id);
+  return index < 0 ? "—" : `${index + 1} of ${ranked.length}`;
+}
+
+function requestMoved(item) {
+  if (!item || item.status === "pending" || item.status === "denied" || item.status === "review") return 0n;
+  try { return BigInt(item.applied || item.amount || "0"); } catch { return 0n; }
+}
+
+function accountMoneyFlow(account) {
+  let received = 0n;
+  let spent = 0n;
+  requests.forEach((item) => {
+    const amount = requestMoved(item);
+    if (amount <= 0n) return;
+    const memo = String(item.memo || "");
+    if (memo === "Casino cash in" || memo === "Casino cash out" || memo === "Income tax invoice" || memo === "Income tax refund" || memo === "Tax on gaming profits") return;
+    if (item.op === "deposit" && item.accountId === account.id) received += amount;
+    else if (item.op === "withdraw" && item.accountId === account.id) spent += amount;
+    else if (isTransfer(item)) {
+      if (item.accountId === account.id) spent += amount;
+      if (item.toId === account.id) received += amount;
+    }
+  });
+  plays.forEach((play) => {
+    if (play.accountId !== account.id) return;
+    if (play.status === "chips" || play.status === "out") spent += looseBig(play.amount);
+    if (play.status === "out") received += looseBig(play.cashOut) - looseBig(play.tax);
+  });
+  taxes.forEach((item) => {
+    if (item.accountId !== account.id || item.status !== "paid") return;
+    spent += looseBig(item.totals?.invoice || item.totals?.tax || "0");
+  });
+  return { received, spent };
+}
+
+function accountGrowthText(account) {
+  const row = lastSessionBooks().find((item) => item.id === account.id);
+  if (!row) return "No last session yet";
+  const delta = BigInt(account.bal || "0") - BigInt(row.bal || "0");
+  if (delta === 0n) return "No change";
+  const size = formatAmount((delta < 0n ? -delta : delta).toString());
+  return `${delta > 0n ? "+" : "-"}${size} ₲`;
+}
+
+function accountCasino(account) {
+  let cashIn = 0n;
+  let cashOut = 0n;
+  plays.forEach((play) => {
+    if (play.accountId !== account.id) return;
+    if (play.status === "chips" || play.status === "out") cashIn += looseBig(play.amount);
+    if (play.status === "out") cashOut += looseBig(play.cashOut);
+  });
+  return { cashIn, cashOut };
+}
+
+function accountTaxPaid(account) {
+  return taxes.reduce((sum, item) => {
+    if (item.accountId !== account.id || item.status !== "paid") return sum;
+    return sum + looseBig(item.totals?.invoice || "0");
+  }, 0n);
+}
+
+function fillAccountPage(id) {
+  const account = state.accounts.find((item) => item.id === id);
+  if (!account) {
+    viewingAccountId = "";
+    setSide("account-page", false);
+    return;
+  }
+  viewingAccountId = id;
+  const title = $("account-page-title");
+  const type = $("account-page-type");
+  if (title) title.textContent = account.name;
+  if (type) type.textContent = account.type || "Account";
+  const flow = accountMoneyFlow(account);
+  const attend = accountSessionStats(account);
+  const casino = accountCasino(account);
+  const locked = lockedAccountIds().includes(account.id);
+  fillFacts($("account-page-facts"), [
+    ["Balance", `${formatFull(account.bal)} ₲`],
+    ["Balance in euro", euroOf(BigInt(account.bal || "0"))],
+    ["Money received", `${formatAmount(flow.received.toString())} ₲`],
+    ["Money spent", `${formatAmount(flow.spent.toString())} ₲`],
+    ["Leaderboard", leaderboardPlace(account)],
+    ["Attendance rate", attend.rate],
+    ["Average session length", attend.avg],
+    ["Since last session", accountGrowthText(account)],
+    ["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`],
+    ["Casino cash in", `${formatAmount(casino.cashIn.toString())} ₲`],
+    ["Casino cash out", `${formatAmount(casino.cashOut.toString())} ₲`],
+    ["Terminal lock", locked ? "Locked" : "Open"],
+  ]);
+}
+
+function openAccountPage(id) {
+  fillAccountPage(id);
+  setSide("account-page", true);
+}
+
+function taxForSession(label) {
+  let total = 0n;
+  paidTaxes().forEach((item) => {
+    if (String(item.session || "") !== String(label)) return;
+    total += looseBig(item.totals?.tax || "0") + looseBig(item.totals?.vat || "0");
+  });
+  plays.forEach((play) => {
+    if (play.status !== "out" || String(play.session || "") !== String(label)) return;
+    total += looseBig(play.tax);
+  });
+  return total;
+}
+
+function paintFundsFlow(incoming, spent, left) {
+  const box = $("funds-flow");
+  if (!box) return;
+  const leftSize = left < 0n ? -left : left;
+  const max = [incoming, spent, leftSize].reduce((top, value) => (value > top ? value : top), 1n);
+  box.replaceChildren();
+  [
+    ["Funds in", incoming, "#1f4d76"],
+    ["Funds spent", spent, "#a33b3b"],
+    ["Funds left", left, left < 0n ? "#a33b3b" : "#1f8a4c"],
+  ].forEach(([label, amount, color]) => {
+    const col = document.createElement("div");
+    col.className = "flow-col";
+    const bar = document.createElement("div");
+    bar.className = "flow-bar";
+    const size = amount < 0n ? -amount : amount;
+    bar.style.height = `${Math.max(8, Number((size * 96n) / max))}px`;
+    bar.style.background = color;
+    const name = document.createElement("p");
+    name.textContent = label;
+    const value = document.createElement("strong");
+    value.textContent = `${formatFunds(amount)} ₲`;
+    col.append(bar, name, value);
+    box.append(col);
+  });
+}
+
+function paintResortSessionStats() {
+  const sessionTable = $("resort-session-stats");
+  const bySession = $("resort-by-session");
+  const label = sessionLive || sessions.length ? currentSessionLabel() : "";
+  const finished = plays.filter((play) => play.status === "out");
+  const sessionPlays = label ? finished.filter((play) => String(play.session || "") === String(label)) : [];
+  const sessionProfit = sessionPlays.reduce((sum, play) => sum + houseNet(play), 0n);
+  const cashIns = plays.filter((play) => play.status === "chips" || play.status === "out");
+  const biggestIn = cashIns.reduce((best, play) => {
+    const amount = looseBig(play.amount);
+    return !best || amount > looseBig(best.amount) ? play : best;
+  }, null);
+  const biggestOut = finished.reduce((best, play) => {
+    const amount = looseBig(play.cashOut);
+    return !best || amount > looseBig(best.cashOut) ? play : best;
+  }, null);
+  fillFacts(sessionTable, [
+    ["Profit this session", `${formatFunds(sessionProfit)} ₲`],
+    ["Biggest cash-in", biggestIn ? `${biggestIn.name || "Account"} · ${formatAmount(biggestIn.amount)} ₲` : "None yet"],
+    ["Biggest cash-out", biggestOut ? `${biggestOut.name || "Account"} · ${formatAmount(biggestOut.cashOut)} ₲` : "None yet"],
+  ]);
+  if (!bySession) return;
+  const groups = new Map();
+  finished.forEach((play) => {
+    const key = String(play.session || "1");
+    groups.set(key, (groups.get(key) || 0n) + houseNet(play));
+  });
+  const rows = [...groups.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([session, profit]) => [
+    `Session ${session} profit`,
+    `${formatFunds(profit)} ₲`,
+  ]);
+  fillFacts(bySession, rows.length ? rows : [["Profit by session", "No finished games yet"]]);
+}
+
+function closeRecord() {
+  if (sessionLive) return { ...sessionLive, live: true };
+  return sessions[0] || null;
+}
+
+function fillCloseSheet() {
+  const record = closeRecord();
+  const when = $("close-sheet-when");
+  const books = $("close-sheet-books");
+  const label = record ? String(sessionNumber(record.id)) : currentSessionLabel();
+  if (when) {
+    when.textContent = record
+      ? `${record.live ? "Live session" : "Last session"} ${label} · ${sessionStartedLine(record.started)}`
+      : "No session yet. Showing the current bank.";
+  }
+  const casinoProfit = plays.filter((play) => play.status === "out" && String(play.session || "") === label)
+    .reduce((sum, play) => sum + houseNet(play), 0n);
+  const expenses = spends.filter((item) => String(item.session || "") === label)
+    .reduce((sum, item) => sum + looseBig(item.amount), 0n);
+  fillFacts($("close-sheet-facts"), [
+    ["Tax collected", `${formatAmount(taxForSession(label).toString())} ₲`],
+    ["Casino profit", `${formatFunds(casinoProfit)} ₲`],
+    ["Expenses", `${formatAmount(expenses.toString())} ₲`],
+  ]);
+  if (!books) return;
+  books.replaceChildren();
+  const snapshot = record
+    ? (record.live ? snapshotBooks() : (record.closing || record.opening || []))
+    : snapshotBooks();
+  snapshot.forEach((row) => {
+    const line = document.createElement("div");
+    line.className = "acct";
+    const name = document.createElement("span");
+    name.textContent = row.name || personName(row.id, record) || "Account";
+    const bal = document.createElement("span");
+    bal.className = "bal-short";
+    bal.textContent = `${formatAmount(row.bal || "0")} ₲`;
+    line.append(name, bal);
+    books.append(line);
+  });
+}
+
+function openCloseSheet() {
+  fillCloseSheet();
+  setSide("close-sheet", true);
 }
 
 function renderFunds() {
@@ -5418,6 +5744,7 @@ function renderFunds() {
   expenseRow.append(expenseName, expenseMoney);
   table.append(expenseRow);
   key.append(table);
+  paintFundsFlow(gross, spent, fundsLeft());
   renderSpendArchive();
 }
 
@@ -6353,6 +6680,11 @@ function renderGovernment() {
   renderAssetsArchive();
   const collected = $("tax-collected");
   if (collected) collected.textContent = `${formatAmount(taxCollected().toString())} ₲`;
+  const sessionLabel = sessionLive || sessions.length ? currentSessionLabel() : "";
+  fillFacts($("tax-session-stats"), [
+    ["This session", `${formatAmount((sessionLabel ? taxForSession(sessionLabel) : 0n).toString())} ₲`],
+    ["All time", `${formatAmount(taxCollected().toString())} ₲`],
+  ]);
   renderTaxBar();
   renderEarnings();
   const list = $("gov-list");
@@ -7754,6 +8086,7 @@ function renderResort() {
     row.append(name, money);
     rows.append(row);
   });
+  paintResortSessionStats();
   list.classList.toggle("is-bin", gamingBin);
   list.replaceChildren();
   const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
@@ -8839,7 +9172,7 @@ try {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "account-page", "close-sheet", "notes-page"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -8875,6 +9208,7 @@ $("pass-save").addEventListener("click", async () => {
     $("pass-view").readOnly = true;
     $("pass-save").hidden = true;
     toast("Password saved");
+    if (viewingAccountId === account.id) fillAccountPage(account.id);
     publishLedger([]).catch(() => setStatus("Saved on this phone. The other phone will catch up when the connection is back."));
   } catch {
     error.textContent = "This page needs a secure connection before it can save a password.";
@@ -9798,7 +10132,25 @@ $("tax-split-back").addEventListener("click", () => setSide("tax-split", false))
 if ($("gov-funds")) $("gov-funds").addEventListener("click", openFundsSplit);
 if ($("funds-split-back")) $("funds-split-back").addEventListener("click", () => setSide("funds-split", false));
 if ($("open-notes")) $("open-notes").addEventListener("click", openNotes);
+if ($("home-notes")) $("home-notes").addEventListener("click", openNotes);
 if ($("notes-back")) $("notes-back").addEventListener("click", () => setSide("notes-page", false));
+if ($("account-page-back")) $("account-page-back").addEventListener("click", () => {
+  viewingAccountId = "";
+  setSide("account-page", false);
+});
+if ($("account-view-pass")) $("account-view-pass").addEventListener("click", () => {
+  if (viewingAccountId) openPassword(viewingAccountId);
+});
+if ($("account-change-pass")) $("account-change-pass").addEventListener("click", () => {
+  if (!viewingAccountId) return;
+  openPassword(viewingAccountId);
+  $("pass-view").readOnly = false;
+  $("pass-view").placeholder = "New password";
+  $("pass-save").hidden = false;
+  $("pass-view").focus();
+});
+if ($("open-close-sheet")) $("open-close-sheet").addEventListener("click", openCloseSheet);
+if ($("close-sheet-back")) $("close-sheet-back").addEventListener("click", () => setSide("close-sheet", false));
 if ($("tax-tab-income")) $("tax-tab-income").addEventListener("click", () => {
   taxPane = "income";
   renderGovernment();
@@ -9923,7 +10275,7 @@ try {
   setupInstall();
   fillSettings();
   document.addEventListener("pointerdown", (event) => {
-    if (showAccountTrash && !event.target.closest(".acct-trash, #account-trash")) {
+    if (showAccountTrash && !event.target.closest(".swipe-trash, #account-trash")) {
       showAccountTrash = false;
       renderRows();
     }

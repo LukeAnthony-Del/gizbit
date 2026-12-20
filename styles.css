@@ -205,6 +205,22 @@ h1 {
   border-radius: 0;
   background: transparent;
   color: #b7c3ce;
+  position: relative;
+}
+.head-count {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #c0392b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
 }
 .sync-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .sync-btn svg { flex: none; }
@@ -2020,22 +2036,31 @@ body.gov-theme .gov-detail td,
 .reason-line span { font-size: 13px; font-weight: 700; }
 .reason-line input { width: min(220px, 70%); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 .reason-line input::placeholder { font-style: italic; }
-.acct-line { position: relative; display: flex; align-items: center; overflow: hidden; }
-.acct-line .swipe, .acct-line .acct { flex: 1; transition: transform 0.18s ease; }
-.acct-trash {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 10px;
-  background: #a33b3b;
-  color: #fff;
-  flex: none;
+#rows .swipe { border-bottom: 1px solid var(--line); }
+#rows .acct { cursor: pointer; }
+#rows .acct.is-open { animation: none; transform: translateX(56px); }
+.flow-chart {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  min-height: 132px;
+  margin: 14px 0 8px;
 }
-#balances.show-account-trash .acct-line .acct { animation: none; transform: translateX(48px); }
+.flow-col { display: grid; justify-items: center; gap: 6px; }
+.flow-bar {
+  width: 100%;
+  max-width: 42px;
+  min-height: 8px;
+  border-radius: 8px 8px 4px 4px;
+  background: #1f4d76;
+}
+.flow-col p { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
+.flow-col strong { font-size: 12px; color: var(--navy); text-align: center; }
+body.gov-theme .flow-col p { color: #c8c8c8; }
+body.gov-theme .flow-col strong { color: #fff; }
+#close-sheet-books .acct { cursor: default; }
+#sessions .btn { width: 100%; margin: 0 0 12px; }
 .picker { position: relative; }
 .picker-btn, .picker-menu button {
   width: 100%;
