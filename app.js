@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.002";
+const VERSION = "2.54.003";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -3085,6 +3085,7 @@ function confirmAssetBuy() {
   asset.owner = buyer.name;
   asset.ownerId = buyer.id;
   asset.paid = amount;
+  buy.amount = amount;
   buy.status = "done";
   saveAccounts();
   saveAssets();
@@ -4347,12 +4348,31 @@ function saveSpends() {
   mirrorData();
 }
 
+function saleAmount(value) {
+  try {
+    const amount = BigInt(value || "0");
+    return amount > 0n ? amount : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
 function assetSalesTotal() {
-  const listed = new Set(assets.map((item) => item.id));
-  return assetBuys.reduce((sum, item) => {
-    if (item.status !== "done" || !listed.has(item.assetId)) return sum;
-    return sum + BigInt(item.amount || "0");
-  }, 0n);
+  const counted = new Set();
+  let sum = 0n;
+  // Assign and auction sales live on the claimed asset. Terminal sales also write a done buy.
+  assets.forEach((item) => {
+    if (!item || !item.claimed) return;
+    sum += saleAmount(item.paid || item.price);
+    if (item.id) counted.add(item.id);
+  });
+  assetBuys.forEach((item) => {
+    if (!item || item.status !== "done") return;
+    if (item.assetId && counted.has(item.assetId)) return;
+    sum += saleAmount(item.amount);
+    if (item.assetId) counted.add(item.assetId);
+  });
+  return sum;
 }
 
 function fundSources() {
@@ -4549,6 +4569,19 @@ function transferAssetSale(buyer, sink, asset, amount, signs) {
   asset.buyerSign = cleanSign(signs?.buyer || []);
   asset.lukeSign = cleanSign(signs?.luke || []);
   saveAssets();
+  assetBuys.unshift({
+    id: row.id,
+    assetId: asset.id,
+    assetName: asset.name,
+    assetNote: asset.note,
+    amount: amount.toString(),
+    accountId: buyer.id,
+    name: buyer.name,
+    status: "done",
+    ts: Date.now(),
+  });
+  assetBuys.splice(40);
+  saveAssetBuys();
   publishAssets();
   render();
   return "";
