@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.60.000";
+const VERSION = "2.61.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2450,9 +2450,26 @@ function clockMarkup() {
 
 let menuSessionId = "";
 
+let showSessionTrash = false;
+
 function sessionListing(item) {
-  const card = document.createElement("li");
+  const swipe = document.createElement("li");
+  swipe.className = "swipe session-swipe";
+  const actions = document.createElement("div");
+  actions.className = "swipe-actions one";
+  const trash = document.createElement("button");
+  trash.type = "button";
+  trash.className = "swipe-trash";
+  trash.setAttribute("aria-label", `Delete Session ${sessionNumber(item.id)}`);
+  trash.innerHTML = trashMarkup();
+  trash.addEventListener("click", (event) => {
+    event.stopPropagation();
+    deleteSession(item.id);
+  });
+  actions.append(trash);
+  const card = document.createElement("div");
   card.className = "session-card";
+  if (showSessionTrash) card.classList.add("is-open");
   const main = document.createElement("button");
   main.type = "button";
   main.className = "session-main";
@@ -2474,18 +2491,13 @@ function sessionListing(item) {
   dur.append(length);
   copy.append(name, when, dur);
   main.append(copy);
-  main.addEventListener("click", () => openSessionView(item.id));
-  const more = document.createElement("button");
-  more.type = "button";
-  more.className = "session-more";
-  more.setAttribute("aria-label", `Options for Session ${sessionNumber(item.id)}`);
-  more.textContent = "•••";
-  more.addEventListener("click", (event) => {
-    event.stopPropagation();
-    openSessionMenu(item.id);
+  main.addEventListener("click", () => {
+    if (showSessionTrash) return;
+    openSessionView(item.id);
   });
-  card.append(main, more);
-  return card;
+  card.append(main);
+  swipe.append(actions, card);
+  return swipe;
 }
 
 function openSessionMenu(id) {
@@ -2521,6 +2533,13 @@ function paintSessions() {
   const list = $("session-list");
   if (!list) return;
   list.replaceChildren();
+  const page = $("sessions");
+  if (page) page.classList.toggle("show-session-trash", showSessionTrash);
+  const trashBtn = $("session-trash");
+  if (trashBtn) {
+    trashBtn.classList.toggle("is-on", showSessionTrash);
+    trashBtn.setAttribute("aria-pressed", showSessionTrash ? "true" : "false");
+  }
   if (sessionLive) list.append(sessionListing({ ...sessionLive, live: true }));
   sessions.forEach((item) => list.append(sessionListing(item)));
   const total = $("session-total");
@@ -4604,13 +4623,6 @@ function renderGovAssets() {
   const asking = unsold.reduce((sum, item) => sum + saleAmount(item.price), 0n);
   const soldTotal = sold.reduce((sum, item) => sum + item.amount, 0n);
   const average = sold.length ? soldTotal / BigInt(sold.length) : 0n;
-  const top = unsold.slice().sort((a, b) => {
-    const left = saleAmount(b.price);
-    const right = saleAmount(a.price);
-    if (left > right) return 1;
-    if (left < right) return -1;
-    return 0;
-  })[0];
   const owners = new Map();
   assets.forEach((item) => {
     if (!item || !item.claimed) return;
@@ -4629,14 +4641,11 @@ function renderGovAssets() {
       ownerName = `${row.name} (${row.count})`;
     }
   });
-  const oldest = unsold.slice().sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))[0];
   fillFacts($("asset-stats"), [
     ["Total asking value of unsold assets", `${formatAmount(asking.toString())} ₲`],
     ["Total sold value", `${formatAmount(soldTotal.toString())} ₲`],
     ["Average sale price", sold.length ? `${formatAmount(average.toString())} ₲` : "No sales yet"],
-    ["Most expensive asset still listed", top ? `${top.name} · ${formatAmount(saleAmount(top.price).toString())} ₲` : "None listed"],
     ["Account that owns the most assets", ownerName],
-    ["Oldest unsold asset listed for", oldest ? listedAge(oldest.ts) : "None listed"],
   ]);
 }
 
@@ -5718,6 +5727,55 @@ function accountTaxPaid(account) {
   }, 0n);
 }
 
+function paintAccountFlow(box, received, spent) {
+  if (!box) return;
+  const net = received - spent;
+  const total = received + spent;
+  const recvPct = total > 0n ? Number((received * 100n) / total) : 0;
+  const spentPct = total > 0n ? 100 - recvPct : 0;
+  box.replaceChildren();
+  const pair = document.createElement("div");
+  pair.className = "account-flow-pair";
+  [
+    ["TOTAL RECEIVED", received, "up", "#1f8a4c", "+"],
+    ["TOTAL SPENT", spent, "down", "#a33b3b", "-"],
+  ].forEach(([label, amount, arrow, color, sign]) => {
+    const col = document.createElement("div");
+    col.className = "account-flow-col";
+    const title = document.createElement("p");
+    title.className = "account-flow-kicker";
+    title.textContent = label;
+    const mark = document.createElement("p");
+    mark.className = `account-flow-arrow ${arrow}`;
+    mark.style.color = color;
+    mark.textContent = arrow === "up" ? "↑" : "↓";
+    const value = document.createElement("strong");
+    value.textContent = `${sign}${formatFull(amount.toString())}`;
+    const unit = document.createElement("span");
+    unit.textContent = "GZBT";
+    col.append(title, mark, value, unit);
+    pair.append(col);
+  });
+  const netLine = document.createElement("p");
+  netLine.className = "account-flow-net";
+  const netSign = net > 0n ? "+" : net < 0n ? "-" : "";
+  const netSize = net < 0n ? -net : net;
+  netLine.textContent = `Net session movement  ${netSign}${formatFull(netSize.toString())} GZBT`;
+  const bar = document.createElement("div");
+  bar.className = "account-flow-bar";
+  const recvBar = document.createElement("span");
+  recvBar.style.width = `${recvPct}%`;
+  recvBar.style.background = "#1f8a4c";
+  const spentBar = document.createElement("span");
+  spentBar.style.width = `${spentPct}%`;
+  spentBar.style.background = "#a33b3b";
+  bar.append(recvBar, spentBar);
+  const share = document.createElement("p");
+  share.className = "account-flow-share";
+  share.textContent = `${recvPct}% received  ${spentPct}% spent`;
+  box.append(pair, netLine, bar, share);
+}
+
 function paintAccountBars(box, items) {
   if (!box) return;
   const max = items.reduce((top, item) => {
@@ -5770,7 +5828,14 @@ function accountStatementLines(account) {
   return requests.filter((item) => {
     if (!item || !item.status || item.status === "pending") return false;
     return item.accountId === account.id || item.toId === account.id;
-  }).slice(0, 20);
+  });
+}
+
+function statementKind(item) {
+  if (isTransfer(item)) return "Transfer";
+  if (item.op === "withdraw") return "Withdrawal";
+  if (item.op === "deposit") return "Deposit";
+  return item.op || "Exchange";
 }
 
 function fillAccountStatement(account) {
@@ -5794,29 +5859,42 @@ function fillAccountStatement(account) {
     ["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`],
   ]);
   box.append(facts);
+  const sign = document.createElement("div");
+  sign.className = "statement-sign";
+  const signName = document.createElement("p");
+  signName.textContent = "Luke Anthony";
+  const signLine = document.createElement("div");
+  signLine.className = "statement-sign-line";
+  const signLabel = document.createElement("p");
+  signLabel.textContent = "Signature";
+  sign.append(signName, signLine, signLabel);
+  box.append(sign);
   const head = document.createElement("h2");
-  head.textContent = "Recent activity";
+  head.textContent = "Transfers and exchanges";
   box.append(head);
   if (!lines.length) {
     const empty = document.createElement("p");
-    empty.textContent = "No recent activity.";
+    empty.textContent = "No transfers or exchanges yet.";
     box.append(empty);
     return;
   }
-  const list = document.createElement("table");
-  list.className = "facts-table";
   lines.forEach((item) => {
-    const row = document.createElement("tr");
-    const name = document.createElement("th");
-    name.scope = "row";
-    const kind = item.op === "deposit" ? "Deposit" : item.op === "withdraw" ? "Withdrawal" : "Transfer";
-    name.textContent = `${formatWhen(item.ts)} · ${kind}`;
-    const cell = document.createElement("td");
-    cell.textContent = `${formatAmount(String(item.applied || item.amount || "0"))} ₲`;
-    row.append(name, cell);
-    list.append(row);
+    const block = document.createElement("table");
+    block.className = "facts-table statement-move";
+    const from = item.name || "Account";
+    const to = isTransfer(item) ? (item.toName || "another account") : (item.op === "withdraw" ? "Cash" : "Account");
+    fillFacts(block, [
+      ["When", formatWhen(item.ts)],
+      ["Type", statementKind(item)],
+      ["From", from],
+      ["To", to],
+      ["Amount", `${formatFull(item.amount || "0")} GZBT`],
+      ["Received", `${formatFull(item.applied || item.amount || "0")} GZBT`],
+      ["Note", exchangeMemo(item) || "—"],
+      ["Status", item.status || "—"],
+    ]);
+    box.append(block);
   });
-  box.append(list);
 }
 
 function printAccountStatement() {
@@ -5843,10 +5921,7 @@ function fillAccountPage(id) {
   if (balance) balance.textContent = `${formatFull(account.bal)} ₲`;
   if (euro) euro.textContent = euroOf(BigInt(account.bal || "0"));
   const flow = accountMoneyFlow(account);
-  paintAccountBars($("account-flow-chart"), [
-    { label: "Received", amount: flow.received, color: "#1f8a4c", text: `${formatAmount(flow.received.toString())} ₲` },
-    { label: "Spent", amount: flow.spent, color: "#a33b3b", text: `${formatAmount(flow.spent.toString())} ₲` },
-  ]);
+  paintAccountFlow($("account-flow-chart"), flow.received, flow.spent);
   const facts = [];
   const place = leaderboardPlace(account);
   if (place) facts.push(["Leaderboard", place]);
@@ -5934,21 +6009,10 @@ function paintResortSessionStats() {
     return !best || amount > looseBig(best.cashOut) ? play : best;
   }, null);
   fillFacts(sessionTable, [
-    ["Profit this session", `${formatFunds(sessionProfit)} ₲`],
     ["Biggest cash-in", biggestIn ? `${biggestIn.name || "Account"} · ${formatAmount(biggestIn.amount)} ₲` : "None yet"],
     ["Biggest cash-out", biggestOut ? `${biggestOut.name || "Account"} · ${formatAmount(biggestOut.cashOut)} ₲` : "None yet"],
   ]);
-  if (!bySession) return;
-  const groups = new Map();
-  finished.forEach((play) => {
-    const key = String(play.session || "1");
-    groups.set(key, (groups.get(key) || 0n) + houseNet(play));
-  });
-  const rows = [...groups.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([session, profit]) => [
-    `Session ${session} profit`,
-    `${formatFunds(profit)} ₲`,
-  ]);
-  fillFacts(bySession, rows.length ? rows : [["Profit by session", "No finished games yet"]]);
+  if (bySession) bySession.replaceChildren();
 }
 
 function closeRecord() {
@@ -8390,23 +8454,19 @@ function renderResort() {
   const disbursed = plays.filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + looseBig(play.amount), 0n);
   const received = finished.reduce((sum, play) => sum + looseBig(play.cashOut), 0n);
   const tax = finished.reduce((sum, play) => sum + looseBig(play.tax), 0n);
-  const tips = finished.reduce((sum, play) => sum + looseBig(play.tip), 0n);
   rows.className = "facts-table resort-stats";
   rows.replaceChildren();
   [
     ["Money received", disbursed],
     ["Money paid", received],
     ["Tax on gaming profits", tax],
-    ["Tips", tips],
-    ["House profit", profit],
-  ].forEach(([label, amount], index, all) => {
+  ].forEach(([label, amount]) => {
     const row = document.createElement("tr");
-    if (index === all.length - 1) row.className = "is-house";
     const name = document.createElement("th");
     name.scope = "row";
     name.textContent = label;
     const money = document.createElement("td");
-    money.textContent = `${index === all.length - 1 ? formatFunds(amount) : formatAmount(amount.toString())} ₲`;
+    money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
     rows.append(row);
   });
@@ -10090,7 +10150,12 @@ $("resort-pie-back").addEventListener("click", () => setSide("resort-pie", false
 $("gaming-bin").addEventListener("click", () => {
   gamingBin = !gamingBin;
   $("gaming-bin").classList.toggle("is-on", gamingBin);
+  $("gaming-bin").setAttribute("aria-pressed", gamingBin ? "true" : "false");
   renderGaming();
+});
+if ($("session-trash")) $("session-trash").addEventListener("click", () => {
+  showSessionTrash = !showSessionTrash;
+  paintSessions();
 });
 $("play-back").addEventListener("click", () => {
   playOpenId = "";
@@ -10546,47 +10611,6 @@ $("exchange-trash").addEventListener("click", () => {
   paintExchangeTrash();
   renderActivity();
   if (viewingSession && $("session-view").classList.contains("is-open")) fillSessionView(viewingSession);
-});
-$("exchange-filter").addEventListener("click", () => {
-  mountPicker($("filter-time"), [
-    { value: "all", label: "Any time" },
-    { value: "today", label: "Today" },
-    { value: "week", label: "Last 7 days" },
-    { value: "month", label: "Last 30 days" },
-  ], exchangeFilter.time, (value) => { exchangeFilter.time = value; });
-  mountPicker($("filter-type"), [
-    { value: "all", label: "All types" },
-    { value: "deposit", label: "Deposit" },
-    { value: "withdraw", label: "Withdrawal" },
-    { value: "transfer", label: "Transfer" },
-  ], exchangeFilter.type, (value) => { exchangeFilter.type = value; });
-  const accounts = [{ value: "", label: "Any account" }];
-  state.accounts.forEach((account) => accounts.push({ value: account.id, label: account.name }));
-  mountPicker($("filter-account"), accounts, exchangeFilter.account, (value) => { exchangeFilter.account = value; });
-  $("filter-min").value = exchangeFilter.min ? groupDigits(exchangeFilter.min) : "";
-  $("filter-max").value = exchangeFilter.max ? groupDigits(exchangeFilter.max) : "";
-  $("filter-sheet").hidden = false;
-});
-$("filter-sheet").addEventListener("click", (event) => {
-  if (event.target === $("filter-sheet")) $("filter-sheet").hidden = true;
-});
-$("filter-apply").addEventListener("click", () => {
-  exchangeFilter.time = $("filter-time").dataset.value || "all";
-  exchangeFilter.type = $("filter-type").dataset.value || "all";
-  exchangeFilter.account = $("filter-account").dataset.value || "";
-  exchangeFilter.min = readBillion($("filter-min").value);
-  exchangeFilter.max = readBillion($("filter-max").value);
-  $("filter-sheet").hidden = true;
-  renderActivity();
-});
-$("filter-clear").addEventListener("click", () => {
-  exchangeFilter.time = "all";
-  exchangeFilter.type = "all";
-  exchangeFilter.account = "";
-  exchangeFilter.min = "";
-  exchangeFilter.max = "";
-  $("filter-sheet").hidden = true;
-  renderActivity();
 });
 } catch (err) {
   console.error(err);

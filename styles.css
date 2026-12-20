@@ -944,6 +944,10 @@ body.gov-theme .tabs button.is-active::before {
 }
 body.gov-theme .page-head { background: #3a3a3a; }
 #balances.page.is-active { min-height: 100%; }
+#balances .page-head { margin-bottom: 0; }
+#balances hr { margin: 0; }
+#balances .cols { padding: 6px 10px 4px; }
+#balances { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
 #balances.is-over { background: #c0392b; }
 #balances.is-over .page-head { background: #c0392b; }
 .tax-swipe { background: #161616; border-color: #444; }
@@ -1051,12 +1055,13 @@ body.standalone .hint { display: none; }
 }
 .session-row.is-open { transform: translateX(56px); }
 .bank-capacity {
-  margin: 0 0 12px;
-  padding: 12px 10px;
+  margin: 0;
+  padding: 8px 10px;
   border-top: 0;
-  border-radius: 12px;
-  background: #f3f4f6;
+  border-radius: 0;
+  background: #fff;
   font-weight: 800;
+  border-bottom: 1px solid var(--line);
 }
 .book-name { display: flex; align-items: center; gap: 8px; font-weight: 800; }
 .arrow.up { color: #1f7a3a; }
@@ -1274,7 +1279,7 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   font-size: 15px;
   font-weight: 600;
 }
-.acct.bank-capacity { background: #f3f4f6; }
+.acct.bank-capacity { background: #fff; }
 #session-book-rows .acct { border-bottom: 1px solid var(--line); }
 #session-book-rows .acct.is-gain { background: #1f8a4c; color: #fff; border-bottom-color: transparent; }
 #session-book-rows .acct.is-loss { background: #c0392b; color: #fff; border-bottom-color: transparent; }
@@ -1991,17 +1996,11 @@ body.gov-theme .gov-detail td,
 .session-when-line, .session-dur { color: var(--muted); font-size: 13px; font-weight: 650; }
 .session-dur { display: flex; align-items: center; gap: 4px; }
 .session-clock-icon { width: 14px; height: 14px; }
-.session-more {
-  width: 36px;
-  height: 36px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--navy);
-  font-size: 18px;
-  letter-spacing: 1px;
-  font-weight: 800;
-}
+.session-swipe { list-style: none; }
+#session-list .swipe-actions { display: none; }
+#sessions.show-session-trash #session-list .swipe-actions { display: flex; }
+#sessions.show-session-trash .session-card { animation: none; transform: translateX(56px); }
+.session-card.is-open { animation: none; transform: translateX(56px); }
 .session-head { display: block; }
 .session-head-bar { display: flex; align-items: center; justify-content: space-between; }
 .session-head h1 { margin: 10px 0 0; font-size: 28px; }
@@ -2099,7 +2098,21 @@ body.gov-theme .flow-col strong { color: #fff; }
   }
   body.print-statement #account-statement h1 { margin: 0 0 8px; }
   body.print-statement #account-statement h2 { margin: 18px 0 8px; }
+  body.print-statement .statement-sign {
+    margin-top: 48px;
+    break-after: page;
+    page-break-after: always;
+  }
+  body.print-statement .statement-sign-line {
+    height: 56px;
+    border-bottom: 1px solid #173a5a;
+    margin: 8px 0;
+  }
+  body.print-statement .statement-move { margin: 0 0 12px; }
 }
+.statement-sign { margin-top: 28px; }
+.statement-sign-line { height: 48px; border-bottom: 1px solid #173a5a; margin: 8px 0; }
+.statement-move { margin: 0 0 12px; }
 .account-hero {
   margin: 4px 0 0;
   color: var(--navy);
@@ -2114,8 +2127,28 @@ body.gov-theme .flow-col strong { color: #fff; }
   font-weight: 700;
 }
 .account-block { margin: 8px 0 14px; }
-#account-flow-chart,
+#account-page-facts { margin: 0 0 12px; }
 #account-growth-chart { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-flow { display: grid; gap: 10px; }
+.account-flow-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-flow-col {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+.account-flow-kicker { margin: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 0.04em; }
+.account-flow-arrow { margin: 0; font-size: 22px; font-weight: 800; line-height: 1; }
+.account-flow-col strong { color: var(--navy); font-size: 20px; letter-spacing: -0.03em; }
+.account-flow-col span { color: var(--muted); font-size: 12px; font-weight: 800; }
+.account-flow-net { margin: 0; color: var(--navy); font-weight: 800; text-align: center; }
+.account-flow-bar { display: flex; height: 12px; overflow: hidden; border-radius: 99px; background: #e7eef5; }
+.account-flow-bar span { display: block; height: 100%; }
+.account-flow-share { margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; text-align: center; }
 .account-block h2 { margin: 0 0 8px; }
 .account-growth-text { margin: 0 0 8px; color: var(--navy); font-weight: 800; }
 .account-pass-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

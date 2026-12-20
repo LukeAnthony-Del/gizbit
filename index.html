@@ -61,6 +61,13 @@
         <section id="sessions" class="page" role="tabpanel" hidden>
           <div class="page-head">
             <h1>Registered Sessions</h1>
+            <div class="head-tools">
+              <button type="button" id="session-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
           <hr />
           <table class="session-stats">
@@ -82,11 +89,6 @@
               <button type="button" id="exchange-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                   <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
-              <button type="button" id="exchange-filter" class="icon-btn head-filter" aria-label="Filter">
-                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                  <path d="M4 5h16l-6 7.2V19l-4 2v-8.8L4 5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                 </svg>
               </button>
             </div>
@@ -200,6 +202,13 @@
         <section id="resort" class="page" role="tabpanel" hidden>
           <div class="page-head">
             <h1>Diamond Resort Casino</h1>
+            <div class="head-tools">
+              <button type="button" id="gaming-bin" class="icon-btn head-filter" aria-label="Delete listings" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
           <hr />
           <p class="resort-kicker">Total profit</p>
@@ -207,14 +216,8 @@
           <div id="resort-bar" class="tax-bar" hidden></div>
           <table id="resort-stats" class="facts-table resort-stats"></table>
           <table id="resort-session-stats" class="facts-table resort-stats"></table>
-          <table id="resort-by-session" class="facts-table resort-stats"></table>
           <div class="resort-list-head">
             <h2>Cash ins</h2>
-            <button type="button" id="gaming-bin" class="head-bin" aria-label="Delete listings">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
           </div>
           <p id="resort-empty" class="empty">Cash ins from a terminal show up here.</p>
           <div id="resort-list"></div>
@@ -537,13 +540,12 @@
           <h1 id="account-page-title">Account</h1>
         </div>
         <div class="archive-body">
+          <table id="account-page-facts" class="facts-table"></table>
           <p id="account-page-balance" class="account-hero"></p>
           <p id="account-page-euro" class="account-euro"></p>
           <section class="account-block">
-            <h2>Money received and spent</h2>
-            <div id="account-flow-chart" class="flow-chart" aria-label="Money received and spent"></div>
+            <div id="account-flow-chart" class="account-flow" aria-label="Money received and spent"></div>
           </section>
-          <table id="account-page-facts" class="facts-table"></table>
           <section id="account-growth-block" class="account-block">
             <h2>Since last session</h2>
             <p id="account-growth-text" class="account-growth-text"></p>
@@ -1136,34 +1138,6 @@
         <h2 id="dealer-pick-title">Dealer</h2>
         <div id="dealer-pick-list" class="dealer-pick-list"></div>
         <button type="button" id="dealer-pick-close" class="btn ghost">Cancel</button>
-      </div>
-    </div>
-
-    <div id="filter-sheet" class="sheet" hidden>
-      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="filter-title">
-        <h2 id="filter-title">Filter</h2>
-        <div class="field">
-          <span>Time</span>
-          <div id="filter-time" class="picker" data-value="all"></div>
-        </div>
-        <div class="field">
-          <span>Type of exchange</span>
-          <div id="filter-type" class="picker" data-value="all"></div>
-        </div>
-        <div class="field">
-          <span>Account</span>
-          <div id="filter-account" class="picker" data-value=""></div>
-        </div>
-        <label class="field">
-          <span>Minimum amount (₲)</span>
-          <input id="filter-min" inputmode="numeric" autocomplete="off" placeholder="Any" />
-        </label>
-        <label class="field">
-          <span>Maximum amount (₲)</span>
-          <input id="filter-max" inputmode="numeric" autocomplete="off" placeholder="Any" />
-        </label>
-        <button type="button" id="filter-apply" class="btn">Show these</button>
-        <button type="button" id="filter-clear" class="btn ghost">Clear filter</button>
       </div>
     </div>
 
