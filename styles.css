@@ -2083,7 +2083,23 @@ body.gov-theme .gov-detail td,
 .flow-col strong { font-size: 12px; color: var(--navy); text-align: center; }
 body.gov-theme .flow-col p { color: #c8c8c8; }
 body.gov-theme .flow-col strong { color: #fff; }
-#account-page-title { font-size: 32px; line-height: 1.1; }
+#account-page-title { font-size: 32px; line-height: 1.1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acct-flag { display: inline-flex; }
+#account-print { margin-top: 10px; }
+#account-statement { display: none; }
+@media print {
+  body.print-statement .app,
+  body.print-statement .tabs,
+  body.print-statement .fab,
+  body.print-statement .sheet { display: none !important; }
+  body.print-statement #account-statement {
+    display: block !important;
+    padding: 24px;
+    color: #173a5a;
+  }
+  body.print-statement #account-statement h1 { margin: 0 0 8px; }
+  body.print-statement #account-statement h2 { margin: 18px 0 8px; }
+}
 .account-hero {
   margin: 4px 0 0;
   color: var(--navy);

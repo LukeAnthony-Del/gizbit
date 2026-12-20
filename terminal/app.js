@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.50.000";
+const VERSION = "2.51.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -728,7 +728,25 @@ function acceptPlay(body) {
 function setTerminalLock(on) {
   localStorage.setItem("gizbit-term-locked", on ? "1" : "0");
   const node = $("term-lock");
-  if (node) node.hidden = !on;
+  if (!node) return;
+  window.clearTimeout(setTerminalLock.timer);
+  if (on) {
+    node.hidden = false;
+    node.classList.remove("is-opening");
+    node.classList.remove("is-shut");
+    void node.offsetWidth;
+    node.classList.add("is-shut");
+    if (typeof showAttract === "function") showAttract();
+    return;
+  }
+  if (node.hidden) return;
+  node.classList.remove("is-shut");
+  node.classList.add("is-opening");
+  setTerminalLock.timer = window.setTimeout(() => {
+    node.hidden = true;
+    node.classList.remove("is-opening");
+    if (typeof showAttract === "function") showAttract();
+  }, 900);
 }
 
 function lockedAccountIds() {
@@ -1271,6 +1289,47 @@ let sendSigned = false;
 let sendSent = false;
 let exchangeSent = false;
 
+function viewingTerms() {
+  const sheet = $("terms");
+  return Boolean(sheet && !sheet.hidden);
+}
+
+function settingsOpen() {
+  return Boolean(($("settings") && !$("settings").hidden) || ($("settings-lock") && !$("settings-lock").hidden));
+}
+
+function richestAccount() {
+  const accounts = ledger?.accounts || [];
+  const skip = new Set(activeSettings().boardSkip || []);
+  const ranked = accounts.filter((account) => !skip.has(account.id)).sort(byRichest);
+  return ranked[0] || accounts.slice().sort(byRichest)[0] || null;
+}
+
+function paintAttract() {
+  const name = $("attract-name");
+  const bal = $("attract-bal");
+  const account = richestAccount();
+  if (name) name.textContent = account ? account.name : "No accounts yet";
+  if (bal) bal.textContent = account ? `${formatAmount(account.bal)} ₲` : "";
+}
+
+function showAttract() {
+  const node = $("attract");
+  if (!node) return;
+  const locked = $("term-lock") && !$("term-lock").hidden && !$("term-lock").classList.contains("is-opening");
+  if (sessionPh || settingsOpen() || locked) {
+    node.hidden = true;
+    return;
+  }
+  paintAttract();
+  node.hidden = false;
+}
+
+function hideAttract() {
+  const node = $("attract");
+  if (node) node.hidden = true;
+}
+
 function showLogin(keepKeyboard) {
   $("settings").hidden = true;
   $("login").hidden = false;
@@ -1283,6 +1342,7 @@ function showLogin(keepKeyboard) {
   password.type = "password";
   if (keepKeyboard) password.focus();
   clearIdle();
+  showAttract();
 }
 
 function renderSettingsAccounts() {
@@ -1321,6 +1381,7 @@ function openSettings() {
   $("bank").hidden = true;
   $("logout").hidden = true;
   $("settings").hidden = false;
+  hideAttract();
   $("main").scrollTop = 0;
   renderSettingsAccounts();
   paintPair();
@@ -1401,6 +1462,7 @@ function closeSettings() {
     return;
   }
   showLogin();
+  showAttract();
 }
 
 function waitNewerLedger(beforeTs, ms) {
@@ -1634,6 +1696,7 @@ function renderBank() {
   revealSteps();
   renderBoard();
   renderGame();
+  if ($("attract") && !$("attract").hidden) paintAttract();
 }
 
 function boardArrow(account) {
@@ -1946,7 +2009,7 @@ function inGov() {
 }
 
 function bumpIdle() {
-  if (!sessionPh || inGov()) {
+  if (!sessionPh || inGov() || viewingTerms()) {
     idleUntil = 0;
     return;
   }
@@ -1954,13 +2017,16 @@ function bumpIdle() {
 }
 
 function checkIdle() {
+  if (viewingTerms()) {
+    idleUntil = 0;
+    return;
+  }
   if (!idleUntil || !sessionPh || inGov()) return;
   if (Date.now() < idleUntil) return;
   idleUntil = 0;
-  const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
   sessionPh = "";
   showHome();
-  showLogin(typing);
+  showLogin();
   $("login-msg").textContent = "Timer ran out, log in again.";
 }
 
@@ -2443,6 +2509,7 @@ async function login(password) {
     $("login").hidden = true;
     $("bank").hidden = false;
     $("logout").hidden = false;
+    hideAttract();
     showHome();
     resetCalculator();
     resetExchange();
@@ -2811,12 +2878,14 @@ if ($("open-settings")) {
     $("settings-password").value = "";
     $("settings-lock").hidden = false;
     $("settings-password").focus();
+    hideAttract();
   });
 }
 $("settings-lock-cancel").addEventListener("click", () => {
   $("settings-lock").hidden = true;
   $("settings-password").value = "";
   $("settings-lock-msg").textContent = "";
+  showAttract();
 });
 $("settings-lock-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -4343,6 +4412,7 @@ $("send-terms-open").addEventListener("click", (event) => {
   event.stopPropagation();
   $("terms-body").textContent = activeSettings().transferTerms;
   $("terms").hidden = false;
+  clearIdle();
 });
 $("sign-close").addEventListener("click", () => {
   $("sign-sheet").hidden = true;
@@ -4454,12 +4524,15 @@ $("terms-open").addEventListener("click", (event) => {
   event.stopPropagation();
   $("terms-body").textContent = activeSettings().terms;
   $("terms").hidden = false;
+  clearIdle();
 });
-$("terms-close").addEventListener("click", () => {
+function closeTerms() {
   $("terms").hidden = true;
-});
+  if (sessionPh) bumpIdle();
+}
+$("terms-close").addEventListener("click", closeTerms);
 $("terms").addEventListener("click", (event) => {
-  if (event.target === $("terms")) $("terms").hidden = true;
+  if (event.target === $("terms")) closeTerms();
 });
 $("exchange").addEventListener("click", () => exchange());
 const CALL_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -4807,6 +4880,12 @@ document.querySelectorAll(".ver").forEach((node) => {
   localStorage.removeItem(key);
 });
 showLogin();
+showAttract();
+if ($("attract-go")) $("attract-go").addEventListener("click", () => {
+  hideAttract();
+  const password = $("password");
+  if (password) password.focus();
+});
 setInterval(refreshStatus, 5000);
 
 if ("serviceWorker" in navigator) {

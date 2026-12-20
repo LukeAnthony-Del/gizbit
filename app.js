@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.59.000";
+const VERSION = "2.60.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -582,6 +582,8 @@ function defaultSettings() {
     loanTerms: DEFAULT_LOAN_TERMS,
     loanBands: DEFAULT_LOAN_BANDS.map((band) => ({ ...band })),
     bankLimit: DEFAULT_BANK_LIMIT,
+    lowFlag: "0",
+    spendFlag: "0",
     skipInterest: [],
     boardSkip: [],
     skipAttend: [],
@@ -640,6 +642,8 @@ function normalizeSettings(value) {
     loanTerms: String(value?.loanTerms || DEFAULT_LOAN_TERMS).slice(0, TERMS_MAX),
     loanBands: normalizeLoanBands(value?.loanBands),
     bankLimit: moneyText(value?.bankLimit, false) || DEFAULT_BANK_LIMIT,
+    lowFlag: moneyText(value?.lowFlag, false) || "0",
+    spendFlag: moneyText(value?.spendFlag, false) || "0",
     skipInterest: Array.isArray(value?.skipInterest)
       ? [...new Set(value.skipInterest.filter((id) => typeof id === "string" && /^[\w-]{8,}$/.test(id)))].slice(0, 40)
       : [],
@@ -4563,11 +4567,77 @@ function paintGovPane() {
   paintFabs();
 }
 
+function listedAge(ts) {
+  const ms = Math.max(0, Date.now() - (Number(ts) || Date.now()));
+  const days = Math.floor(ms / 86400000);
+  if (days >= 1) return `${days} day${days === 1 ? "" : "s"}`;
+  const hours = Math.floor(ms / 3600000);
+  if (hours >= 1) return `${hours} hour${hours === 1 ? "" : "s"}`;
+  const mins = Math.max(1, Math.floor(ms / 60000));
+  return `${mins} min`;
+}
+
+function soldAssetRows() {
+  const counted = new Set();
+  const rows = [];
+  assets.forEach((item) => {
+    if (!item || !item.claimed) return;
+    rows.push({ amount: saleAmount(item.paid || item.price), owner: item.owner || "", ownerId: item.ownerId || "" });
+    if (item.id) counted.add(item.id);
+  });
+  assetBuys.forEach((item) => {
+    if (!item || item.status !== "done") return;
+    if (item.assetId && counted.has(item.assetId)) return;
+    rows.push({ amount: saleAmount(item.amount), owner: item.name || "", ownerId: item.accountId || "" });
+    if (item.assetId) counted.add(item.assetId);
+  });
+  return rows;
+}
+
 function renderGovAssets() {
   const count = $("assets-claimed");
   const available = $("assets-available");
+  const unsold = assets.filter((item) => item && !item.claimed);
+  const sold = soldAssetRows();
   if (count) count.textContent = String(assets.filter((item) => item.claimed).length);
-  if (available) available.textContent = String(assets.filter((item) => !item.claimed).length);
+  if (available) available.textContent = String(unsold.length);
+  const asking = unsold.reduce((sum, item) => sum + saleAmount(item.price), 0n);
+  const soldTotal = sold.reduce((sum, item) => sum + item.amount, 0n);
+  const average = sold.length ? soldTotal / BigInt(sold.length) : 0n;
+  const top = unsold.slice().sort((a, b) => {
+    const left = saleAmount(b.price);
+    const right = saleAmount(a.price);
+    if (left > right) return 1;
+    if (left < right) return -1;
+    return 0;
+  })[0];
+  const owners = new Map();
+  assets.forEach((item) => {
+    if (!item || !item.claimed) return;
+    const key = item.ownerId || item.owner || "";
+    if (!key) return;
+    const row = owners.get(key) || { name: item.owner || "Account", count: 0 };
+    row.count += 1;
+    if (item.owner) row.name = item.owner;
+    owners.set(key, row);
+  });
+  let ownerName = "None yet";
+  let ownerCount = 0;
+  owners.forEach((row) => {
+    if (row.count > ownerCount) {
+      ownerCount = row.count;
+      ownerName = `${row.name} (${row.count})`;
+    }
+  });
+  const oldest = unsold.slice().sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))[0];
+  fillFacts($("asset-stats"), [
+    ["Total asking value of unsold assets", `${formatAmount(asking.toString())} ₲`],
+    ["Total sold value", `${formatAmount(soldTotal.toString())} ₲`],
+    ["Average sale price", sold.length ? `${formatAmount(average.toString())} ₲` : "No sales yet"],
+    ["Most expensive asset still listed", top ? `${top.name} · ${formatAmount(saleAmount(top.price).toString())} ₲` : "None listed"],
+    ["Account that owns the most assets", ownerName],
+    ["Oldest unsold asset listed for", oldest ? listedAge(oldest.ts) : "None listed"],
+  ]);
 }
 
 function deleteAsset(id) {
@@ -5672,6 +5742,93 @@ function paintAccountBars(box, items) {
   });
 }
 
+function flagMarkup(kind) {
+  const color = kind === "spend" ? "#c0392b" : "#c48a12";
+  const label = kind === "spend" ? "High spend" : "Low balance";
+  return `<span class="acct-flag is-${kind}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="${color}"/></svg></span>`;
+}
+
+function accountFlagKinds(account) {
+  const kinds = [];
+  const low = BigInt(state.settings.lowFlag || "0");
+  const spend = BigInt(state.settings.spendFlag || "0");
+  if (low > 0n && BigInt(account.bal || "0") <= low) kinds.push("low");
+  if (spend > 0n && accountMoneyFlow(account).spent >= spend) kinds.push("spend");
+  return kinds;
+}
+
+function paintAccountName(node, account) {
+  if (!node || !account) return;
+  node.replaceChildren();
+  node.append(document.createTextNode(account.name));
+  accountFlagKinds(account).forEach((kind) => {
+    node.insertAdjacentHTML("beforeend", flagMarkup(kind));
+  });
+}
+
+function accountStatementLines(account) {
+  return requests.filter((item) => {
+    if (!item || !item.status || item.status === "pending") return false;
+    return item.accountId === account.id || item.toId === account.id;
+  }).slice(0, 20);
+}
+
+function fillAccountStatement(account) {
+  const box = $("account-statement");
+  if (!box || !account) return;
+  const flow = accountMoneyFlow(account);
+  const lines = accountStatementLines(account);
+  box.replaceChildren();
+  const title = document.createElement("h1");
+  title.textContent = `${account.name} statement`;
+  const when = document.createElement("p");
+  when.textContent = formatWhen(Date.now());
+  box.append(title, when);
+  const facts = document.createElement("table");
+  facts.className = "facts-table";
+  fillFacts(facts, [
+    ["Balance", `${formatFull(account.bal)} ₲`],
+    ["Euro", euroOf(BigInt(account.bal || "0"))],
+    ["Money received", `${formatAmount(flow.received.toString())} ₲`],
+    ["Money spent", `${formatAmount(flow.spent.toString())} ₲`],
+    ["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`],
+  ]);
+  box.append(facts);
+  const head = document.createElement("h2");
+  head.textContent = "Recent activity";
+  box.append(head);
+  if (!lines.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No recent activity.";
+    box.append(empty);
+    return;
+  }
+  const list = document.createElement("table");
+  list.className = "facts-table";
+  lines.forEach((item) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("th");
+    name.scope = "row";
+    const kind = item.op === "deposit" ? "Deposit" : item.op === "withdraw" ? "Withdrawal" : "Transfer";
+    name.textContent = `${formatWhen(item.ts)} · ${kind}`;
+    const cell = document.createElement("td");
+    cell.textContent = `${formatAmount(String(item.applied || item.amount || "0"))} ₲`;
+    row.append(name, cell);
+    list.append(row);
+  });
+  box.append(list);
+}
+
+function printAccountStatement() {
+  const account = state.accounts.find((item) => item.id === viewingAccountId);
+  if (!account) return;
+  fillAccountStatement(account);
+  const box = $("account-statement");
+  if (box) box.hidden = false;
+  document.body.classList.add("print-statement");
+  window.print();
+}
+
 function fillAccountPage(id) {
   const account = state.accounts.find((item) => item.id === id);
   if (!account) {
@@ -5680,8 +5837,7 @@ function fillAccountPage(id) {
     return;
   }
   viewingAccountId = id;
-  const title = $("account-page-title");
-  if (title) title.textContent = account.name;
+  paintAccountName($("account-page-title"), account);
   const balance = $("account-page-balance");
   const euro = $("account-page-euro");
   if (balance) balance.textContent = `${formatFull(account.bal)} ₲`;
@@ -6832,6 +6988,26 @@ function renderGovernment() {
   fillFacts($("tax-session-stats"), [
     ["This session", `${formatAmount((sessionLabel ? taxForSession(sessionLabel) : 0n).toString())} ₲`],
     ["All time", `${formatAmount(taxCollected().toString())} ₲`],
+  ]);
+  let biggest = 0n;
+  paidTaxes().forEach((item) => {
+    const amount = looseBig(item.totals?.invoice || "0") || (looseBig(item.totals?.tax || "0") + looseBig(item.totals?.vat || "0"));
+    if (amount > biggest) biggest = amount;
+  });
+  plays.forEach((play) => {
+    if (play.status !== "out") return;
+    const amount = looseBig(play.tax);
+    if (amount > biggest) biggest = amount;
+  });
+  const sessionCount = sessionChrono().length;
+  const averageTax = sessionCount ? taxCollected() / BigInt(sessionCount) : 0n;
+  const filed = sessionLabel
+    ? taxes.filter((item) => String(item.session || "") === String(sessionLabel)).length
+    : 0;
+  fillFacts($("tax-more-stats"), [
+    ["Biggest single tax payment", `${formatAmount(biggest.toString())} ₲`],
+    ["Average tax per session", sessionCount ? `${formatAmount(averageTax.toString())} ₲` : "No sessions yet"],
+    ["Returns filed this session", String(filed)],
   ]);
   renderTaxBar();
   renderEarnings();
@@ -8933,6 +9109,24 @@ function commitSettings() {
     }
     next.bankLimit = bankLimit;
   }
+  if ($("low-flag")) {
+    const raw = String($("low-flag").value || "").trim();
+    const amount = raw ? moneyText(raw, false) : "0";
+    if (amount == null) {
+      if (bankError) bankError.textContent = "Enter the low balance flag as a whole number of gizbits.";
+      return;
+    }
+    next.lowFlag = amount;
+  }
+  if ($("spend-flag")) {
+    const raw = String($("spend-flag").value || "").trim();
+    const amount = raw ? moneyText(raw, false) : "0";
+    if (amount == null) {
+      if (bankError) bankError.textContent = "Enter the high spend flag as a whole number of gizbits.";
+      return;
+    }
+    next.spendFlag = amount;
+  }
   if ($("mark-rows") && $("mark-rows").childElementCount) {
     if (document.querySelector("[data-skip]")) {
       next.skipInterest = [...document.querySelectorAll("[data-skip]:checked")].map((input) => input.value);
@@ -8963,6 +9157,8 @@ function fillSettings() {
   setGrouped("profit-high", state.settings.profitHigh);
   setGrouped("profit-threshold", state.settings.profitThreshold);
   setGrouped("bank-limit", state.settings.bankLimit);
+  setGrouped("low-flag", state.settings.lowFlag === "0" ? "" : state.settings.lowFlag);
+  setGrouped("spend-flag", state.settings.spendFlag === "0" ? "" : state.settings.spendFlag);
   const terms = $("terms-text");
   if (terms && document.activeElement !== terms) terms.value = state.settings.terms;
   const transferTerms = $("transfer-terms");
@@ -9739,7 +9935,7 @@ if ($("preset-bin")) {
     $("preset-bin").classList.toggle("is-on", presetBin);
   });
 }
-["min-amount", "euro-rate", "vat-rate", "profit-low", "profit-high", "profit-threshold", "gaming-tax", "casino-cut", "bank-limit"].forEach((id) => {
+["min-amount", "euro-rate", "vat-rate", "profit-low", "profit-high", "profit-threshold", "gaming-tax", "casino-cut", "bank-limit", "low-flag", "spend-flag"].forEach((id) => {
   const node = $(id);
   if (!node) return;
   node.addEventListener("input", () => {
@@ -10288,6 +10484,12 @@ if ($("account-page-back")) $("account-page-back").addEventListener("click", () 
 });
 if ($("account-view-pass")) $("account-view-pass").addEventListener("click", () => {
   if (viewingAccountId) openPassword(viewingAccountId);
+});
+if ($("account-print")) $("account-print").addEventListener("click", printAccountStatement);
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("print-statement");
+  const sheet = $("account-statement");
+  if (sheet) sheet.hidden = true;
 });
 if ($("notes-bin")) $("notes-bin").addEventListener("click", () => {
   notesBin = !notesBin;
