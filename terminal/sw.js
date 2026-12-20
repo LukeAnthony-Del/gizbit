@@ -1,4 +1,4 @@
-const CACHE = "gizbit-terminal-v67";
+const CACHE = "gizbit-terminal-v68";
 const ASSETS = [
   "./",
   "index.html",
@@ -27,6 +27,20 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
   );
   self.clients.claim();
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(self.registration.showNotification(data.title || "Gizbit Terminal", {
+    body: data.body || data.message || "Open Gizbit Terminal to see the latest amounts.",
+    tag: data.id || "gizbit-terminal-push",
+    data: { id: data.id || "" },
+  }));
 });
 
 self.addEventListener("fetch", (event) => {

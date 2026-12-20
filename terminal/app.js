@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.44.001";
+const VERSION = "2.45.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -130,6 +130,7 @@ const cloud = (() => {
       deviceKey: CLOUD_DEVICE,
       onMessage: (data) => handleMessage(data),
       onLedger: (text) => takeCloudLedger(text),
+      onBank: (text) => takeCloudBank(text),
       onLink: (on) => {
         if (!cloudOn()) return;
         streamOpen = on;
@@ -154,6 +155,27 @@ function cloudOn() {
 }
 
 // The newest accounts the main phone saved, readable even while the main phone is closed.
+function takeCloudBank(text) {
+  let body = decode(text);
+  if (!body) {
+    try { body = JSON.parse(text); } catch { body = null; }
+  }
+  if (!body || body.kind !== "bank" || !Array.isArray(body.accounts) || !body.accounts.length) return;
+  acceptLedger({
+    v: 1,
+    kind: "ledger",
+    rev: Number.isInteger(body.rev) ? body.rev : 0,
+    ts: Date.now(),
+    accounts: body.accounts,
+    settings: body.settings,
+    requests: Array.isArray(body.requests) ? body.requests : [],
+    plays: Array.isArray(body.plays) ? body.plays : [],
+    replace: Boolean((body.requests && body.requests.length) || (body.plays && body.plays.length)),
+    locked: body.locked,
+    sessionNo: body.sessionNo,
+  });
+}
+
 function takeCloudLedger(text) {
   const body = decode(text);
   if (!body || body.v !== 1) return;
@@ -1166,8 +1188,8 @@ function paintPair() {
   if (!note) return;
   const on = cloudOn();
   if (!cloud) note.textContent = "Pairing needs the newest app files. Close this app, open it again, then try once more.";
-  else if (on) note.textContent = "Paired with the main phone. It stays paired through updates.";
-  else note.textContent = "Not paired yet. On the main phone open Settings, tap Pair phones, then type the code here.";
+  else if (on) note.textContent = "Connected to the shared bank. This phone shows the same amounts as every other device.";
+  else note.textContent = "Connect once: on the main phone open Settings, tap Pair phones, then type the code here.";
   const go = $("pair-go");
   if (go) {
     go.hidden = !cloud;

@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.005";
+const VERSION = "2.54.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -258,6 +258,7 @@ function mirrorData() {
     localStorage.setItem(MIRROR, JSON.stringify(bag));
     saveVaultSnapshot(bag);
     queueCloudArchive();
+    queueCloudBank();
   } catch {
     /* Quota or private mode — primary keys still hold. */
   }
@@ -479,6 +480,9 @@ const cloud = (() => {
         if (body && (body.kind === "ledger" || body.kind === "ledger-restore") && acceptLedgerRestore(body)) {
           recoverCloudHistory().then(() => publishActivity(true)).catch(() => {});
         }
+      },
+      onBank: (text, rev) => {
+        applyServerBank(text, rev);
       },
       onLink: (on) => {
         if (!cloudOn()) return;
@@ -871,11 +875,23 @@ function decode(message) {
   }
 }
 
+function alertClosedPhones(sentence, payload) {
+  const kind = payload && payload.kind;
+  if (!["request", "gaming", "transfer", "tax", "loan-apply", "asset-buy"].includes(kind)) return;
+  fetch(`${NTFY}/${TOPIC}`, {
+    method: "POST",
+    headers: { Title: "Gizbit Network", Priority: "high", Tags: "gizbit" },
+    body: sentence,
+    cache: "no-store",
+  }).catch(() => {});
+}
+
 function publish(sentence, payload) {
   const job = postChain.then(async () => {
     if (cloudOn()) {
       try {
         await cloud.publish(encode(sentence, payload));
+        alertClosedPhones(sentence, payload);
       } catch (err) {
         linkBroken = true;
         paintLink();
@@ -6102,6 +6118,7 @@ function renderGovernment() {
 // Firebase link: the waiting messages arrive one by one through takeLive, then the accounts are announced once.
 async function cloudCatchUp() {
   await cloud.caughtUp();
+  await syncServerBank().catch(() => {});
   await recoverCloudHistory().catch(() => {});
   if (!state.accounts.length) {
     askLedgerRestore();
@@ -6626,7 +6643,8 @@ function collectHistoryLists(rows) {
   const bodies = [];
   (rows || []).forEach((row) => {
     const body = decode(row && row.b);
-    if (body && body.v === 1) bodies.push(body);
+    if (!body || body.v !== 1 || body.kind === "ping" || body.kind === "pong") return;
+    bodies.push(body);
   });
   bodies.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
   bodies.forEach((body) => {
@@ -6701,6 +6719,114 @@ async function saveCloudArchive() {
   } finally {
     archiveBusy = false;
   }
+}
+
+let applyingBank = false;
+let bankTimer = 0;
+
+function parseCloudBag(raw) {
+  if (!raw) return null;
+  if (typeof raw.b === "string") {
+    return decode(raw.b) || (() => { try { return JSON.parse(raw.b); } catch { return null; } })();
+  }
+  return raw;
+}
+
+function bankPayload() {
+  return {
+    v: 1,
+    kind: "bank",
+    rev: state.rev,
+    ts: Date.now(),
+    accounts: state.accounts,
+    settings: state.settings,
+    plays: plays.slice(0, 40),
+    requests: requests.slice(0, 40),
+    taxes: taxes.slice(0, 80),
+    sessions: sessions.slice(0, 40),
+    sessionLive: sessionLive || null,
+    spends: spends.slice(0, 80),
+    activity: activity.slice(0, 40),
+    loans: loans.slice(0, 40),
+    contracts: contracts.slice(0, 40),
+    assets: assets.slice(0, 40),
+    assetBuys: assetBuys.slice(0, 40),
+    locked: terminalLocked,
+    sessionNo: currentSessionLabel(),
+  };
+}
+
+function takeBankList(target, rows, key, limit) {
+  if (!Array.isArray(rows) || !rows.length) return false;
+  const next = rows.filter((item) => item && typeof item.id === "string");
+  if (!next.length) return false;
+  target.splice(0, target.length, ...next);
+  if (limit) target.splice(limit);
+  localStorage.setItem(key, JSON.stringify(target.slice(0, limit || target.length)));
+  return true;
+}
+
+function applyServerBank(text, rev) {
+  const bag = typeof text === "string" ? (decode(text) || (() => { try { return JSON.parse(text); } catch { return null; } })()) : text;
+  if (!bag || bag.kind !== "bank" || !Array.isArray(bag.accounts) || !bag.accounts.length) return false;
+  const bankRev = Number.isInteger(bag.rev) ? bag.rev : (Number(rev) || 0);
+  if (state.accounts.length && bankRev < state.rev) return false;
+  const next = bag.accounts.map(sanitize).filter(Boolean);
+  if (!next.length) return false;
+  applyingBank = true;
+  try {
+    state.accounts = next;
+    if (bag.settings) state.settings = normalizeSettings(bag.settings);
+    state.rev = Math.max(state.rev, bankRev);
+    localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
+    takeBankList(plays, bag.plays, PLAYS, 40);
+    takeBankList(requests, bag.requests, REQUESTS, 40);
+    takeBankList(taxes, bag.taxes, TAXES, 80);
+    takeBankList(sessions, bag.sessions, SESSIONS, 40);
+    takeBankList(spends, bag.spends, SPENDS, 80);
+    takeBankList(activity, bag.activity, ACTIVITY, 40);
+    takeBankList(loans, bag.loans, LOANS, 40);
+    takeBankList(contracts, bag.contracts, CONTRACTS, 40);
+    takeBankList(assets, bag.assets, LISTED, 40);
+    takeBankList(assetBuys, bag.assetBuys, ASSET_BUYS, 40);
+    if (bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+      sessionLive = bag.sessionLive;
+      localStorage.setItem(SESSION, JSON.stringify(sessionLive));
+    }
+    if (typeof bag.locked === "boolean") terminalLocked = bag.locked;
+    mirrorData();
+    try { render(); } catch { /* The bank is saved even if a section cannot paint. */ }
+    return true;
+  } finally {
+    applyingBank = false;
+  }
+}
+
+function queueCloudBank() {
+  if (!cloudOn() || typeof cloud.saveBank !== "function" || applyingBank || allowEmptyAccounts) return;
+  clearTimeout(bankTimer);
+  bankTimer = setTimeout(() => {
+    saveServerBank().catch(() => {});
+  }, 700);
+}
+
+async function saveServerBank() {
+  if (!cloudOn() || typeof cloud.saveBank !== "function" || applyingBank || !state.accounts.length) return false;
+  const bag = bankPayload();
+  await cloud.saveBank(JSON.stringify(bag), bag.rev);
+  saveCloudLedger(ledgerPayload([], ""));
+  return true;
+}
+
+async function syncServerBank() {
+  if (!cloudOn() || typeof cloud.loadBank !== "function") return false;
+  const bag = parseCloudBag(await cloud.loadBank());
+  const bankRev = Number(bag && bag.rev) || 0;
+  if (bag && Array.isArray(bag.accounts) && bag.accounts.length && (!state.accounts.length || bankRev > state.rev)) {
+    return applyServerBank(bag, bankRev);
+  }
+  if (state.accounts.length) await saveServerBank().catch(() => false);
+  return false;
 }
 
 async function recoverCloudHistory() {
@@ -8358,6 +8484,7 @@ $("notify-go").addEventListener("click", async () => {
   }
   const result = await Notification.requestPermission();
   if (result !== "granted") toast("Turn on notifications for Gizbit Network in iPhone Settings, then open the app again.");
+  else toast("Notifications are on. On iPhone, add Gizbit to the Home Screen so alerts can arrive while the app is closed.");
   renderRequests();
 });
 $("incoming").addEventListener("click", () => {
@@ -9372,8 +9499,8 @@ function paintPair() {
   const fresh = Boolean(pairInvite && pairInvite.exp > Date.now());
   if (!cloud) note.textContent = "Pairing needs the newest app files. Tap “Refresh app files” in Settings, then try again.";
   else if (fresh) note.textContent = "On the Terminal phone open Settings and type this code under Pairing. It works for 10 minutes.";
-  else if (on) note.textContent = "These phones are paired. They stay paired through updates.";
-  else note.textContent = "These phones still use the old link. Pair them once and they stay paired through updates.";
+  else if (on) note.textContent = "This phone is connected to the shared bank. Every connected device shows the same amounts.";
+  else note.textContent = "Connect this phone once so it can use the shared bank. After that every device shows the same amounts.";
   const code = $("pair-code");
   if (code) {
     code.hidden = !fresh;

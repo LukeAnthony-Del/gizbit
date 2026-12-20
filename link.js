@@ -33,6 +33,7 @@
   let firstLoad = Promise.resolve();
   let chain = Promise.resolve();
   let ledgerRef = null;
+  let bankRef = null;
   let joinRef = null;
   let retryTimer = 0;
   let pruneTimer = 0;
@@ -300,6 +301,22 @@
         retrySoon();
       });
     }
+    if (opts.onBank) {
+      bankRef = db.ref(path("bank"));
+      const ref = bankRef;
+      ref.on("value", (snap) => {
+        const value = snap.val();
+        if (!value || typeof value.b !== "string") return;
+        try {
+          opts.onBank(value.b, Number(value.rev) || 0);
+        } catch {
+          /* The app keeps the bank copy it already has. */
+        }
+      }, () => {
+        if (bankRef === ref) bankRef = null;
+        retrySoon();
+      });
+    }
     if (opts.prune && !pruneTimer) {
       setTimeout(prune, 20000);
       pruneTimer = setInterval(prune, 60 * 60 * 1000);
@@ -314,6 +331,10 @@
     if (ledgerRef) {
       ledgerRef.off();
       ledgerRef = null;
+    }
+    if (bankRef) {
+      bankRef.off();
+      bankRef = null;
     }
     if (joinRef) {
       joinRef.off();
@@ -333,6 +354,16 @@
       const gone = {};
       snap.forEach((row) => {
         gone[row.key] = null;
+      });
+      if (Object.keys(gone).length) return msgs.update(gone);
+      return null;
+    }).catch(() => {});
+    // Pings are only useful while a phone is listening. Drop the old ones so the saved history stays readable.
+    msgs.orderByChild("t").endAt(serverNow() - 15 * 60 * 1000).limitToFirst(400).once("value").then((snap) => {
+      const gone = {};
+      snap.forEach((row) => {
+        const value = row.val();
+        if (value && noiseMessage(value.b)) gone[row.key] = null;
       });
       if (Object.keys(gone).length) return msgs.update(gone);
       return null;
@@ -385,18 +416,38 @@
     return start().then((ok) => (ok ? firstLoad : null));
   }
 
-  // Every kept message, including ones this phone sent. Pings fill the newest few hundred,
-  // so a short tail misses the casino and tax history that restore needs.
+  function noiseMessage(text) {
+    const raw = String(text || "");
+    if (/"kind"\s*:\s*"(ping|pong)"/.test(raw)) return true;
+    return /^(Still here|Checking accounts)\b/.test(raw.trim());
+  }
+
+  // Useful saved messages only. Pings and pongs are ignored so restore reads the real records.
   function history() {
     if (!paired()) return Promise.resolve([]);
     return ready().then(() => db.ref(path("msgs")).once("value")).then((snap) => {
       const rows = [];
       snap.forEach((child) => {
         const value = child.val();
-        if (value && typeof value.b === "string") rows.push({ b: value.b, t: Number(value.t) || 0 });
+        if (!value || typeof value.b !== "string" || noiseMessage(value.b)) return;
+        rows.push({ b: value.b, t: Number(value.t) || 0 });
       });
       return rows;
     }).catch(() => []);
+  }
+
+  function saveBank(text, rev) {
+    if (!paired() || !text) return Promise.resolve(false);
+    const nextRev = Number(rev) || 0;
+    return ready().then(() => db.ref(path("bank")).transaction((current) => {
+      if (current && Number(current.rev) > nextRev) return;
+      return { b: text, rev: nextRev, t: stamp() };
+    })).then((result) => Boolean(result && result.committed));
+  }
+
+  function loadBank() {
+    if (!paired()) return Promise.resolve(null);
+    return ready().then(() => db.ref(path("bank")).once("value")).then((snap) => snap.val() || null).catch(() => null);
   }
 
   // Full lists that messages do not keep: sessions, tax returns, spends, and the rest.
@@ -530,6 +581,8 @@
     saveArchive,
     loadArchive,
     clearArchive,
+    saveBank,
+    loadBank,
     publish,
     saveLedger,
     invite,

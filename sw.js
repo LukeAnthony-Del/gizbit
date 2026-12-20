@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "100";
+const SHELL = "101";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
@@ -60,6 +60,22 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Gizbit Network";
+  const body = data.body || data.message || "Open Gizbit Network to see the latest amounts.";
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: data.id || "gizbit-push",
+    data: { id: data.id || "" },
+  }));
 });
 
 self.addEventListener("notificationclick", (event) => {
