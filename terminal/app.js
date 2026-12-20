@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.000";
+const VERSION = "2.54.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -672,7 +672,7 @@ function acceptReset(body) {
   forgetBook();
   showLogin();
   $("login-msg").textContent = "The main phone deleted every account.";
-  setTerminalLock(false);
+  setTerminalLock(false, true);
 }
 
 function sanitizeBooks(value) {
@@ -751,6 +751,7 @@ function playVaultLock(locking) {
     audio.pause();
     audio.currentTime = 0;
     audio.playbackRate = locking ? 1 : 1.15;
+    audio.muted = false;
     audio.volume = 1;
   } catch {
     /* The file may still be loading. */
@@ -769,10 +770,10 @@ function playVaultLock(locking) {
   }, locking ? 1600 : 1200);
 }
 
-function setTerminalLock(on) {
+function setTerminalLock(on, silent) {
   const wasLocked = localStorage.getItem("gizbit-term-locked") === "1";
   localStorage.setItem("gizbit-term-locked", on ? "1" : "0");
-  if (setTerminalLock.armed && wasLocked !== on) playVaultLock(on);
+  if (!silent && setTerminalLock.armed && wasLocked !== on) playVaultLock(on);
   const node = $("term-lock");
   if (!node) return;
   window.clearTimeout(setTerminalLock.timer);
@@ -977,7 +978,7 @@ function markRepliesSeen() {
 }
 
 function acceptLedger(body) {
-  if (body && typeof body.locked === "boolean") setTerminalLock(body.locked);
+  if (body && typeof body.locked === "boolean") setTerminalLock(body.locked, true);
   if (body && Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
   else if (body && body.settings && Array.isArray(body.settings.lockedAccounts)) setLockedAccounts(body.settings.lockedAccounts);
   if (!body || !Array.isArray(body.accounts) || !body.accounts.length) return;
@@ -2193,35 +2194,33 @@ function playSuccess() {
 }
 
 function unlockSound() {
+  if (unlockSound.done) return;
+  unlockSound.done = true;
   const audio = $("success-sound");
   const vault = $("vault-lock-sound");
   const ctx = audioContext();
   if (ctx && ctx.state === "suspended") ctx.resume();
   loadSound();
-  if (vault && vault.paused) {
-    vault.muted = false;
-    vault.volume = 0.01;
-    const primed = vault.play();
-    if (primed) {
-      primed.then(() => {
-        if (vault.volume > 0.01) return;
-        vault.pause();
-        vault.currentTime = 0;
-        vault.volume = 1;
-      }).catch(() => {
-        vault.volume = 1;
-      });
+  [audio, vault].forEach((clip) => {
+    if (!clip) return;
+    clip.muted = true;
+    clip.volume = 0;
+    const played = clip.play();
+    if (!played) {
+      clip.muted = false;
+      clip.volume = 1;
+      return;
     }
-  }
-  audio.muted = false;
-  audio.volume = 0.01;
-  const played = audio.play();
-  if (!played) return;
-  played.then(() => {
-    audio.pause();
-    audio.currentTime = 0;
-    audio.volume = 1;
-  }).catch(() => {});
+    played.then(() => {
+      clip.pause();
+      clip.currentTime = 0;
+      clip.muted = false;
+      clip.volume = 1;
+    }).catch(() => {
+      clip.muted = false;
+      clip.volume = 1;
+    });
+  });
 }
 
 function waitForLiveLedger(before, ms) {
@@ -5228,7 +5227,7 @@ stopOverscroll($("main"));
 lockGestures();
 setupInstall();
 refreshStatus();
-setTerminalLock(localStorage.getItem("gizbit-term-locked") === "1");
+setTerminalLock(localStorage.getItem("gizbit-term-locked") === "1", true);
 setTerminalLock.armed = true;
 document.querySelectorAll(".ver").forEach((node) => {
   node.textContent = VERSION;
