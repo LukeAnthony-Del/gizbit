@@ -742,6 +742,17 @@ body.gov-theme #gov-centre-tabs {
 .pair-code[hidden] { display: none; }
 .end-now { min-height: 56px; font-size: 20px; font-weight: 800; }
 #end-earlier-open { width: 100%; margin-top: 10px; }
+.end-cancel { width: 100%; margin-top: 10px; min-height: 36px; font-size: 14px; }
+.note-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.note-card strong { font-size: 15px; }
+.note-card time { color: var(--muted); font-size: 12px; }
+.note-card p { margin: 0; white-space: pre-wrap; }
+.note-card.is-new { box-shadow: inset 3px 0 0 var(--navy); padding-left: 10px; }
 .end-earlier-box { margin-top: 12px; display: grid; gap: 10px; }
 .tax-files { display: grid; gap: 12px; }
 .tax-swipe { border: 1px solid var(--line); border-radius: 14px; background: #fff; }

@@ -13,6 +13,7 @@ const SESSION = "gizbit-session";
 const SESSION_GONE = "gizbit-sessions-gone";
 const INTEREST = "gizbit-interest";
 const INTEREST_MS = 5 * 60 * 60 * 1000;
+const NOTES = "gizbit-notes";
 const LISTED = "gizbit-assets";
 const ASSET_BUYS = "gizbit-asset-buys";
 const PLAYS = "gizbit-gaming";
@@ -32,7 +33,7 @@ const MAX = 10n ** 18n;
 const BILLION = 1000000000n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION, SESSION_GONE,
-  INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
+  INTEREST, NOTES, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
   LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
 // The Firebase pair. It goes into backups, but "Delete everything" keeps it so the Terminal still hears the reset.
@@ -54,7 +55,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.55.000";
+const VERSION = "2.56.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -362,6 +363,7 @@ let auctionTimer = 0;
 let auctionWinner = null;
 let auctionLukeInk = [];
 let auctionBuyerInk = [];
+const notes = loadList(NOTES);
 const loans = loadList(LOANS);
 const contracts = loadList(CONTRACTS);
 const sessions = loadList(SESSIONS);
@@ -436,7 +438,30 @@ function markDebtsSeen() {
 }
 
 function buzz(ms) {
-  if (typeof navigator.vibrate === "function") navigator.vibrate(ms || 16);
+  const duration = Math.max(36, Number(ms) || 36);
+  let shook = false;
+  try {
+    if (typeof navigator.vibrate === "function") shook = navigator.vibrate(duration) === true;
+  } catch {
+    shook = false;
+  }
+  if (shook) return;
+  try {
+    let tick = document.getElementById("haptic-tick");
+    if (!tick) {
+      tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.id = "haptic-tick";
+      tick.setAttribute("switch", "");
+      tick.setAttribute("aria-hidden", "true");
+      tick.tabIndex = -1;
+      tick.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-20px;bottom:0";
+      document.body.appendChild(tick);
+    }
+    tick.click();
+  } catch {
+    /* Some phones only allow a short tap vibration. */
+  }
 }
 
 function spendByCategory() {
@@ -1197,8 +1222,18 @@ function playPing() {
   osc.stop(now + 0.12);
 }
 
-function toast() {
+function toast(text) {
   playPing();
+  const node = $("toast");
+  if (!node || !text) return;
+  node.textContent = text;
+  node.hidden = false;
+  node.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    node.hidden = true;
+    node.style.display = "";
+  }, 2800);
 }
 
 function showBanner(text, dest) {
@@ -3668,9 +3703,9 @@ function settleContract(id) {
 function render() {
   [
     renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
-    fillTaxAccount, fillGamingAccount, fillInterestAccount,
-    () => fillMarkRows(false), paintSessions, renderInterestRows, renderResort,
-    renderLoans, fillLoanAccount, paintTabBadges, sweepNotifications,
+    fillTaxAccount, fillGamingAccount,
+    () => fillMarkRows(false), paintSessions, renderResort,
+    paintTabBadges, sweepNotifications, renderNotes,
   ].forEach((paint) => {
     try { paint(); } catch (err) { console.error(err); }
   });
@@ -3872,7 +3907,7 @@ async function handleMessage(data, bucket) {
     return;
   }
   if (body.kind === "ledger-ask") return;
-  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "call", "loan-apply", "loan-pay", "tx"].includes(body.kind)) {
+  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx"].includes(body.kind)) {
     lastHear = Date.now();
     paintLink();
   }
@@ -3917,16 +3952,12 @@ async function handleMessage(data, bucket) {
     takeAssetBuy(body);
     return;
   }
-  if (body.kind === "call") {
-    takeCall(body);
+  if (body.kind === "note") {
+    takeNote(body);
     return;
   }
-  if (body.kind === "loan-apply") {
-    takeLoanApply(body);
-    return;
-  }
-  if (body.kind === "loan-pay") {
-    takeLoanPay(body);
+  if (body.kind === "loan-apply" || body.kind === "loan-pay") {
+    if (body.id) publishReject(body.id, "Loans are no longer available.");
     return;
   }
   if (body.kind === "tx") {
@@ -4577,9 +4608,11 @@ function openAssetDetail(id) {
   if (editForm) editForm.hidden = !assetEdit;
   table.hidden = assetEdit;
   if (assetEdit) {
+    const nameField = $("asset-edit-name");
     const note = $("asset-edit-note");
     const price = $("asset-edit-price");
     const error = $("asset-edit-error");
+    if (nameField) nameField.value = item.name || "";
     if (note) note.value = item.note || "";
     if (price) price.value = formatFull(item.price || "0");
     if (error) error.textContent = "";
@@ -4627,12 +4660,18 @@ function saveAssetEdit(event) {
   const error = $("asset-edit-error");
   if (!item || !error) return;
   error.textContent = "";
+  const name = ($("asset-edit-name")?.value || "").trim().slice(0, 40);
   const note = $("asset-edit-note").value.trim().slice(0, 200);
   const price = readAssetPrice($("asset-edit-price").value);
+  if (!name) {
+    error.textContent = "Enter the asset name.";
+    return;
+  }
   if (price == null || price === "") {
     error.textContent = "Enter 0 gizbits or at least 1 billion.";
     return;
   }
+  item.name = name;
   item.note = note;
   item.price = price;
   saveAssets();
@@ -5188,6 +5227,145 @@ function renderSpendArchive() {
     swipe.append(actions, open);
     list.append(swipe);
   });
+}
+
+function addFundSlice(map, accountId, name, amount) {
+  if (amount <= 0n) return;
+  const key = accountId || name || "Account";
+  const current = map.get(key) || { name: name || "Account", amount: 0n };
+  current.amount += amount;
+  if (name) current.name = name;
+  map.set(key, current);
+}
+
+function fundSlices() {
+  const map = new Map();
+  taxSlices("total").forEach((slice) => addFundSlice(map, slice.accountId || slice.name, slice.name, slice.amount));
+  assets.forEach((item) => {
+    if (!item || !item.claimed) return;
+    addFundSlice(map, item.ownerId || item.owner, item.owner || "Account", saleAmount(item.paid || item.price));
+  });
+  assetBuys.forEach((item) => {
+    if (!item || item.status !== "done") return;
+    if (item.assetId && assets.some((asset) => asset.id === item.assetId && asset.claimed)) return;
+    addFundSlice(map, item.accountId, item.name, saleAmount(item.amount));
+  });
+  return [...map.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+}
+
+function openFundsSplit() {
+  const slices = fundSlices();
+  const pie = $("funds-pie");
+  const key = $("funds-pie-key");
+  const empty = $("funds-pie-empty");
+  if (!pie || !key || !empty) return;
+  key.replaceChildren();
+  if (!slices.length) {
+    pie.hidden = true;
+    empty.hidden = false;
+    setSide("funds-split", true);
+    return;
+  }
+  empty.hidden = true;
+  pie.hidden = false;
+  const percents = sharePercents(slices.map((slice) => slice.amount));
+  let cursor = 0;
+  const stops = [];
+  slices.forEach((slice, index) => {
+    const color = TAX_COLORS[index % TAX_COLORS.length];
+    const next = cursor + percents[index];
+    stops.push(`${color} ${cursor}% ${next}%`);
+    cursor = next;
+    const row = document.createElement("p");
+    const swatch = document.createElement("i");
+    swatch.style.background = color;
+    const label = document.createElement("span");
+    label.textContent = withColon(slice.name);
+    const share = document.createElement("strong");
+    share.textContent = `${formatAmount(slice.amount.toString())} ₲ · ${percents[index]}%`;
+    row.append(swatch, label, share);
+    key.append(row);
+  });
+  pie.style.background = `conic-gradient(${stops.join(", ")})`;
+  setSide("funds-split", true);
+}
+
+function cleanNote(item) {
+  if (!item || typeof item.id !== "string" || !/^[\w-]{8,}$/.test(item.id)) return null;
+  const text = String(item.text || "").trim().slice(0, 280);
+  if (!text) return null;
+  return {
+    id: item.id,
+    text,
+    anonymous: item.anonymous === true,
+    accountId: typeof item.accountId === "string" ? item.accountId : "",
+    name: String(item.name || "").slice(0, 40),
+    ts: Number(item.ts) || Date.now(),
+    seen: item.seen === true,
+  };
+}
+
+function saveNotes() {
+  localStorage.setItem(NOTES, JSON.stringify(notes.slice(0, 80)));
+  mirrorData();
+}
+
+function takeNote(body) {
+  if (!body || typeof body.id !== "string" || !remember(body.id)) return;
+  const account = state.accounts.find((item) => item.id === body.accountId);
+  const text = String(body.text || "").trim().slice(0, 280);
+  if (!account || body.ph !== account.ph || !text) {
+    if (body.id) publishReject(body.id, account ? "The password did not match." : "That account was removed.");
+    return;
+  }
+  notes.unshift(cleanNote({
+    id: body.id,
+    text,
+    anonymous: body.anonymous === true,
+    accountId: account.id,
+    name: account.name,
+    ts: Date.now(),
+    seen: false,
+  }));
+  notes.splice(80);
+  saveNotes();
+  renderNotes();
+  showBanner(body.anonymous === true ? "Anonymous message" : `${account.name} sent a message`, "notes");
+}
+
+function renderNotes() {
+  const list = $("notes-list");
+  const empty = $("notes-empty");
+  const label = $("notes-label");
+  const unread = notes.filter((item) => item && !item.seen).length;
+  if (label) label.textContent = unread ? `Messages (${unread})` : "Messages";
+  if (!list || !empty) return;
+  list.replaceChildren();
+  empty.hidden = notes.length > 0;
+  notes.forEach((item) => {
+    const row = cleanNote(item);
+    if (!row) return;
+    const card = document.createElement("article");
+    card.className = row.seen ? "note-card" : "note-card is-new";
+    const who = document.createElement("strong");
+    who.textContent = row.anonymous ? "Anonymous" : (row.name || "Account");
+    const when = document.createElement("time");
+    when.dateTime = new Date(row.ts).toISOString();
+    when.textContent = formatWhen(row.ts);
+    const text = document.createElement("p");
+    text.textContent = row.text;
+    card.append(who, when, text);
+    list.append(card);
+  });
+}
+
+function openNotes() {
+  notes.forEach((item) => {
+    if (item) item.seen = true;
+  });
+  saveNotes();
+  renderNotes();
+  setSide("notes-page", true);
 }
 
 function renderFunds() {
@@ -7853,11 +8031,33 @@ function renderRequests() {
     list.append(li);
   });
   const notify = $("notify-go");
-  if (!("Notification" in window) || Notification.permission === "granted") {
-    notify.hidden = true;
-  } else {
-    notify.hidden = false;
-    notify.textContent = Notification.permission === "denied" ? "Notifications are blocked in iPhone Settings" : "Turn on notifications";
+  if (notify) {
+    let label = notify.querySelector("span");
+    if (!label) {
+      notify.replaceChildren();
+      label = document.createElement("span");
+      const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      chevron.setAttribute("class", "settings-chevron");
+      chevron.setAttribute("viewBox", "0 0 24 24");
+      chevron.setAttribute("width", "18");
+      chevron.setAttribute("height", "18");
+      chevron.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "M9 6l6 6-6 6");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "2.4");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      chevron.append(path);
+      notify.append(label, chevron);
+    }
+    if (!("Notification" in window) || Notification.permission === "granted") {
+      notify.hidden = true;
+    } else {
+      notify.hidden = false;
+      label.textContent = Notification.permission === "denied" ? "Notifications are blocked in iPhone Settings" : "Turn on notifications";
+    }
   }
   sweepNotifications();
 }
@@ -8783,6 +8983,11 @@ $("incoming").addEventListener("click", () => {
     renderGovernment();
     return;
   }
+  if (dest === "notes") {
+    showTab("settings");
+    openNotes();
+    return;
+  }
   showTab("moves");
 });
 $("review-no").addEventListener("click", closeReview);
@@ -8816,6 +9021,8 @@ function deleteEverything() {
   spends.splice(0, spends.length);
   localStorage.removeItem(SPENDS);
   loans.splice(0, loans.length);
+  notes.splice(0, notes.length);
+  localStorage.removeItem(NOTES);
   contracts.splice(0, contracts.length);
   localStorage.removeItem(LOANS);
   localStorage.removeItem(CONTRACTS);
@@ -9068,19 +9275,17 @@ if ($("preset-bin")) {
 let tapPress = null;
 document.addEventListener("pointerdown", (event) => {
   const node = event.target && event.target.closest ? event.target : event.target && event.target.parentElement;
-  const hit = node && node.closest ? node.closest("button") : null;
+  const hit = node && node.closest ? node.closest("button, .settings-row, .tabs button") : null;
   if (!hit || hit.disabled) {
     tapPress = null;
     return;
   }
   tapPress = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  buzz(36);
 }, true);
 document.addEventListener("pointerup", (event) => {
   if (!tapPress || event.pointerId !== tapPress.id) return;
-  const moved = Math.hypot(event.clientX - tapPress.x, event.clientY - tapPress.y);
   tapPress = null;
-  if (moved > 12) return;
-  buzz(16);
 }, true);
 document.addEventListener("pointercancel", () => {
   tapPress = null;
@@ -9316,6 +9521,7 @@ $("session-books-go").addEventListener("click", openSessionBooks);
 $("books-back").addEventListener("click", () => setSide("session-books", false));
 $("end-session").addEventListener("click", openEndSessionSheet);
 if ($("end-now")) $("end-now").addEventListener("click", endSession);
+if ($("end-session-cancel")) $("end-session-cancel").addEventListener("click", closeEndSessionSheet);
 if ($("end-earlier-open")) $("end-earlier-open").addEventListener("click", () => {
   const box = $("end-earlier-box");
   if (box) box.hidden = !box.hidden;
@@ -9581,23 +9787,6 @@ function takeCall(body) {
   }
 }
 
-$("call-answer").addEventListener("click", answerCall);
-$("call-decline").addEventListener("click", () => {
-  const id = callId;
-  endNetworkCall(false);
-  if (id) publish("Call declined", { v: 1, kind: "call", from: "network", phase: "decline", id, ts: Date.now() }).catch(() => {});
-});
-$("call-hangup").addEventListener("click", () => endNetworkCall(true));
-document.addEventListener("pointerdown", () => {
-  const audio = $("ringtone");
-  if (!audio) return;
-  audio.muted = true;
-  audio.play().then(() => {
-    audio.pause();
-    audio.currentTime = 0;
-    audio.muted = false;
-  }).catch(() => {});
-}, { once: true });
 $("lock-go").addEventListener("click", () => {
   openSetting("set-lock");
   paintLock();
@@ -9606,6 +9795,10 @@ $("lock-go").addEventListener("click", () => {
 if ($("lock-phone")) $("lock-phone").addEventListener("click", () => setPhoneLock(!terminalLocked));
 $("tax-collected").addEventListener("click", () => openTaxSplit("total"));
 $("tax-split-back").addEventListener("click", () => setSide("tax-split", false));
+if ($("gov-funds")) $("gov-funds").addEventListener("click", openFundsSplit);
+if ($("funds-split-back")) $("funds-split-back").addEventListener("click", () => setSide("funds-split", false));
+if ($("open-notes")) $("open-notes").addEventListener("click", openNotes);
+if ($("notes-back")) $("notes-back").addEventListener("click", () => setSide("notes-page", false));
 if ($("tax-tab-income")) $("tax-tab-income").addEventListener("click", () => {
   taxPane = "income";
   renderGovernment();

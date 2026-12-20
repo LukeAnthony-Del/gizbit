@@ -1,4 +1,4 @@
-const CACHE = "gizbit-terminal-v70";
+const CACHE = "gizbit-terminal-v71";
 const ASSETS = [
   "./",
   "index.html",
@@ -60,7 +60,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   const freshUrl = new URL(event.request.url);
-  freshUrl.searchParams.set("gv", "58");
+  freshUrl.searchParams.set("gv", "71");
   event.respondWith((async () => {
     const cached = await caches.match(event.request);
     const network = fetch(new Request(freshUrl, { cache: "no-store" })).then((response) => {

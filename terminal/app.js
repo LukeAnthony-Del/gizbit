@@ -22,7 +22,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.46.000";
+const VERSION = "2.47.000";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -578,6 +578,33 @@ function setLink(on) {
   mark.setAttribute("aria-label", on ? "Connected" : "Not connected");
 }
 
+function buzz(ms) {
+  const duration = Math.max(36, Number(ms) || 36);
+  let shook = false;
+  try {
+    if (typeof navigator.vibrate === "function") shook = navigator.vibrate(duration) === true;
+  } catch {
+    shook = false;
+  }
+  if (shook) return;
+  try {
+    let tick = document.getElementById("haptic-tick");
+    if (!tick) {
+      tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.id = "haptic-tick";
+      tick.setAttribute("switch", "");
+      tick.setAttribute("aria-hidden", "true");
+      tick.tabIndex = -1;
+      tick.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-20px;bottom:0";
+      document.body.appendChild(tick);
+    }
+    tick.click();
+  } catch {
+    /* Some phones only allow a short tap vibration. */
+  }
+}
+
 function toast(text) {
   const node = $("toast");
   node.textContent = text;
@@ -587,6 +614,13 @@ function toast(text) {
     node.hidden = true;
   }, 2800);
 }
+
+document.addEventListener("pointerdown", (event) => {
+  const node = event.target && event.target.closest ? event.target : event.target && event.target.parentElement;
+  const hit = node && node.closest ? node.closest("button") : null;
+  if (!hit || hit.disabled) return;
+  buzz(36);
+}, true);
 
 function refreshStatus() {
   const heard = !linkBroken && lastPong > 0 && Date.now() - lastPong < 90000;
@@ -1879,7 +1913,7 @@ function showHome() {
   const stage = $("stage");
   stage.classList.remove("is-side");
   stage.scrollLeft = 0;
-  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game"].forEach((name) => {
+  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note"].forEach((name) => {
     const pane = $(`${name}-pane`);
     if (pane) pane.classList.remove("is-front");
   });
@@ -1892,7 +1926,7 @@ function showHome() {
 
 function showSide(name) {
   const stage = $("stage");
-  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game"].forEach((paneName) => {
+  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note"].forEach((paneName) => {
     const pane = $(`${paneName}-pane`);
     if (pane) pane.classList.toggle("is-front", paneName === name);
   });
@@ -2678,19 +2712,6 @@ function lockGestures() {
 function setupInstall() {
   const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   if (standalone) document.body.classList.add("standalone");
-  let deferred = null;
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    deferred = event;
-    $("install-go").hidden = false;
-  });
-  $("install-go").addEventListener("click", async () => {
-    if (!deferred) return;
-    deferred.prompt();
-    await deferred.userChoice;
-    deferred = null;
-    $("install-go").hidden = true;
-  });
 }
 
 if ($("open-settings")) {
@@ -4067,10 +4088,10 @@ $("gov-back").addEventListener("click", () => showHome());
 $("gov-dash").addEventListener("click", () => showGovTab("dash"));
 $("gov-taxes").addEventListener("click", () => showGovTab("taxes"));
 if ($("listed-request")) $("listed-request").addEventListener("click", requestListed);
-$("listed-close").addEventListener("click", () => {
+if ($("listed-close")) $("listed-close").addEventListener("click", () => {
   $("listed-sheet").hidden = true;
 });
-$("listed-sheet").addEventListener("click", (event) => {
+if ($("listed-sheet")) $("listed-sheet").addEventListener("click", (event) => {
   if (event.target === $("listed-sheet")) $("listed-sheet").hidden = true;
 });
 $("gov-plus").addEventListener("click", () => openTaxForm());
@@ -4626,9 +4647,54 @@ async function payLoan() {
   }
 }
 
-$("call-out-hang").addEventListener("click", () => closeTerminalCall(true));
-$("ring-ok").addEventListener("click", () => {
-  $("ring").hidden = true;
+if ($("open-note")) $("open-note").addEventListener("click", () => {
+  const text = $("note-text");
+  const anon = $("note-anon");
+  const msg = $("note-msg");
+  if (text) text.value = "";
+  if (anon) anon.checked = false;
+  if (msg) msg.textContent = "";
+  showSide("note");
+});
+if ($("note-back")) $("note-back").addEventListener("click", () => showHome());
+if ($("note-anon")) $("note-anon").addEventListener("change", () => {
+  const label = $("note-anon-label");
+  if (label) label.textContent = $("note-anon").checked ? "Anonymous" : "Named";
+});
+if ($("note-send")) $("note-send").addEventListener("click", async () => {
+  const msg = $("note-msg");
+  const account = currentAccount();
+  const text = ($("note-text")?.value || "").trim().slice(0, 280);
+  if (msg) msg.textContent = "";
+  if (!account || !sessionPh) {
+    if (msg) msg.textContent = "Log in first.";
+    return;
+  }
+  if (!text) {
+    if (msg) msg.textContent = "Type a message first.";
+    return;
+  }
+  const button = $("note-send");
+  if (button) button.disabled = true;
+  try {
+    await publish($("note-anon")?.checked ? "Anonymous message" : `${account.name} sent a message`, {
+      v: 1,
+      kind: "note",
+      id: uid(),
+      accountId: account.id,
+      ph: sessionPh,
+      text,
+      anonymous: $("note-anon")?.checked === true,
+      ts: Date.now(),
+    });
+    if ($("note-text")) $("note-text").value = "";
+    toast("Message sent");
+    showHome();
+  } catch {
+    if (msg) msg.textContent = "Couldn't reach the network. Try again.";
+  } finally {
+    if (button) button.disabled = false;
+  }
 });
 $("done-ok").addEventListener("click", () => {
   $("done").hidden = true;
