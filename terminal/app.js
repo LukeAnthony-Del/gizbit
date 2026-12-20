@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.001";
+const VERSION = "2.54.002";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2261,36 +2261,6 @@ function waitForAccount(ph, before, ms) {
   });
 }
 
-function showDoneReceipt(item, title) {
-  $("done-title").textContent = title;
-  const body = $("done-body");
-  if (body) {
-    body.replaceChildren();
-    if (item) {
-      const account = (ledger?.accounts || []).find((row) => row.id === item.accountId) || currentAccount();
-      const kind = item.op === "withdraw" ? "Withdrawal" : item.op === "deposit" ? "Deposit" : "Transfer";
-      [
-        ["Account", item.name || account?.name || ""],
-        ["Type", kind],
-        ["Amount", `${formatAmount(item.applied || item.amount || "0")} ₲`],
-        ["Balance", account ? `${formatAmount(account.bal)} ₲` : ""],
-        ["Time", `${formatDate(item.ts || Date.now())}, ${formatClock(item.ts || Date.now())}`],
-      ].forEach(([label, value]) => {
-        const row = document.createElement("tr");
-        const name = document.createElement("th");
-        name.scope = "row";
-        name.textContent = label.endsWith(":") ? label : `${label}:`;
-        const cell = document.createElement("td");
-        cell.textContent = value;
-        row.append(name, cell);
-        body.append(row);
-      });
-      body.hidden = false;
-    } else body.hidden = true;
-  }
-  $("done").hidden = false;
-}
-
 function finishExchange(id, status) {
   if (!id || id !== pendingExchangeId || !status || status === "pending") return;
   const found = (ledger?.requests || []).find((item) => item.id === id);
@@ -2306,8 +2276,6 @@ function finishExchange(id, status) {
   showHome();
   renderBank();
   playSuccess();
-  const title = found?.op === "withdraw" ? "Withdrawal receipt" : found?.op === "deposit" ? "Deposit receipt" : "Successfully exchanged";
-  showDoneReceipt(found, title);
 }
 
 function checkExchangeResult() {
@@ -2420,7 +2388,6 @@ function checkSendResult() {
   showHome();
   renderBank();
   playSuccess();
-  showDoneReceipt(found, "Gizbits transferred");
 }
 
 async function sendGizbits() {
@@ -5214,9 +5181,6 @@ if ($("note-send")) $("note-send").addEventListener("click", async () => {
   } finally {
     if (button) button.disabled = false;
   }
-});
-$("done-ok").addEventListener("click", () => {
-  $("done").hidden = true;
 });
 if ($("reply-ok")) $("reply-ok").addEventListener("click", () => {
   markRepliesSeen();
