@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.67.000";
+const VERSION = "2.67.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -4774,10 +4774,16 @@ function openAssetDetail(id) {
       lukeReport.type = "button";
       lukeReport.id = "asset-detail-luke-sign-report";
       lukeReport.className = "sign-report";
+      const lukeHead = document.createElement("div");
+      lukeHead.className = "sign-head-row";
+      const lukeLabel = document.createElement("p");
+      lukeLabel.className = "tax-kicker";
+      lukeLabel.textContent = "Luke signature";
+      lukeHead.append(lukeLabel, lukeReport);
       lukePad = document.createElement("canvas");
       lukePad.id = "asset-detail-luke-sign";
       lukePad.className = "sign-view";
-      pad.after(lukeReport, lukePad);
+      pad.after(lukeHead, lukePad);
     }
     if (lukePad) {
       lukePad.hidden = false;
@@ -5874,7 +5880,10 @@ function fillAccountStatement(account) {
   const when = document.createElement("p");
   when.className = "exchange-print-when";
   when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
-  box.append(title, when);
+  const balance = document.createElement("p");
+  balance.className = "statement-balance";
+  balance.textContent = `Current balance: ${formatFull(account.bal)} GZBT`;
+  box.append(title, when, balance);
   const facts = document.createElement("table");
   facts.className = "exchange-print-table statement-facts";
   const factHead = document.createElement("tr");
@@ -5975,7 +5984,7 @@ function appendPrintDays(box, lines) {
     const table = document.createElement("table");
     table.className = "exchange-print-table";
     const header = document.createElement("tr");
-    ["When", "Type", "From", "To", "Amount", "Received", "Note", "Status", "Signature"].forEach((label) => {
+    ["When", "Type", "From", "To", "Amount", "Note", "Status", "Signature"].forEach((label) => {
       const cell = document.createElement("th");
       cell.textContent = withColon(label);
       header.append(cell);
@@ -5989,7 +5998,6 @@ function appendPrintDays(box, lines) {
         exchangePrintFrom(item),
         exchangePrintTo(item),
         `${formatFull(item.amount || "0")} GZBT`,
-        `${formatFull(item.applied || item.amount || "0")} GZBT`,
         exchangeMemo(item) || "—",
         exchangePrintStatus(item),
       ].forEach((value) => {
@@ -7835,7 +7843,7 @@ function openPassword(id) {
   $("pass-sheet").hidden = false;
 }
 
-const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
+const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
 
 function lukeAccountId() {
   const luke = state.accounts.find((account) => account.name === "Luke Anthony");
@@ -8898,25 +8906,37 @@ function fillPlaySheet(id) {
     body.append(label, save);
     const strokes = cleanSign(play.sign);
     if (strokes.length) {
+      const head = document.createElement("div");
+      head.className = "sign-head-row";
+      const label = document.createElement("p");
+      label.className = "tax-kicker";
+      label.textContent = "Signature";
       const report = document.createElement("button");
       report.type = "button";
       report.className = "sign-report";
       paintSignReport(report, play.accountId || "", true);
+      head.append(label, report);
       const canvas = document.createElement("canvas");
       canvas.className = "sign-view";
-      body.append(report, canvas);
+      body.append(head, canvas);
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   } else if (play.status === "out") {
     const strokes = cleanSign(play.sign);
     if (strokes.length) {
+      const head = document.createElement("div");
+      head.className = "sign-head-row";
+      const label = document.createElement("p");
+      label.className = "tax-kicker";
+      label.textContent = "Signature";
       const report = document.createElement("button");
       report.type = "button";
       report.className = "sign-report";
       paintSignReport(report, play.accountId || "", true);
+      head.append(label, report);
       const canvas = document.createElement("canvas");
       canvas.className = "sign-view";
-      body.append(report, canvas);
+      body.append(head, canvas);
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   }

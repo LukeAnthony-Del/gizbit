@@ -1230,18 +1230,28 @@ h1 {
   min-height: 36px;
   padding: 0 10px;
 }
+.sign-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sign-head-row h2 { margin: 0; }
 .sign-report {
-  justify-self: start;
+  justify-self: end;
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   background: #f8e8e8;
   color: #8e3a3a;
   font-weight: 700;
-  min-height: 36px;
-  padding: 0 10px;
+  font-size: 10px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0 6px;
 }
 .sign-report.is-on { background: #8e3a3a; color: #fff; }
 .sign-view {

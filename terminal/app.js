@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.56.000";
+const VERSION = "2.56.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1944,7 +1944,7 @@ function drawSignature(canvas, strokes) {
 
 const SIGN_REPORTS = "gizbit-terminal-sign-reports";
 const SIGN_SEEN = "gizbit-terminal-sign-seen";
-const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
+const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
 
 function loadIdStore(key) {
   try {

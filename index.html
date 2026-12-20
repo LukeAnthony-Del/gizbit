@@ -401,8 +401,10 @@
         <div class="archive-body">
           <table id="gaming-tax-who" class="facts-table gov-detail"></table>
           <table id="gaming-tax-money" class="facts-table gov-detail"></table>
-          <p class="tax-kicker">Cash-in signature</p>
-          <button type="button" id="gaming-tax-sign-report" class="sign-report" hidden>Report</button>
+          <div class="sign-head-row">
+            <p class="tax-kicker">Cash-in signature</p>
+            <button type="button" id="gaming-tax-sign-report" class="sign-report" hidden>Report</button>
+          </div>
           <p id="gaming-tax-sign-empty" class="quiet">No signature was saved for that cash in.</p>
           <canvas id="gaming-tax-sign" class="sign-view" hidden></canvas>
         </div>
@@ -728,8 +730,10 @@
           </div>
           <p id="tax-sheet-msg" class="error" role="status"></p>
           <div id="tax-review-sign" hidden>
-            <p class="tax-kicker">Filer signature</p>
-            <button type="button" id="tax-review-sign-report" class="sign-report" hidden>Report</button>
+            <div class="sign-head-row">
+              <p class="tax-kicker">Filer signature</p>
+              <button type="button" id="tax-review-sign-report" class="sign-report" hidden>Report</button>
+            </div>
             <canvas id="tax-review-view" class="sign-view"></canvas>
             <p id="tax-review-sign-empty" class="quiet" hidden>No signature was filed.</p>
             <button type="button" id="tax-review-approve-sign" class="btn">Approve signature</button>
@@ -794,7 +798,10 @@
           <button type="submit" class="btn">Save</button>
         </form>
         <p id="asset-detail-sign-empty" class="quiet" hidden>No signatures saved for this asset.</p>
-        <button type="button" id="asset-detail-sign-report" class="sign-report" hidden>Report</button>
+        <div class="sign-head-row">
+          <p class="tax-kicker">Buyer signature</p>
+          <button type="button" id="asset-detail-sign-report" class="sign-report" hidden>Report</button>
+        </div>
         <canvas id="asset-detail-sign" class="sign-view" hidden></canvas>
         <button type="button" id="asset-assign-go" class="btn" hidden>Assign</button>
         <button type="button" id="asset-transfer-go" class="btn" hidden>Transfer to another account</button>
@@ -889,7 +896,10 @@
       <div class="archive-body">
         <table class="facts-table play-table" id="spend-view-table"></table>
         <p id="spend-view-sign-empty" class="quiet" hidden>No signature was saved for this expense.</p>
-        <button type="button" id="spend-view-sign-report" class="sign-report" hidden>Report</button>
+        <div class="sign-head-row">
+          <p class="tax-kicker">Signature</p>
+          <button type="button" id="spend-view-sign-report" class="sign-report" hidden>Report</button>
+        </div>
         <canvas id="spend-view-sign-pad" class="sign-view" hidden></canvas>
       </div>
     </section>
@@ -973,8 +983,10 @@
 
     <div id="sign-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
-        <h2 id="sign-title">Signature</h2>
-        <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
+        <div class="sign-head-row">
+          <h2 id="sign-title">Signature</h2>
+          <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
+        </div>
         <canvas id="sign-view" class="sign-view"></canvas>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
         <button type="button" id="sign-close" class="btn">Close</button>

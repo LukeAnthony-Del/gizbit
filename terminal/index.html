@@ -623,8 +623,10 @@
 
     <div id="sign-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
-        <h2 id="sign-title">Signature</h2>
-        <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
+        <div class="sign-head-row">
+          <h2 id="sign-title">Signature</h2>
+          <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
+        </div>
         <canvas id="sign-view" class="sign-view"></canvas>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
         <button type="button" id="sign-close" class="btn">Close</button>
