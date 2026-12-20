@@ -10,6 +10,7 @@ const TAXES = "gizbit-taxes";
 const USUAL = "gizbit-usual";
 const SESSIONS = "gizbit-sessions";
 const SESSION = "gizbit-session";
+const SESSION_GONE = "gizbit-sessions-gone";
 const INTEREST = "gizbit-interest";
 const INTEREST_MS = 5 * 60 * 60 * 1000;
 const LISTED = "gizbit-assets";
@@ -29,7 +30,7 @@ const VAULT_STORE = "snapshots";
 const TERM_LOCK = "gizbit-term-lock";
 const MAX = 10n ** 18n;
 const MIRROR_KEYS = [
-  STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION,
+  STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION, SESSION_GONE,
   INTEREST, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
   LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
@@ -52,7 +53,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.003";
+const VERSION = "2.54.004";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -124,17 +125,18 @@ function mirrorUsableCount() {
 }
 
 function listMissing(raw) {
-  return raw == null || raw === "" || raw === "[]" || raw === "null";
+  // A saved empty list means the user cleared it. Only a missing key is restored.
+  return raw == null || raw === "" || raw === "null";
 }
 
 function fillMissingLists(bag) {
   if (!bag || typeof bag !== "object") return false;
   let changed = false;
   BACKUP_KEYS.forEach((key) => {
-    if (key === STORAGE) return;
-    if (!listMissing(localStorage.getItem(key))) return;
+    if (key === STORAGE || key === SESSION) return;
+    if (localStorage.getItem(key) != null) return;
     const saved = bag[key];
-    if (saved == null || saved === "" || saved === "[]" || saved === "null") return;
+    if (saved == null || saved === "" || saved === "null") return;
     localStorage.setItem(key, typeof saved === "string" ? saved : JSON.stringify(saved));
     changed = true;
   });
@@ -249,7 +251,9 @@ function mirrorData() {
       const previous = JSON.parse(localStorage.getItem(MIRROR) || "null");
       if (previous && !allowEmptyAccounts) {
         BACKUP_KEYS.forEach((key) => {
-          if (listMissing(bag[key]) && !listMissing(previous[key])) bag[key] = previous[key];
+          // A missing live session means it ended or was deleted. Do not put the old one back.
+          if (key === SESSION) return;
+          if (bag[key] == null && previous[key] != null && previous[key] !== "") bag[key] = previous[key];
         });
       }
     } catch {
@@ -359,6 +363,11 @@ const loans = loadList(LOANS);
 const contracts = loadList(CONTRACTS);
 const sessions = loadList(SESSIONS);
 let sessionLive = loadSession();
+dropGoneSessions();
+if (sessionLive && (sessionGone(sessionLive.id) || sessions.some((item) => item.id === sessionLive.id))) {
+  sessionLive = null;
+  localStorage.removeItem(SESSION);
+}
 let attendMarks = new Map();
 let attendReasons = new Map();
 let viewingSession = "";
@@ -1990,7 +1999,47 @@ function interestRecord(data) {
   };
 }
 
+function loadGoneSessions() {
+  try {
+    const data = JSON.parse(localStorage.getItem(SESSION_GONE) || "[]");
+    return Array.isArray(data) ? data.filter((id) => typeof id === "string" && id) : [];
+  } catch {
+    return [];
+  }
+}
+
+function sessionGone(id) {
+  return Boolean(id) && loadGoneSessions().includes(id);
+}
+
+function rememberGoneSession(id) {
+  if (!id) return;
+  const gone = loadGoneSessions();
+  if (!gone.includes(id)) gone.push(id);
+  localStorage.setItem(SESSION_GONE, JSON.stringify(gone.slice(-80)));
+}
+
+function withoutGoneSessions(rows) {
+  return (Array.isArray(rows) ? rows : []).filter((item) => item && typeof item.id === "string" && !sessionGone(item.id));
+}
+
+function liveSessionAllowed(live) {
+  if (!live || !Number.isFinite(live.started)) return false;
+  if (live.id && sessionGone(live.id)) return false;
+  if (live.id && sessions.some((item) => item.id === live.id)) return false;
+  return true;
+}
+
+function dropGoneSessions() {
+  const kept = withoutGoneSessions(sessions);
+  if (kept.length === sessions.length) return false;
+  sessions.splice(0, sessions.length, ...kept);
+  localStorage.setItem(SESSIONS, JSON.stringify(sessions.slice(0, 40)));
+  return true;
+}
+
 function saveSessions() {
+  dropGoneSessions();
   localStorage.setItem(SESSIONS, JSON.stringify(sessions.slice(0, 40)));
   mirrorData();
 }
@@ -2741,6 +2790,7 @@ function openSessionBooks() {
 }
 
 function deleteSession(id) {
+  rememberGoneSession(id);
   if (sessionLive && sessionLive.id === id) {
     sessionLive = null;
     interest.mark = 0;
@@ -6610,8 +6660,8 @@ function archivePayload() {
     v: 1,
     kind: "archive",
     ts: Date.now(),
-    sessions: sessions.slice(0, 40),
-    sessionLive: sessionLive || null,
+    sessions: withoutGoneSessions(sessions).slice(0, 40),
+    sessionLive: liveSessionAllowed(sessionLive) ? sessionLive : null,
     plays: plays.slice(0, 40),
     taxes: taxes.slice(0, 80),
     spends: spends.slice(0, 80),
@@ -6631,11 +6681,25 @@ function archiveListCount(bag) {
     + (bag.sessionLive ? 1 : 0);
 }
 
+const LIST_STORE = {
+  sessions: SESSIONS,
+  plays: PLAYS,
+  taxes: TAXES,
+  spends: SPENDS,
+  requests: REQUESTS,
+  activity: ACTIVITY,
+  loans: LOANS,
+  contracts: CONTRACTS,
+  assets: LISTED,
+  assetBuys: ASSET_BUYS,
+};
+
 function keepArchiveList(previous, next, key) {
   const older = Array.isArray(previous && previous[key]) ? previous[key] : [];
   const newer = Array.isArray(next && next[key]) ? next[key] : [];
-  if (!newer.length && older.length && !allowEmptyAccounts) return older;
-  return newer;
+  const storeKey = LIST_STORE[key];
+  if (!newer.length && older.length && !allowEmptyAccounts && localStorage.getItem(storeKey) !== "[]") return older;
+  return key === "sessions" ? withoutGoneSessions(newer) : newer;
 }
 
 function mergeArchive(previous, next) {
@@ -6643,15 +6707,17 @@ function mergeArchive(previous, next) {
   ["sessions", "plays", "taxes", "spends", "requests", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
     bag[key] = keepArchiveList(previous, next, key);
   });
-  bag.sessionLive = next && next.sessionLive ? next.sessionLive : (!allowEmptyAccounts && previous && previous.sessionLive) || null;
+  const nextLive = liveSessionAllowed(next && next.sessionLive) ? next.sessionLive : null;
+  const prevLive = liveSessionAllowed(previous && previous.sessionLive) ? previous.sessionLive : null;
+  bag.sessionLive = nextLive || (!allowEmptyAccounts && prevLive) || null;
   return bag;
 }
 
 function applyArchive(bag) {
   if (!bag || bag.kind !== "archive") return false;
   let changed = false;
-  if (fillEmptyList(sessions, bag.sessions, SESSIONS, 40)) changed = true;
-  if (!sessionLive && bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+  if (localStorage.getItem(SESSIONS) !== "[]" && fillEmptyList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40)) changed = true;
+  if (!sessionLive && liveSessionAllowed(bag.sessionLive)) {
     sessionLive = bag.sessionLive;
     localStorage.setItem(SESSION, JSON.stringify(sessionLive));
     changed = true;
@@ -6778,8 +6844,8 @@ function bankPayload() {
     plays: plays.slice(0, 40),
     requests: requests.slice(0, 40),
     taxes: taxes.slice(0, 80),
-    sessions: sessions.slice(0, 40),
-    sessionLive: sessionLive || null,
+    sessions: withoutGoneSessions(sessions).slice(0, 40),
+    sessionLive: liveSessionAllowed(sessionLive) ? sessionLive : null,
     spends: spends.slice(0, 80),
     activity: activity.slice(0, 40),
     loans: loans.slice(0, 40),
@@ -6813,11 +6879,11 @@ function takeBankList(target, rows, key, limit) {
 function mergeMissingBankLists(bag) {
   if (!bag) return false;
   let changed = false;
-  if (!sessions.length && Array.isArray(bag.sessions) && bag.sessions.length) {
-    takeBankList(sessions, bag.sessions, SESSIONS, 40);
+  if (!sessions.length && localStorage.getItem(SESSIONS) !== "[]" && Array.isArray(bag.sessions) && bag.sessions.length) {
+    takeBankList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40);
     changed = true;
   }
-  if (!sessionLive && bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+  if (!sessionLive && liveSessionAllowed(bag.sessionLive)) {
     sessionLive = bag.sessionLive;
     localStorage.setItem(SESSION, JSON.stringify(sessionLive));
     changed = true;
@@ -6860,14 +6926,14 @@ function applyServerBank(text, rev, ts) {
     if (Array.isArray(bag.plays) && bag.plays.length) takeBankList(plays, bag.plays, PLAYS, 40);
     if (Array.isArray(bag.requests) && bag.requests.length) takeBankList(requests, bag.requests, REQUESTS, 40);
     if (Array.isArray(bag.taxes) && bag.taxes.length) takeBankList(taxes, bag.taxes, TAXES, 80);
-    if (Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, bag.sessions, SESSIONS, 40);
+    if (localStorage.getItem(SESSIONS) !== "[]" && Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40);
     if (Array.isArray(bag.spends) && bag.spends.length) takeBankList(spends, bag.spends, SPENDS, 80);
     if (Array.isArray(bag.activity) && bag.activity.length) takeBankList(activity, bag.activity, ACTIVITY, 40);
     if (Array.isArray(bag.loans) && bag.loans.length) takeBankList(loans, bag.loans, LOANS, 40);
     if (Array.isArray(bag.contracts) && bag.contracts.length) takeBankList(contracts, bag.contracts, CONTRACTS, 40);
     if (Array.isArray(bag.assets) && bag.assets.length) takeBankList(assets, bag.assets, LISTED, 40);
     if (Array.isArray(bag.assetBuys) && bag.assetBuys.length) takeBankList(assetBuys, bag.assetBuys, ASSET_BUYS, 40);
-    if (bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+    if (liveSessionAllowed(bag.sessionLive)) {
       sessionLive = bag.sessionLive;
       localStorage.setItem(SESSION, JSON.stringify(sessionLive));
     }
@@ -6893,8 +6959,9 @@ function queueCloudBank() {
 function keepSavedList(current, local, key) {
   const older = Array.isArray(current && current[key]) ? current[key] : [];
   const newer = Array.isArray(local && local[key]) ? local[key] : [];
-  if (!newer.length && older.length) return older;
-  return newer;
+  const storeKey = LIST_STORE[key];
+  if (!newer.length && older.length && localStorage.getItem(storeKey) !== "[]") return older;
+  return key === "sessions" ? withoutGoneSessions(newer) : newer;
 }
 
 function mergeBankForSave(current, local) {
@@ -6903,7 +6970,8 @@ function mergeBankForSave(current, local) {
   ["plays", "requests", "taxes", "sessions", "spends", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
     bag[key] = keepSavedList(current, local, key);
   });
-  if (!bag.sessionLive && current.sessionLive) bag.sessionLive = current.sessionLive;
+  if (!liveSessionAllowed(bag.sessionLive) && liveSessionAllowed(current.sessionLive)) bag.sessionLive = current.sessionLive;
+  else if (!liveSessionAllowed(bag.sessionLive)) bag.sessionLive = null;
   return bag;
 }
 
@@ -8637,6 +8705,7 @@ function deleteEverything() {
   interest = freshInterest();
   localStorage.removeItem(SESSIONS);
   localStorage.removeItem(SESSION);
+  localStorage.removeItem(SESSION_GONE);
   localStorage.removeItem(INTEREST);
   assets.splice(0, assets.length);
   assetBuys.splice(0, assetBuys.length);
