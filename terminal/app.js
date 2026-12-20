@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.56.001";
+const VERSION = "2.57.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1347,8 +1347,14 @@ function settingsOpen() {
   return Boolean(($("settings") && !$("settings").hidden) || ($("settings-lock") && !$("settings-lock").hidden));
 }
 
+function paintHeader(name) {
+  const brand = $("brand-name");
+  if (brand) brand.textContent = name || "Gizbit Terminal";
+}
+
 function showLogin(keepKeyboard) {
   document.body.classList.remove("is-bank");
+  paintHeader("Gizbit Terminal");
   if ($("sign-warn")) $("sign-warn").hidden = true;
   $("settings").hidden = true;
   $("login").hidden = false;
@@ -1637,7 +1643,7 @@ function paintAccount() {
     refreshAccountMenu(pick);
     $("welcome").textContent = "Welcome";
     $("balance").textContent = "";
-    $("balance-full").textContent = "";
+    paintHeader("Gizbit Terminal");
     return;
   }
   accountId = account.id;
@@ -1645,7 +1651,7 @@ function paintAccount() {
   refreshAccountMenu(pick);
   $("welcome").textContent = `Welcome, ${account.name}`;
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
-  $("balance-full").textContent = `${formatFull(account.bal)} GZBT`;
+  paintHeader(account.name);
 }
 
 function limits() {
@@ -1685,16 +1691,14 @@ function renderPresets() {
   const settings = activeSettings();
   box.replaceChildren();
   settings.presets.forEach((value) => {
+    if (!amountAllowed(value)) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn line";
     button.textContent = formatAmount(value);
     button.dataset.amount = value;
-    const allowed = amountAllowed(value);
-    button.disabled = !allowed;
     if (chosenAmount === value && !$("other-amount").value.trim()) button.classList.add("is-on");
     button.addEventListener("click", () => {
-      if (!allowed) return;
       chosenAmount = value;
       $("other-amount").value = "";
       $("move-msg").textContent = "";
@@ -1703,6 +1707,7 @@ function renderPresets() {
     });
     box.append(button);
   });
+  box.hidden = box.childElementCount === 0;
 }
 
 function renderBank() {
@@ -1715,20 +1720,19 @@ function renderBank() {
 }
 
 function boardArrow(account) {
+  const previous = (ledger?.lastBooks || []).find((row) => row.id === account.id);
+  if (!previous) return null;
+  const now = BigInt(account.bal || "0");
+  const then = BigInt(previous.bal || "0");
+  if (now === then) return null;
   const span = document.createElement("span");
   span.className = "board-move";
-  const previous = (ledger?.lastBooks || []).find((row) => row.id === account.id);
-  const now = BigInt(account.bal || "0");
-  const then = previous ? BigInt(previous.bal || "0") : now;
-  if (previous && now > then) {
+  if (now > then) {
     span.classList.add("up");
     span.textContent = "↑";
-  } else if (previous && now < then) {
+  } else {
     span.classList.add("down");
     span.textContent = "↓";
-  } else {
-    span.classList.add("flat");
-    span.textContent = "–";
   }
   return span;
 }
@@ -1736,7 +1740,8 @@ function boardArrow(account) {
 function boardLine(account, moving) {
   const item = document.createElement("li");
   const name = document.createElement("span");
-  if (moving) name.append(boardArrow(account));
+  const arrow = moving ? boardArrow(account) : null;
+  if (arrow) name.append(arrow);
   name.append(document.createTextNode(account.name));
   const money = document.createElement("span");
   money.textContent = `${formatAmount(account.bal)} ₲`;
@@ -1778,7 +1783,9 @@ function renderBoard() {
     place.textContent = places[index] || "";
     const name = document.createElement("p");
     name.className = "who";
-    name.append(boardArrow(account), document.createTextNode(account.name));
+    const arrow = boardArrow(account);
+    if (arrow) name.append(arrow);
+    name.append(document.createTextNode(account.name));
     const money = document.createElement("p");
     money.className = "bal";
     money.textContent = `${formatAmount(account.bal)} ₲`;
@@ -2078,7 +2085,7 @@ function bumpIdle() {
     idleUntil = 0;
     return;
   }
-  idleUntil = Date.now() + 60000;
+  idleUntil = Date.now() + 120000;
 }
 
 function checkIdle() {
@@ -2590,9 +2597,8 @@ function chooseOp(op) {
   $("move-msg").textContent = "";
   if (op === "transfer") renderSendAccounts();
   if (op === "withdraw" || op === "deposit") {
-    $("amount-label").textContent = `How much do you wish to ${op === "withdraw" ? "withdraw" : "deposit"}?`;
-    $("presets").hidden = op !== "withdraw";
-    $("other-label").textContent = op === "deposit" ? "Amount" : "Other";
+    $("amount-label").textContent = "How much?";
+    $("other-label").textContent = "Other";
     renderPresets();
   }
   revealSteps();

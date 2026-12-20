@@ -21,19 +21,9 @@
       <header class="top">
         <img class="mark" src="icon-192.png" alt="" />
         <div class="brand-block">
-          <p class="brand">Gizbit Terminal <span class="vmark">v</span><span class="ver"></span></p>
+          <p class="brand"><span id="brand-name">Gizbit Terminal</span> <span class="vmark">v</span><span class="ver"></span></p>
         </div>
-        <span id="link-mark" class="sat" role="status" aria-label="Not connected">
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-            <circle cx="12" cy="12" r="2.15" fill="currentColor"/>
-            <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M8.15 8.15a5.4 5.4 0 0 0 0 7.7"/>
-            <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M15.85 8.15a5.4 5.4 0 0 1 0 7.7"/>
-            <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M5.1 5.1a9.7 9.7 0 0 0 0 13.8"/>
-            <path fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" d="M18.9 5.1a9.7 9.7 0 0 1 0 13.8"/>
-            <path class="sat-slash" fill="none" stroke="#1f4d76" stroke-width="4.2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
-            <path class="sat-slash" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" d="M4.2 4.2l15.6 15.6"/>
-          </svg>
-        </span>
+        <span id="link-mark" class="sat" role="status" aria-label="Not connected"></span>
         <button type="button" id="open-settings" class="kiosk-btn" aria-label="Kiosk">Kiosk</button>
       </header>
 
@@ -76,7 +66,6 @@
               <article class="panel account-panel">
                 <p class="who">Balance:</p>
                 <p id="balance" class="bal"></p>
-                <p id="balance-full" class="bal-full"></p>
               </article>
               <button type="button" id="open-exchange" class="btn home-btn home-main">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -121,7 +110,7 @@
                   </span>
                   <span>My Gov Centre</span>
                 </button>
-                <button type="button" id="open-game" class="app-tile" aria-label="Gaming Center">
+                <button type="button" id="open-game" class="app-tile" aria-label="Gaming Centre">
                   <span class="app-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="28" height="28">
                       <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -129,7 +118,7 @@
                       <path d="M12 2.4v2.2M12 19.4v2.2M2.4 12h2.2M19.4 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
                     </svg>
                   </span>
-                  <span>Gaming Center</span>
+                  <span>Gaming Centre</span>
                 </button>
               </div>
             </div>
@@ -153,7 +142,7 @@
                 </svg>
                 <span id="game-back-label">Back</span>
               </button>
-              <h1>Gaming Center</h1>
+              <h1>Gaming Centre</h1>
               <div class="game-body">
                 <section id="game-dash" class="game-stats">
                   <article class="game-stat">
@@ -200,16 +189,15 @@
                 Back
               </button>
               <h1>Exchange</h1>
-              <p class="field"><span>Select the exchange type</span></p>
               <div class="type-slider" id="type-slider">
                 <span class="type-knob" aria-hidden="true"></span>
                 <button type="button" id="pick-withdraw">Withdrawal</button>
                 <button type="button" id="pick-deposit">Deposit</button>
                 <button type="button" id="pick-transfer">Transfer</button>
               </div>
-              <p id="empty-note" class="empty-note" hidden>Oops, looks like this is empty. Deposit some money to increase your balance.</p>
+              <p id="empty-note" class="empty-note" hidden>This account is empty. Deposit some money to increase your balance.</p>
               <div id="amount-step" hidden>
-                <p class="field"><span id="amount-label">How much do you wish to withdraw?</span></p>
+                <p class="field"><span id="amount-label">How much?</span></p>
                 <p id="range-note" class="quiet"></p>
                 <div id="presets" class="presets"></div>
                 <label class="field" id="other-field">
@@ -341,7 +329,7 @@
               <h1>Send message</h1>
               <label class="field">
                 <span>Message</span>
-                <textarea id="note-text" rows="5" maxlength="280" placeholder="Type a message for the Network phone"></textarea>
+                <textarea id="note-text" rows="5" maxlength="280" placeholder="Type a message"></textarea>
               </label>
               <div class="note-anon">
                 <span id="note-anon-label">Named</span>
