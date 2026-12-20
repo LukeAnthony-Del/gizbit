@@ -2105,6 +2105,20 @@ body.gov-theme .flow-col p { color: #c8c8c8; }
 body.gov-theme .flow-col strong { color: #fff; }
 #account-page-title { font-size: 32px; line-height: 1.1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .acct-flag { display: inline-flex; }
+.sign-report {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: #f8e8e8;
+  color: #8e3a3a;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 0 10px;
+}
+.sign-report.is-on { background: #8e3a3a; color: #fff; }
 #account-print { margin-top: 10px; }
 #account-statement { display: none; }
 #exchange-print { display: none; }

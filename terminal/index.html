@@ -613,9 +613,18 @@
       </div>
     </div>
 
+    <div id="sign-warn" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-warn-title">
+        <h2 id="sign-warn-title">Signature report</h2>
+        <p>You have been reported for using a false signature or a different signature every time. Please use one valid signature for every signature box across Gizbit Terminal.</p>
+        <button type="button" id="sign-warn-ok" class="btn">OK</button>
+      </div>
+    </div>
+
     <div id="sign-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
         <h2 id="sign-title">Signature</h2>
+        <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
         <canvas id="sign-view" class="sign-view"></canvas>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
         <button type="button" id="sign-close" class="btn">Close</button>

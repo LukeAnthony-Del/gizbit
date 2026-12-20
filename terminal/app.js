@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.55.000";
+const VERSION = "2.56.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -328,6 +328,8 @@ function defaultSettings() {
     skipAttend: [],
     dealerIds: [],
     defaultDealerId: "",
+    lockedAccounts: [],
+    signReports: [],
   };
 }
 
@@ -388,6 +390,7 @@ function normalizeSettings(value) {
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
     lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
+    signReports: cleanIdList(value?.signReports, 40),
   };
 }
 
@@ -1011,6 +1014,7 @@ function acceptLedger(body) {
     sessionNo: String(body.sessionNo || ledger?.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
   };
   localStorage.setItem(LEDGER, JSON.stringify(ledger));
+  syncSignReports(ledger.settings?.signReports);
   if (Array.isArray(body.replies)) absorbLedgerReplies(body.replies);
   liveThisSession = true;
   refreshStatus();
@@ -1345,6 +1349,7 @@ function settingsOpen() {
 
 function showLogin(keepKeyboard) {
   document.body.classList.remove("is-bank");
+  if ($("sign-warn")) $("sign-warn").hidden = true;
   $("settings").hidden = true;
   $("login").hidden = false;
   const password = $("password");
@@ -1889,7 +1894,7 @@ function renderHistory() {
       signBtn.type = "button";
       signBtn.className = "history-sign-btn";
       signBtn.textContent = "Signature";
-      signBtn.addEventListener("click", () => showSavedSignature(strokes));
+      signBtn.addEventListener("click", () => showSavedSignature(strokes, item.accountId || accountId));
       row.append(signBtn);
     }
     list.append(row);
@@ -1937,9 +1942,90 @@ function drawSignature(canvas, strokes) {
   });
 }
 
-function showSavedSignature(strokes) {
+const SIGN_REPORTS = "gizbit-terminal-sign-reports";
+const SIGN_SEEN = "gizbit-terminal-sign-seen";
+const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
+
+function loadIdStore(key) {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "[]");
+    return cleanIdList(data, 40);
+  } catch {
+    return [];
+  }
+}
+
+function saveIdStore(key, ids) {
+  localStorage.setItem(key, JSON.stringify(cleanIdList(ids, 40)));
+}
+
+function pendingSignReports() {
+  const ids = new Set([
+    ...cleanIdList(ledger?.settings?.signReports, 40),
+    ...loadIdStore(SIGN_REPORTS),
+  ]);
+  loadIdStore(SIGN_SEEN).forEach((id) => ids.delete(id));
+  return [...ids];
+}
+
+function paintSignReport(button, accountId, hasSign) {
+  if (!button) return;
+  if (!button.dataset.ready) {
+    button.innerHTML = SIGN_REPORT_FLAG;
+    button.dataset.ready = "1";
+    button.addEventListener("click", () => reportSignature(button.dataset.accountId || ""));
+  }
+  const id = typeof accountId === "string" ? accountId : "";
+  button.dataset.accountId = id;
+  button.hidden = !id || !hasSign;
+  const reported = Boolean(id && pendingSignReports().includes(id)) || Boolean(id && (ledger?.settings?.signReports || []).includes(id));
+  button.classList.toggle("is-on", reported);
+  button.setAttribute("aria-label", reported ? "Signature already reported" : "Report signature");
+}
+
+function reportSignature(accountId) {
+  if (!accountId) return;
+  const local = loadIdStore(SIGN_REPORTS);
+  if (!local.includes(accountId)) local.push(accountId);
+  saveIdStore(SIGN_REPORTS, local);
+  saveIdStore(SIGN_SEEN, loadIdStore(SIGN_SEEN).filter((id) => id !== accountId));
+  if (ledger) {
+    if (!ledger.settings) ledger.settings = normalizeSettings(ledger.settings);
+    ledger.settings.signReports = cleanIdList([...(ledger.settings.signReports || []), accountId], 40);
+    localStorage.setItem(LEDGER, JSON.stringify(ledger));
+  }
+  paintSignReport($("sign-report"), accountId, true);
+  publish("Signature reported", { v: 1, kind: "sign-report", id: uid(), accountId, ts: Date.now() }).catch(() => {});
+  toast("Signature reported");
+}
+
+function markSignReportSeen(accountId) {
+  if (!accountId) return;
+  const seen = loadIdStore(SIGN_SEEN);
+  if (!seen.includes(accountId)) seen.push(accountId);
+  saveIdStore(SIGN_SEEN, seen);
+  saveIdStore(SIGN_REPORTS, loadIdStore(SIGN_REPORTS).filter((id) => id !== accountId));
+  publish("Signature warning seen", { v: 1, kind: "sign-report-seen", id: uid(), accountId, ts: Date.now() }).catch(() => {});
+}
+
+function syncSignReports(remote) {
+  const ids = cleanIdList(remote, 40);
+  saveIdStore(SIGN_REPORTS, loadIdStore(SIGN_REPORTS).filter((id) => !ids.includes(id)));
+  saveIdStore(SIGN_SEEN, loadIdStore(SIGN_SEEN).filter((id) => ids.includes(id)));
+}
+
+function maybeWarnSignature() {
+  const sheet = $("sign-warn");
+  const account = currentAccount();
+  if (!sheet || !account || !sheet.hidden) return;
+  if (!pendingSignReports().includes(account.id)) return;
+  sheet.hidden = false;
+}
+
+function showSavedSignature(strokes, signerId) {
   const clean = Array.isArray(strokes) ? strokes : [];
   $("sign-empty").hidden = clean.length > 0;
+  paintSignReport($("sign-report"), signerId || "", clean.length > 0);
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), clean));
 }
@@ -2092,6 +2178,7 @@ function revealSteps() {
   $("sign-block").hidden = !showSign;
   $("exchange").hidden = !showSign;
   if (showSign) {
+    maybeWarnSignature();
     pad.setEnabled(true);
     if (!$("sign").dataset.ready) {
       pad.size();
@@ -2307,6 +2394,7 @@ function revealSend() {
   $("send-sign-block").hidden = !showSign;
   $("send-go").hidden = !showSign;
     if (showSign) {
+    maybeWarnSignature();
     sendPad.setEnabled(true);
     if (!$("send-sign").dataset.ready) {
       sendPad.size();
@@ -4514,6 +4602,7 @@ $("game-amount").addEventListener("input", () => {
 });
 $("game-agree").addEventListener("change", () => {
   gamePad.setEnabled($("game-agree").checked);
+  if ($("game-agree").checked) maybeWarnSignature();
   paintGameSend();
 });
 $("game-send").addEventListener("click", sendCashIn);
@@ -4590,6 +4679,7 @@ $("tax-expense-amount").addEventListener("input", () => {
 });
 $("tax-agree").addEventListener("change", () => {
   taxPad.setEnabled($("tax-agree").checked);
+  if ($("tax-agree").checked) maybeWarnSignature();
   if ($("tax-agree").checked) {
     const step = document.querySelector("#tax-pane .tax-step:nth-child(4)");
     const block = $("tax-sign-block");
@@ -4705,6 +4795,13 @@ $("send-terms-open").addEventListener("click", (event) => {
 $("sign-close").addEventListener("click", () => {
   $("sign-sheet").hidden = true;
 });
+if ($("sign-warn-ok")) {
+  $("sign-warn-ok").addEventListener("click", () => {
+    const account = currentAccount();
+    $("sign-warn").hidden = true;
+    if (account) markSignReportSeen(account.id);
+  });
+}
 $("sign-sheet").addEventListener("click", (event) => {
   if (event.target === $("sign-sheet")) $("sign-sheet").hidden = true;
 });

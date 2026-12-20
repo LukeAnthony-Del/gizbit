@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.66.001";
+const VERSION = "2.67.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -590,6 +590,7 @@ function defaultSettings() {
     dealerIds: [],
     defaultDealerId: "",
     lockedAccounts: [],
+    signReports: [],
   };
 }
 
@@ -652,6 +653,7 @@ function normalizeSettings(value) {
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
     lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
+    signReports: cleanIdList(value?.signReports, 40),
   };
 }
 
@@ -3973,7 +3975,7 @@ async function handleMessage(data, bucket) {
     return;
   }
   if (body.kind === "ledger-ask") return;
-  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx"].includes(body.kind)) {
+  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx", "sign-report", "sign-report-seen"].includes(body.kind)) {
     lastHear = Date.now();
     paintLink();
   }
@@ -4012,6 +4014,14 @@ async function handleMessage(data, bucket) {
   }
   if (body.kind === "password") {
     takePassword(body);
+    return;
+  }
+  if (body.kind === "sign-report") {
+    if (typeof body.accountId === "string") reportSignature(body.accountId);
+    return;
+  }
+  if (body.kind === "sign-report-seen") {
+    if (typeof body.accountId === "string") clearSignReport(body.accountId);
     return;
   }
   if (body.kind === "asset-buy") {
@@ -4751,24 +4761,32 @@ function openAssetDetail(id) {
   const lukeStrokes = cleanSign(item.lukeSign || []);
   const hasSign = buyerStrokes.length > 0 || lukeStrokes.length > 0;
   if (empty) empty.hidden = hasSign || !item.claimed;
+  paintSignReport($("asset-detail-sign-report"), item.ownerId || "", buyerStrokes.length > 0);
   if (pad) {
     pad.hidden = buyerStrokes.length === 0;
     if (buyerStrokes.length) requestAnimationFrame(() => drawSignature(pad, buyerStrokes));
   }
   let lukePad = $("asset-detail-luke-sign");
+  let lukeReport = $("asset-detail-luke-sign-report");
   if (lukeStrokes.length) {
     if (!lukePad && pad) {
+      lukeReport = document.createElement("button");
+      lukeReport.type = "button";
+      lukeReport.id = "asset-detail-luke-sign-report";
+      lukeReport.className = "sign-report";
       lukePad = document.createElement("canvas");
       lukePad.id = "asset-detail-luke-sign";
       lukePad.className = "sign-view";
-      pad.after(lukePad);
+      pad.after(lukeReport, lukePad);
     }
     if (lukePad) {
       lukePad.hidden = false;
       requestAnimationFrame(() => drawSignature(lukePad, lukeStrokes));
     }
-  } else if (lukePad) {
-    lukePad.hidden = true;
+    paintSignReport(lukeReport || $("asset-detail-luke-sign-report"), lukeAccountId(), true);
+  } else {
+    if (lukePad) lukePad.hidden = true;
+    paintSignReport(lukeReport || $("asset-detail-luke-sign-report"), "", false);
   }
   setSide("asset-detail", true);
 }
@@ -5231,6 +5249,7 @@ function openGamingTax(id) {
   const signEmpty = $("gaming-tax-sign-empty");
   const strokes = cleanSign(play.sign);
   if (signEmpty) signEmpty.hidden = strokes.length > 0;
+  paintSignReport($("gaming-tax-sign-report"), play.accountId || "", strokes.length > 0);
   if (signCanvas) {
     signCanvas.hidden = strokes.length === 0;
     if (strokes.length) requestAnimationFrame(() => drawSignature(signCanvas, strokes));
@@ -6593,6 +6612,7 @@ function openSpend(id) {
   const empty = $("spend-view-sign-empty");
   const strokes = cleanSign(item.sign);
   if (empty) empty.hidden = strokes.length > 0;
+  paintSignReport($("spend-view-sign-report"), lukeAccountId(), strokes.length > 0);
   if (pad) {
     pad.hidden = strokes.length === 0;
     if (strokes.length) requestAnimationFrame(() => drawSignature(pad, strokes));
@@ -7146,6 +7166,7 @@ function paintFilerSign() {
   const strokes = item.sign || [];
   if (empty) empty.hidden = strokes.length > 0;
   canvas.hidden = !strokes.length;
+  paintSignReport($("tax-review-sign-report"), item.accountId || "", strokes.length > 0);
   if (strokes.length) drawSignature(canvas, strokes);
 }
 
@@ -7814,11 +7835,59 @@ function openPassword(id) {
   $("pass-sheet").hidden = false;
 }
 
+const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
+
+function lukeAccountId() {
+  const luke = state.accounts.find((account) => account.name === "Luke Anthony");
+  return luke ? luke.id : "";
+}
+
+function paintSignReport(button, accountId, hasSign) {
+  if (!button) return;
+  if (!button.dataset.ready) {
+    button.innerHTML = SIGN_REPORT_FLAG;
+    button.dataset.ready = "1";
+    button.addEventListener("click", () => reportSignature(button.dataset.accountId || ""));
+  }
+  const id = typeof accountId === "string" ? accountId : "";
+  button.dataset.accountId = id;
+  button.hidden = !id || !hasSign;
+  const reported = Boolean(id && (state.settings.signReports || []).includes(id));
+  button.classList.toggle("is-on", reported);
+  button.setAttribute("aria-label", reported ? "Signature already reported" : "Report signature");
+}
+
+function reportSignature(accountId) {
+  const account = state.accounts.find((item) => item.id === accountId);
+  if (!account) return;
+  const list = cleanIdList(state.settings.signReports, 40);
+  if (!list.includes(accountId)) list.push(accountId);
+  state.settings.signReports = list.slice(0, 40);
+  saveAccounts();
+  publishLedger([]).catch(() => {});
+  document.querySelectorAll(".sign-report").forEach((button) => {
+    if (button.dataset.accountId === accountId) {
+      button.classList.add("is-on");
+      button.setAttribute("aria-label", "Signature already reported");
+    }
+  });
+  toast(`${account.name} will see a signature warning`);
+}
+
+function clearSignReport(accountId) {
+  const list = cleanIdList(state.settings.signReports, 40).filter((id) => id !== accountId);
+  if (list.length === (state.settings.signReports || []).length) return;
+  state.settings.signReports = list;
+  saveAccounts();
+  publishLedger([]).catch(() => {});
+}
+
 function showSignature(item) {
   const strokes = cleanSign(item.sign);
   $("sign-title").textContent = "Signature";
   $("sign-empty").textContent = "No signature was saved for this exchange.";
   $("sign-empty").hidden = strokes.length > 0;
+  paintSignReport($("sign-report"), item.accountId || "", strokes.length > 0);
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), strokes));
 }
@@ -7828,6 +7897,7 @@ function showUsual(account) {
   $("sign-title").textContent = `Usual signature for ${account.name}`;
   $("sign-empty").textContent = "No signature yet for this account.";
   $("sign-empty").hidden = strokes.length > 0;
+  paintSignReport($("sign-report"), account.id, strokes.length > 0);
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), strokes));
 }
@@ -8828,17 +8898,25 @@ function fillPlaySheet(id) {
     body.append(label, save);
     const strokes = cleanSign(play.sign);
     if (strokes.length) {
+      const report = document.createElement("button");
+      report.type = "button";
+      report.className = "sign-report";
+      paintSignReport(report, play.accountId || "", true);
       const canvas = document.createElement("canvas");
       canvas.className = "sign-view";
-      body.append(canvas);
+      body.append(report, canvas);
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   } else if (play.status === "out") {
     const strokes = cleanSign(play.sign);
     if (strokes.length) {
+      const report = document.createElement("button");
+      report.type = "button";
+      report.className = "sign-report";
+      paintSignReport(report, play.accountId || "", true);
       const canvas = document.createElement("canvas");
       canvas.className = "sign-view";
-      body.append(canvas);
+      body.append(report, canvas);
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   }
@@ -10107,6 +10185,7 @@ $("pass-sheet").addEventListener("click", (event) => {
 $("sign-close").addEventListener("click", () => {
   $("sign-sheet").hidden = true;
 });
+if ($("sign-report")) paintSignReport($("sign-report"), "", false);
 $("sign-sheet").addEventListener("click", (event) => {
   if (event.target === $("sign-sheet")) $("sign-sheet").hidden = true;
 });
