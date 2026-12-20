@@ -183,8 +183,7 @@
                     <span>Cash in</span>
                     <input id="game-amount" inputmode="numeric" autocomplete="off" placeholder="Amount" />
                   </label>
-                  <p id="game-terms" class="quiet"></p>
-                  <label class="agree"><input id="game-agree" type="checkbox" /> <span>I agree to the terms and conditions</span></label>
+                  <label class="agree"><input id="game-agree" type="checkbox" /> <span>I agree to the <button type="button" id="game-terms-open" class="terms-link">terms and conditions</button></span></label>
                   <div id="game-sign-block" class="sign-block is-locked">
                     <div class="sign-head">
                       <p class="field"><span>Signature</span></p>
@@ -532,10 +531,9 @@
                       <hr />
                       <p class="tax-invoice-total"><span>Total invoice</span><strong id="tax-invoice">—</strong></p>
                     </div>
-                    <div id="tax-terms-text" class="terms-box"></div>
                     <label class="check">
                       <input id="tax-agree" type="checkbox" />
-                      I agree to the terms and conditions
+                      <span>I agree to the <button type="button" id="tax-terms-open" class="terms-link">terms and conditions</button></span>
                     </label>
                     <div id="tax-sign-block" class="sign-block">
                       <div class="sign-head">
@@ -612,7 +610,7 @@
     <div id="terms" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="terms-title">
         <h2 id="terms-title">Terms and conditions</h2>
-        <p id="terms-body"></p>
+        <div id="terms-body" class="terms-full"></div>
         <button type="button" id="terms-close" class="btn">Close</button>
       </div>
     </div>

@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.51.000";
+const VERSION = "2.52.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -3415,7 +3415,6 @@ function showTaxStep(step) {
   paintTaxNav();
   if (step === 4) {
     paintTaxTotals();
-    $("tax-terms-text").textContent = activeSettings().taxTerms;
     taxPad.setEnabled($("tax-agree").checked);
     requestAnimationFrame(() => taxPad.size());
   }
@@ -3734,7 +3733,6 @@ function openTaxForm() {
   $("tax-expense-msg").textContent = "";
   $("tax-menu-msg").textContent = "";
   $("tax-agree").checked = false;
-  $("tax-terms-text").textContent = activeSettings().taxTerms;
   renderTaxLines();
   renderTaxExpenses();
   paintTaxTotals();
@@ -4096,7 +4094,6 @@ function showGameTab(name) {
   $("game-tab-play").setAttribute("aria-selected", name === "play" ? "true" : "false");
   if (name === "play") {
     gamePad.size();
-    $("game-terms").textContent = activeSettings().gameTerms;
   }
 }
 
@@ -4407,12 +4404,16 @@ $("send-agree").addEventListener("change", () => {
   if ($("send-agree").checked) setTimeout(() => bringSignIntoView($("send-sign-block")), 50);
 });
 $("send-go").addEventListener("click", () => sendGizbits());
+function openTerms(text) {
+  $("terms-body").textContent = String(text || "");
+  $("terms-body").scrollTop = 0;
+  $("terms").hidden = false;
+  clearIdle();
+}
 $("send-terms-open").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
-  $("terms-body").textContent = activeSettings().transferTerms;
-  $("terms").hidden = false;
-  clearIdle();
+  openTerms(activeSettings().transferTerms);
 });
 $("sign-close").addEventListener("click", () => {
   $("sign-sheet").hidden = true;
@@ -4522,9 +4523,17 @@ $("agree").addEventListener("change", () => {
 $("terms-open").addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
-  $("terms-body").textContent = activeSettings().terms;
-  $("terms").hidden = false;
-  clearIdle();
+  openTerms(activeSettings().terms);
+});
+if ($("game-terms-open")) $("game-terms-open").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  openTerms(activeSettings().gameTerms);
+});
+if ($("tax-terms-open")) $("tax-terms-open").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  openTerms(activeSettings().taxTerms);
 });
 function closeTerms() {
   $("terms").hidden = true;
