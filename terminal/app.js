@@ -22,7 +22,8 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.48.000";
+const VERSION = "2.49.000";
+const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
   { min: "5000000000000", max: "10000000000000", rate: "16", count: "20" },
@@ -856,6 +857,62 @@ function acceptTaxSync(body) {
   }
 }
 
+function loadReplies() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REPLIES) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveReplies(rows) {
+  localStorage.setItem(REPLIES, JSON.stringify(rows.slice(0, 80)));
+}
+
+function takeNoteReply(body) {
+  if (!body || typeof body.id !== "string" || !body.accountId) return;
+  const text = String(body.text || "").trim().slice(0, 280);
+  if (!text) return;
+  const rows = loadReplies();
+  if (rows.some((item) => item.id === body.id)) return;
+  rows.unshift({
+    id: body.id,
+    accountId: body.accountId,
+    text,
+    ts: Number(body.ts) || Date.now(),
+    seen: false,
+  });
+  saveReplies(rows);
+  if (accountId === body.accountId) showAccountReplies();
+}
+
+function absorbLedgerReplies(list) {
+  list.forEach((item) => takeNoteReply(item));
+}
+
+function showAccountReplies() {
+  const sheet = $("reply-sheet");
+  const list = $("reply-list");
+  if (!sheet || !list || !accountId) return;
+  const rows = loadReplies().filter((item) => item.accountId === accountId && !item.seen);
+  if (!rows.length) return;
+  list.replaceChildren();
+  rows.forEach((item) => {
+    const line = document.createElement("p");
+    line.textContent = item.text;
+    list.append(line);
+  });
+  sheet.hidden = false;
+}
+
+function markRepliesSeen() {
+  const rows = loadReplies().map((item) => (
+    item.accountId === accountId ? { ...item, seen: true } : item
+  ));
+  saveReplies(rows);
+}
+
 function acceptLedger(body) {
   if (body && typeof body.locked === "boolean") setTerminalLock(body.locked);
   if (body && Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
@@ -890,6 +947,7 @@ function acceptLedger(body) {
     sessionNo: String(body.sessionNo || ledger?.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
   };
   localStorage.setItem(LEDGER, JSON.stringify(ledger));
+  if (Array.isArray(body.replies)) absorbLedgerReplies(body.replies);
   liveThisSession = true;
   refreshStatus();
   if (!$("settings").hidden) renderSettingsAccounts();
@@ -1064,6 +1122,7 @@ async function handleMessage(data) {
   if (body.kind === "loans") acceptLoans(body);
   if (body.kind === "call") takeTerminalCall(body);
   if (body.kind === "play") acceptPlay(body);
+  if (body.kind === "note-reply") takeNoteReply(body);
   if (body.kind === "tax-delete" && body.id) {
     const stored = networkTaxes().filter((item) => item.id !== body.id);
     localStorage.setItem(LOCAL_TAXES, JSON.stringify(stored));
@@ -2391,6 +2450,7 @@ async function login(password) {
     bumpIdle();
     checkExchangeResult();
     checkSendResult();
+    showAccountReplies();
     message.textContent = "";
   } catch {
     message.textContent = "This page needs a secure connection before it can check a password.";
@@ -4728,6 +4788,10 @@ if ($("note-send")) $("note-send").addEventListener("click", async () => {
 });
 $("done-ok").addEventListener("click", () => {
   $("done").hidden = true;
+});
+if ($("reply-ok")) $("reply-ok").addEventListener("click", () => {
+  markRepliesSeen();
+  $("reply-sheet").hidden = true;
 });
 bindViewport();
 stopOverscroll($("main"));

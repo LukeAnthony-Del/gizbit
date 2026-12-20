@@ -45,6 +45,10 @@
             </div>
           </div>
           <hr />
+          <div id="bank-capacity" class="acct bank-capacity">
+            <span>Total Bank Capacity</span>
+            <span id="bank-sum" class="bal-short"></span>
+          </div>
           <div class="cols" aria-hidden="true">
             <span>Full Name</span>
             <span>Account Type</span>
@@ -52,11 +56,6 @@
           </div>
           <div id="rows"></div>
           <p id="empty" class="empty">No accounts yet. Add one to start at 0 gizbits.</p>
-          <div id="bank-capacity" class="acct bank-capacity">
-            <span>Total Bank Capacity</span>
-            <span id="bank-sum" class="bal-short"></span>
-          </div>
-          <button type="button" id="add-account" class="btn add-account">+ Add account</button>
         </section>
 
         <section id="sessions" class="page" role="tabpanel" hidden>
@@ -68,11 +67,10 @@
             <tbody>
               <tr><td>Total session time:</td><td id="session-total"></td></tr>
               <tr><td>Number of sessions:</td><td id="session-count"></td></tr>
-              <tr><td>Attendance rate:</td><td id="session-attend-rate"></td></tr>
               <tr><td>Average session length:</td><td id="session-avg-length"></td></tr>
+              <tr><td>Attendance rate:</td><td id="session-attend-rate"></td></tr>
             </tbody>
           </table>
-          <button type="button" id="open-close-sheet" class="btn">Daily close</button>
           <hr class="session-rule" />
           <ul id="session-list" class="feed"></ul>
         </section>
@@ -126,61 +124,61 @@
           </article>
           <nav class="settings-list panel" aria-label="Settings">
             <button type="button" id="open-presets" class="settings-row">
-              <span>Preset amounts</span>
+              <span>Exchange presets</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-taxes" class="settings-row">
-              <span>Statistics</span>
+              <span>Tax rates and limits</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-terms" class="settings-row">
-              <span>Terms and conditions</span>
+              <span>Terminal terms</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-roles" class="settings-row">
-              <span>Accounts</span>
+              <span>Bank roles</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-marks" class="settings-row">
-              <span>Leaderboard</span>
+              <span>Leaderboard and roll call</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <button type="button" id="lock-go" class="settings-row" aria-label="Lock terminal">
-              <span id="lock-label">Lock terminal</span>
+            <button type="button" id="lock-go" class="settings-row" aria-label="Terminal locks">
+              <span id="lock-label">Terminal locks</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="notify-go" class="settings-row">
-              <span>Notifications</span>
+              <span>Phone alerts</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-notes" class="settings-row">
-              <span id="notes-label">Messages</span>
+              <span id="notes-label">Terminal messages</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="pair-go" class="settings-row">
-              <span id="pair-label">Pair phones</span>
+              <span id="pair-label">Pair Terminals</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="sync-go" class="settings-row">
-              <span>Sync</span>
+              <span>Sync the bank</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="backup-export" class="settings-row">
-              <span>Backup to file</span>
+              <span>Save a backup</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="backup-import" class="settings-row">
-              <span>Restore from file</span>
+              <span>Restore a backup</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <input id="backup-file" type="file" accept="application/json,.json" hidden />
             <button type="button" id="repair-phone" class="settings-row">
-              <span>Refresh app files</span>
+              <span>Update app files</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </nav>
           <p id="settings-error" class="error panel" role="status"></p>
-          <p class="settings-tip panel">The Network phone and every Terminal stay paired after updates — you do not pair again. Balances live on this phone. Updates and “Refresh app files” only replace the app shell. Use Backup to file and keep a copy somewhere safe. Never use Chrome “Delete and reset” or Clear site data — those wipe everything.</p>
+          <p class="settings-tip panel">The Network phone and every Terminal stay paired after updates — you do not pair again. Balances live on this phone. Updates and “Update app files” only replace the app shell. Use Save a backup and keep a copy somewhere safe. Never use Chrome “Delete and reset” or Clear site data — those wipe everything.</p>
           <div class="panel settings-danger">
             <button type="button" id="delete-all" class="settings-row is-danger">
               <span>Delete everything</span>
@@ -277,6 +275,7 @@
       <button type="button" id="start-session" class="btn fab" aria-label="Start session" hidden>+</button>
       <button type="button" id="spend-add" class="btn fab" aria-label="New government expense" hidden>+</button>
       <button type="button" id="list-asset" class="btn fab" aria-label="List asset" hidden>+</button>
+      <button type="button" id="add-account" class="btn fab" aria-label="Add account">+</button>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
         <button type="button" id="gov-tab-dash" role="tab" aria-selected="true" aria-label="Funds">
@@ -432,6 +431,8 @@
             <tr><th>Beginning time</th><td id="session-started"></td></tr>
             <tr><th>Ending time</th><td id="session-ended"></td></tr>
             <tr><th>Total Duration</th><td id="session-duration"></td></tr>
+            <tr><th>Tax collected</th><td id="session-tax"></td></tr>
+            <tr><th>Expenses</th><td id="session-expenses"></td></tr>
           </table>
           <div class="attend-panels">
             <button type="button" class="attend-panel" id="show-present">
@@ -534,33 +535,38 @@
           <h1 id="account-page-title">Account</h1>
         </div>
         <div class="archive-body">
-          <p id="account-page-type" class="quiet"></p>
+          <p id="account-page-balance" class="account-hero"></p>
+          <p id="account-page-euro" class="account-euro"></p>
+          <section class="account-block">
+            <h2>Money received and spent</h2>
+            <div id="account-flow-chart" class="flow-chart" aria-label="Money received and spent"></div>
+          </section>
           <table id="account-page-facts" class="facts-table"></table>
-          <button type="button" id="account-view-pass" class="btn">View password</button>
-          <button type="button" id="account-change-pass" class="btn">Change password</button>
+          <section id="account-growth-block" class="account-block">
+            <h2>Since last session</h2>
+            <p id="account-growth-text" class="account-growth-text"></p>
+            <div id="account-growth-chart" class="flow-chart" aria-label="Balance since last session"></div>
+          </section>
+          <button type="button" id="account-view-pass" class="btn account-pass-btn">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            View password
+          </button>
         </div>
       </section>
-      <section id="close-sheet" class="side-page" aria-hidden="true">
+      <section id="notes-page" class="side-page" aria-hidden="true">
         <div class="archive-head">
-          <button type="button" id="close-sheet-back" class="side-back">
+          <button type="button" id="notes-back" class="side-back">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             Back
           </button>
-          <h1>Daily close</h1>
-        </div>
-        <div class="archive-body">
-          <p id="close-sheet-when" class="quiet"></p>
-          <table id="close-sheet-facts" class="facts-table"></table>
-          <h2>Balances</h2>
-          <div id="close-sheet-books"></div>
-        </div>
-      </section>
-      <section id="notes-page" class="side-page" aria-hidden="true">
-        <div class="archive-head">
-          <button type="button" id="notes-back" class="side-back">Back</button>
           <h1>Messages</h1>
+          <button type="button" id="notes-bin" class="head-bin" aria-label="Delete messages">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
         <div class="archive-body">
           <p id="notes-empty" class="empty">Messages from a Terminal show up here.</p>
@@ -1004,9 +1010,14 @@
 
     <section id="set-presets" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="presets-back" class="side-back">Back</button>
+        <button type="button" id="presets-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
         <div class="preset-title-row">
-          <h1>Preset amounts</h1>
+          <h1>Exchange presets</h1>
           <button type="button" id="preset-bin" class="head-bin" aria-label="Delete preset amounts">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
               <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1023,8 +1034,13 @@
     </section>
     <section id="set-taxes" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="taxes-back" class="side-back">Back</button>
-        <h1>Statistics</h1>
+        <button type="button" id="taxes-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>Tax rates and limits</h1>
       </div>
       <div class="archive-body">
         <table class="tax-table">
@@ -1042,8 +1058,13 @@
     </section>
     <section id="set-terms" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="terms-back" class="side-back">Back</button>
-        <h1>Terms and conditions</h1>
+        <button type="button" id="terms-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>Terminal terms</h1>
       </div>
       <div class="archive-body">
         <label class="field"><span>Exchange terms</span><textarea id="terms-text" rows="5" maxlength="800"></textarea></label>
@@ -1054,8 +1075,13 @@
     </section>
     <section id="set-roles" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="roles-back" class="side-back">Back</button>
-        <h1>Accounts</h1>
+        <button type="button" id="roles-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>Bank roles</h1>
       </div>
       <div class="archive-body">
         <div class="field"><span>Tax payments go to</span><div id="tax-account" class="picker" data-value=""></div></div>
@@ -1070,8 +1096,13 @@
     </section>
     <section id="set-marks" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="marks-back" class="side-back">Back</button>
-        <h1>Leaderboard</h1>
+        <button type="button" id="marks-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>Leaderboard and roll call</h1>
       </div>
       <div class="archive-body">
         <div class="mark-head"><span>Account</span><span>Not on leaderboard</span><span>Exclude from attending</span></div>
@@ -1080,8 +1111,13 @@
     </section>
     <section id="set-lock" class="side-page" aria-hidden="true">
       <div class="archive-head">
-        <button type="button" id="lock-back" class="side-back">Back</button>
-        <h1>Lock terminal</h1>
+        <button type="button" id="lock-back" class="side-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>Terminal locks</h1>
       </div>
       <div class="archive-body">
         <button type="button" id="lock-phone" class="btn">Lock entire phone</button>

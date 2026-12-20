@@ -976,6 +976,8 @@ main {
   color: var(--navy);
 }
 .sheet-card p { margin: 0; white-space: pre-wrap; }
+.reply-list { display: grid; gap: 10px; margin: 8px 0 12px; }
+.reply-list p { margin: 0; white-space: pre-wrap; }
 .done-receipt { width: 100%; margin: 8px 0 12px; }
 .done-receipt th, .done-receipt td { padding: 8px 0; text-align: left; }
 .done-receipt td { text-align: right; font-weight: 800; }
