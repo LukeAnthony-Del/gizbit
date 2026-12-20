@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "99";
+const SHELL = "100";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
@@ -118,9 +118,11 @@ self.addEventListener("fetch", (event) => {
       }
     }
     try {
+      // App files get longer so a slow GitHub Pages fetch does not leave the phone on yesterday's code.
+      const shellFile = /(?:^|\/)(?:app\.js|link\.js|sw\.js|index\.html)?$/.test(url.pathname);
       const fresh = await Promise.race([
         network,
-        new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), 2500)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), shellFile ? 8000 : 2500)),
       ]);
       if (fresh && fresh.ok) return fresh;
     } catch {

@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.53.004";
+const VERSION = "2.53.005";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -257,6 +257,7 @@ function mirrorData() {
     }
     localStorage.setItem(MIRROR, JSON.stringify(bag));
     saveVaultSnapshot(bag);
+    queueCloudArchive();
   } catch {
     /* Quota or private mode — primary keys still hold. */
   }
@@ -475,7 +476,9 @@ const cloud = (() => {
         // An empty main phone can take the last saved ledger back. A phone that still has accounts keeps its own.
         if (state.accounts.length) return;
         const body = decode(text);
-        if (body && (body.kind === "ledger" || body.kind === "ledger-restore")) acceptLedgerRestore(body);
+        if (body && (body.kind === "ledger" || body.kind === "ledger-restore") && acceptLedgerRestore(body)) {
+          recoverCloudHistory().then(() => publishActivity(true)).catch(() => {});
+        }
       },
       onLink: (on) => {
         if (!cloudOn()) return;
@@ -6099,6 +6102,7 @@ function renderGovernment() {
 // Firebase link: the waiting messages arrive one by one through takeLive, then the accounts are announced once.
 async function cloudCatchUp() {
   await cloud.caughtUp();
+  await recoverCloudHistory().catch(() => {});
   if (!state.accounts.length) {
     askLedgerRestore();
     return;
@@ -6106,6 +6110,7 @@ async function cloudCatchUp() {
   if (announced) return;
   await publishLedger([], "");
   publishActivity(true);
+  queueCloudArchive();
   announced = true;
   lastAnnounce = Date.now();
   if (streamOpen) setStatus("Listening for the other phone");
@@ -6505,42 +6510,226 @@ function savePlays() {
   mirrorData();
 }
 
-function applyRecoveredActivity(body) {
-  if (!body) return false;
+function fillEmptyList(target, rows, key, limit) {
+  if (target.length || !Array.isArray(rows) || !rows.length) return false;
+  rows.forEach((item) => {
+    if (!item || typeof item.id !== "string" || target.some((row) => row.id === item.id)) return;
+    target.push(item);
+  });
+  if (!target.length) return false;
+  target.sort((a, b) => (Number(b.ts) || Number(b.started) || 0) - (Number(a.ts) || Number(a.started) || 0));
+  if (limit) target.splice(limit);
+  localStorage.setItem(key, JSON.stringify(target.slice(0, limit || target.length)));
+  return true;
+}
+
+function syncListsFromStorage() {
   let changed = false;
-  if (!plays.length && Array.isArray(body.plays) && body.plays.length) {
-    body.plays.forEach((item) => {
-      if (item && typeof item.id === "string") plays.unshift(item);
-    });
-    localStorage.setItem(PLAYS, JSON.stringify(plays.slice(0, 40)));
+  [
+    [plays, PLAYS],
+    [requests, REQUESTS],
+    [taxes, TAXES],
+    [sessions, SESSIONS],
+    [spends, SPENDS],
+    [activity, ACTIVITY],
+    [loans, LOANS],
+    [contracts, CONTRACTS],
+    [assets, LISTED],
+    [assetBuys, ASSET_BUYS],
+  ].forEach(([list, key]) => {
+    if (list.length) return;
+    const saved = loadList(key);
+    if (!saved.length) return;
+    list.splice(0, list.length, ...saved);
     changed = true;
-  }
-  if (!requests.length && Array.isArray(body.requests) && body.requests.length) {
-    body.requests.forEach((item) => {
-      if (!item || typeof item.id !== "string" || requests.some((row) => row.id === item.id)) return;
-      requests.unshift(item);
-    });
-    localStorage.setItem(REQUESTS, JSON.stringify(requests.slice(0, 40)));
-    changed = true;
+  });
+  if (!sessionLive) {
+    const live = loadSession();
+    if (live) {
+      sessionLive = live;
+      changed = true;
+    }
   }
   return changed;
 }
 
-async function recoverCloudHistory() {
-  if (!cloudOn() || typeof cloud.history !== "function") return false;
-  if (plays.length && requests.length) return false;
-  const rows = await cloud.history();
-  let activity = null;
-  rows.forEach((row) => {
-    const body = decode(row.b);
-    if (!body || body.v !== 1 || body.kind !== "activity") return;
-    if (!activity || (Number(body.ts) || 0) >= (Number(activity.ts) || 0)) activity = body;
+function archivePayload() {
+  return {
+    v: 1,
+    kind: "archive",
+    ts: Date.now(),
+    sessions: sessions.slice(0, 40),
+    sessionLive: sessionLive || null,
+    plays: plays.slice(0, 40),
+    taxes: taxes.slice(0, 80),
+    spends: spends.slice(0, 80),
+    requests: requests.slice(0, 40),
+    activity: activity.slice(0, 80),
+    loans: loans.slice(0, 40),
+    contracts: contracts.slice(0, 40),
+    assets: assets.slice(0, 40),
+    assetBuys: assetBuys.slice(0, 40),
+  };
+}
+
+function archiveListCount(bag) {
+  if (!bag || typeof bag !== "object") return 0;
+  return ["sessions", "plays", "taxes", "spends", "requests", "activity", "loans", "contracts", "assets", "assetBuys"]
+    .reduce((sum, key) => sum + (Array.isArray(bag[key]) ? bag[key].length : 0), 0)
+    + (bag.sessionLive ? 1 : 0);
+}
+
+function keepArchiveList(previous, next, key) {
+  const older = Array.isArray(previous && previous[key]) ? previous[key] : [];
+  const newer = Array.isArray(next && next[key]) ? next[key] : [];
+  if (!newer.length && older.length && !allowEmptyAccounts) return older;
+  return newer;
+}
+
+function mergeArchive(previous, next) {
+  const bag = { v: 1, kind: "archive", ts: Date.now() };
+  ["sessions", "plays", "taxes", "spends", "requests", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
+    bag[key] = keepArchiveList(previous, next, key);
   });
-  if (!applyRecoveredActivity(activity)) return false;
-  mirrorData();
-  try { render(); } catch { /* The lists are saved even if a section cannot paint. */ }
-  toast("Restored saved casino and exchange history");
-  return true;
+  bag.sessionLive = next && next.sessionLive ? next.sessionLive : (!allowEmptyAccounts && previous && previous.sessionLive) || null;
+  return bag;
+}
+
+function applyArchive(bag) {
+  if (!bag || bag.kind !== "archive") return false;
+  let changed = false;
+  if (fillEmptyList(sessions, bag.sessions, SESSIONS, 40)) changed = true;
+  if (!sessionLive && bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+    sessionLive = bag.sessionLive;
+    localStorage.setItem(SESSION, JSON.stringify(sessionLive));
+    changed = true;
+  }
+  if (fillEmptyList(plays, bag.plays, PLAYS, 40)) changed = true;
+  if (fillEmptyList(taxes, bag.taxes, TAXES, 80)) changed = true;
+  if (fillEmptyList(spends, bag.spends, SPENDS, 80)) changed = true;
+  if (fillEmptyList(requests, bag.requests, REQUESTS, 40)) changed = true;
+  if (fillEmptyList(activity, bag.activity, ACTIVITY, 40)) changed = true;
+  if (fillEmptyList(loans, bag.loans, LOANS, 40)) changed = true;
+  if (fillEmptyList(contracts, bag.contracts, CONTRACTS, 40)) changed = true;
+  if (fillEmptyList(assets, bag.assets, LISTED, 40)) changed = true;
+  if (fillEmptyList(assetBuys, bag.assetBuys, ASSET_BUYS, 40)) changed = true;
+  return changed;
+}
+
+function collectHistoryLists(rows) {
+  const playMap = new Map();
+  const requestMap = new Map();
+  const taxMap = new Map();
+  const deletedPlays = new Set();
+  const deletedTaxes = new Set();
+  let taxClearedAt = 0;
+  const bodies = [];
+  (rows || []).forEach((row) => {
+    const body = decode(row && row.b);
+    if (body && body.v === 1) bodies.push(body);
+  });
+  bodies.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+  bodies.forEach((body) => {
+    if (body.kind === "activity" || body.kind === "sync") {
+      (body.plays || []).forEach((item) => {
+        if (item && typeof item.id === "string") playMap.set(item.id, { ...(playMap.get(item.id) || {}), ...item });
+      });
+      (body.requests || []).forEach((item) => {
+        if (item && typeof item.id === "string") requestMap.set(item.id, { ...(requestMap.get(item.id) || {}), ...item });
+      });
+    }
+    if (body.kind === "play" && typeof body.id === "string") {
+      playMap.set(body.id, { ...(playMap.get(body.id) || {}), ...body });
+    }
+    if ((body.kind === "request" || body.kind === "transfer") && typeof body.id === "string") {
+      requestMap.set(body.id, { ...(requestMap.get(body.id) || {}), ...body });
+    }
+    if (body.kind === "play-delete" && body.id) deletedPlays.add(body.id);
+    if (body.kind === "tax" && typeof body.id === "string") taxMap.set(body.id, body);
+    if (body.kind === "tax-sync") {
+      (body.taxes || []).forEach((item) => {
+        if (item && typeof item.id === "string") taxMap.set(item.id, { ...(taxMap.get(item.id) || {}), ...item });
+      });
+    }
+    if (body.kind === "tax-delete" && body.id) deletedTaxes.add(body.id);
+    if (body.kind === "tax-clear") taxClearedAt = Math.max(taxClearedAt, Number(body.ts) || 0);
+  });
+  deletedPlays.forEach((id) => playMap.delete(id));
+  deletedTaxes.forEach((id) => taxMap.delete(id));
+  const taxesFromHistory = [...taxMap.values()].filter((item) => (Number(item.ts) || 0) > taxClearedAt);
+  return {
+    plays: [...playMap.values()],
+    requests: [...requestMap.values()],
+    taxes: taxesFromHistory,
+  };
+}
+
+let archiveTimer = 0;
+let archiveBusy = false;
+let cloudRecovering = false;
+let archiveWiped = false;
+
+function queueCloudArchive() {
+  if (!cloudOn() || typeof cloud.saveArchive !== "function" || allowEmptyAccounts) return;
+  clearTimeout(archiveTimer);
+  archiveTimer = setTimeout(() => {
+    saveCloudArchive().catch(() => {});
+  }, 900);
+}
+
+async function saveCloudArchive() {
+  if (!cloudOn() || typeof cloud.saveArchive !== "function" || archiveBusy || cloudRecovering) return false;
+  archiveBusy = true;
+  try {
+    const local = archivePayload();
+    if (archiveWiped && !archiveListCount(local)) return false;
+    if (archiveWiped) archiveWiped = false;
+    const previousRaw = typeof cloud.loadArchive === "function" ? await cloud.loadArchive() : null;
+    let previous = null;
+    if (previousRaw && typeof previousRaw.b === "string") {
+      previous = decode(previousRaw.b);
+      if (!previous) {
+        try { previous = JSON.parse(previousRaw.b); } catch { previous = null; }
+      }
+    }
+    const next = mergeArchive(previous && previous.kind === "archive" ? previous : null, local);
+    if (!archiveListCount(next) && !allowEmptyAccounts) return false;
+    await cloud.saveArchive(JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    archiveBusy = false;
+  }
+}
+
+async function recoverCloudHistory() {
+  if (cloudRecovering) return false;
+  cloudRecovering = true;
+  let changed = syncListsFromStorage();
+  try {
+    if (cloudOn() && typeof cloud.loadArchive === "function") {
+      const raw = await cloud.loadArchive();
+      const bag = raw && typeof raw.b === "string" ? (decode(raw.b) || (() => { try { return JSON.parse(raw.b); } catch { return null; } })()) : raw;
+      if (applyArchive(bag)) changed = true;
+    }
+    if (cloudOn() && typeof cloud.history === "function") {
+      const recovered = collectHistoryLists(await cloud.history());
+      if (fillEmptyList(plays, recovered.plays, PLAYS, 40)) changed = true;
+      if (fillEmptyList(requests, recovered.requests, REQUESTS, 40)) changed = true;
+      if (fillEmptyList(taxes, recovered.taxes, TAXES, 80)) changed = true;
+    }
+    if (!changed) return false;
+    mirrorData();
+    try { render(); } catch { /* The lists are saved even if a section cannot paint. */ }
+    toast("Restored saved records from Firebase");
+    return true;
+  } catch {
+    return changed;
+  } finally {
+    cloudRecovering = false;
+    if (changed) queueCloudArchive();
+  }
 }
 
 function takeGaming(body) {
@@ -8196,6 +8385,7 @@ $("review").addEventListener("click", (event) => {
 });
 function deleteEverything() {
   allowEmptyAccounts = true;
+  archiveWiped = true;
   state.accounts.splice(0, state.accounts.length);
   state.settings = defaultSettings();
   requests.splice(0, requests.length);
@@ -8246,6 +8436,7 @@ function deleteEverything() {
   const wipe = { v: 1, kind: "reset", ts: Date.now() };
   // The shared ledger must not keep offering the deleted accounts to the Terminal.
   if (cloudOn()) cloud.saveLedger(encode("Balances cleared", wipe), "reset").catch(() => {});
+  if (cloudOn() && typeof cloud.clearArchive === "function") cloud.clearArchive().catch(() => {});
   publish("Balances cleared", wipe)
     .catch(() => setStatus("Deleted on this phone. The terminal clears when the connection is back."));
 }
@@ -9273,7 +9464,9 @@ catchUp()
     } else {
       await recoverCloudHistory().catch(() => {});
       saveVaultSnapshot();
+      queueCloudArchive();
     }
+    if (!state.accounts.length) await recoverCloudHistory().catch(() => {});
     maybeOpenLinked();
     listen();
   });

@@ -385,10 +385,11 @@
     return start().then((ok) => (ok ? firstLoad : null));
   }
 
-  // Recent messages, including ones this phone sent. Used only to refill lists that went empty.
+  // Every kept message, including ones this phone sent. Pings fill the newest few hundred,
+  // so a short tail misses the casino and tax history that restore needs.
   function history() {
     if (!paired()) return Promise.resolve([]);
-    return ready().then(() => db.ref(path("msgs")).limitToLast(400).once("value")).then((snap) => {
+    return ready().then(() => db.ref(path("msgs")).once("value")).then((snap) => {
       const rows = [];
       snap.forEach((child) => {
         const value = child.val();
@@ -396,6 +397,22 @@
       });
       return rows;
     }).catch(() => []);
+  }
+
+  // Full lists that messages do not keep: sessions, tax returns, spends, and the rest.
+  function saveArchive(text) {
+    if (!paired() || !text) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("archive")).set({ b: text, t: stamp() })).then(() => true);
+  }
+
+  function loadArchive() {
+    if (!paired()) return Promise.resolve(null);
+    return ready().then(() => db.ref(path("archive")).once("value")).then((snap) => snap.val() || null).catch(() => null);
+  }
+
+  function clearArchive() {
+    if (!paired()) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("archive")).remove()).then(() => true).catch(() => false);
   }
 
   function publish(text) {
@@ -510,6 +527,9 @@
     online: () => connected,
     caughtUp,
     history,
+    saveArchive,
+    loadArchive,
+    clearArchive,
     publish,
     saveLedger,
     invite,
