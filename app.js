@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.63.000";
+const VERSION = "2.64.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1816,7 +1816,7 @@ let notesBin = false;
 function setBalanceHead() {
   const head = $("bal-head");
   if (!head) return;
-  head.textContent = balanceEdit ? "Editing balance" : "Current Balance (₲)";
+  head.textContent = balanceEdit ? "Editing balance:" : "Current Balance (₲):";
 }
 
 function writeQuietBalance(account, input) {
@@ -1921,7 +1921,7 @@ function showBalancePasswords() {
   if (balanceEdit) return;
   document.body.classList.add("show-passwords");
   const head = $("bal-head");
-  if (head) head.textContent = "Password";
+  if (head) head.textContent = "Password:";
   document.querySelectorAll(".acct").forEach((row) => {
     const short = row.querySelector(".bal-short");
     const full = row.querySelector(".bal-full");
@@ -1939,7 +1939,7 @@ function hideBalancePasswords() {
     return;
   }
   const head = $("bal-head");
-  if (head) head.textContent = "Current Balance (₲)";
+  if (head) head.textContent = "Current Balance (₲):";
   document.querySelectorAll(".acct").forEach((row) => {
     const short = row.querySelector(".bal-short");
     const full = row.querySelector(".bal-full");
@@ -4399,7 +4399,7 @@ function sumRow(label, amount, big) {
   const row = document.createElement("p");
   if (big) row.className = "is-invoice";
   const name = document.createElement("span");
-  name.textContent = label;
+  name.textContent = withColon(label);
   const value = document.createElement("strong");
   value.textContent = `${formatAmount(amount)} ₲`;
   row.append(name, value);
@@ -5193,7 +5193,7 @@ function fillGovTable(table, rows) {
     const row = document.createElement("tr");
     const name = document.createElement("th");
     name.scope = "row";
-    name.textContent = label;
+    name.textContent = withColon(label);
     const cell = document.createElement("td");
     cell.textContent = value;
     row.append(name, cell);
@@ -5586,7 +5586,7 @@ function fillFacts(table, rows) {
     const row = document.createElement("tr");
     const name = document.createElement("th");
     name.scope = "row";
-    name.textContent = label;
+    name.textContent = withColon(label);
     const cell = document.createElement("td");
     cell.textContent = value;
     row.append(name, cell);
@@ -5855,7 +5855,7 @@ function fillAccountStatement(account) {
   const factHead = document.createElement("tr");
   ["Balance", "Euro", "Money received", "Money spent", "Tax paid"].forEach((label) => {
     const cell = document.createElement("th");
-    cell.textContent = label;
+    cell.textContent = withColon(label);
     factHead.append(cell);
   });
   const factRow = document.createElement("tr");
@@ -5952,7 +5952,7 @@ function appendPrintDays(box, lines) {
     const header = document.createElement("tr");
     ["When", "Type", "From", "To", "Amount", "Received", "Note", "Status", "Signature"].forEach((label) => {
       const cell = document.createElement("th");
-      cell.textContent = label;
+      cell.textContent = withColon(label);
       header.append(cell);
     });
     table.append(header);
@@ -6102,7 +6102,7 @@ function paintFundsFlow(incoming, spent, left) {
     bar.style.height = `${Math.max(8, Number((size * 96n) / max))}px`;
     bar.style.background = color;
     const name = document.createElement("p");
-    name.textContent = label;
+    name.textContent = withColon(label);
     const value = document.createElement("strong");
     value.textContent = `${formatFunds(amount)} ₲`;
     col.append(bar, name, value);
@@ -6534,7 +6534,7 @@ function renderTaxBar() {
     name.scope = "row";
     const swatch = document.createElement("i");
     swatch.style.background = color;
-    name.append(swatch, document.createTextNode(label));
+    name.append(swatch, document.createTextNode(withColon(label)));
     const money = document.createElement("td");
     money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -6557,7 +6557,7 @@ function sheetTable(headers, widths) {
   const row = document.createElement("tr");
   headers.forEach((label, index) => {
     const cell = document.createElement("th");
-    cell.textContent = label;
+    cell.textContent = label ? withColon(label) : label;
     if (index > 0) cell.className = "num";
     row.append(cell);
   });
@@ -6591,7 +6591,7 @@ function factsRow(label, value, total) {
   if (total) row.className = "is-total";
   const name = document.createElement("th");
   name.scope = "row";
-  name.textContent = label;
+  name.textContent = withColon(label);
   const cell = document.createElement("td");
   cell.textContent = value;
   row.append(name, cell);
@@ -7167,10 +7167,6 @@ function renderGovernment() {
   const collected = $("tax-collected");
   if (collected) collected.textContent = `${formatAmount(taxCollected().toString())} ₲`;
   const sessionLabel = sessionLive || sessions.length ? currentSessionLabel() : "";
-  fillFacts($("tax-session-stats"), [
-    ["This session", `${formatAmount((sessionLabel ? taxForSession(sessionLabel) : 0n).toString())} ₲`],
-    ["All time", `${formatAmount(taxCollected().toString())} ₲`],
-  ]);
   let biggest = 0n;
   paidTaxes().forEach((item) => {
     const amount = looseBig(item.totals?.invoice || "0") || (looseBig(item.totals?.tax || "0") + looseBig(item.totals?.vat || "0"));
@@ -8582,7 +8578,7 @@ function renderResort() {
     const row = document.createElement("tr");
     const name = document.createElement("th");
     name.scope = "row";
-    name.textContent = label;
+    name.textContent = withColon(label);
     const money = document.createElement("td");
     money.textContent = `${formatAmount(amount.toString())} ₲`;
     row.append(name, money);
@@ -10765,10 +10761,6 @@ try {
   setupInstall();
   fillSettings();
   document.addEventListener("pointerdown", (event) => {
-    if (showAccountTrash && !event.target.closest(".swipe-trash, #account-trash")) {
-      showAccountTrash = false;
-      renderRows();
-    }
     if (!event.target.closest(".picker")) {
       document.querySelectorAll(".picker-menu").forEach((node) => {
         node.hidden = true;

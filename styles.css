@@ -204,7 +204,7 @@ h1 {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #b7c3ce;
+  color: #fff;
   position: relative;
 }
 .head-count {
@@ -947,7 +947,7 @@ body.gov-theme .page-head { background: #3a3a3a; }
 #balances .page-head { margin-bottom: 0; }
 #balances hr { margin: 0; }
 #balances .cols { padding: 6px 10px 4px; }
-#balances { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
+#balances { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 #balances.is-over { background: #c0392b; }
 #balances.is-over .page-head { background: #c0392b; }
 .tax-swipe { background: #161616; border-color: #444; }

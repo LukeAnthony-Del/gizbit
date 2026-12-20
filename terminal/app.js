@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.52.000";
+const VERSION = "2.53.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -736,7 +736,6 @@ function setTerminalLock(on) {
     node.classList.remove("is-shut");
     void node.offsetWidth;
     node.classList.add("is-shut");
-    if (typeof showAttract === "function") showAttract();
     return;
   }
   if (node.hidden) return;
@@ -745,8 +744,7 @@ function setTerminalLock(on) {
   setTerminalLock.timer = window.setTimeout(() => {
     node.hidden = true;
     node.classList.remove("is-opening");
-    if (typeof showAttract === "function") showAttract();
-  }, 900);
+  }, 1100);
 }
 
 function lockedAccountIds() {
@@ -1298,38 +1296,6 @@ function settingsOpen() {
   return Boolean(($("settings") && !$("settings").hidden) || ($("settings-lock") && !$("settings-lock").hidden));
 }
 
-function richestAccount() {
-  const accounts = ledger?.accounts || [];
-  const skip = new Set(activeSettings().boardSkip || []);
-  const ranked = accounts.filter((account) => !skip.has(account.id)).sort(byRichest);
-  return ranked[0] || accounts.slice().sort(byRichest)[0] || null;
-}
-
-function paintAttract() {
-  const name = $("attract-name");
-  const bal = $("attract-bal");
-  const account = richestAccount();
-  if (name) name.textContent = account ? account.name : "No accounts yet";
-  if (bal) bal.textContent = account ? `${formatAmount(account.bal)} ₲` : "";
-}
-
-function showAttract() {
-  const node = $("attract");
-  if (!node) return;
-  const locked = $("term-lock") && !$("term-lock").hidden && !$("term-lock").classList.contains("is-opening");
-  if (sessionPh || settingsOpen() || locked) {
-    node.hidden = true;
-    return;
-  }
-  paintAttract();
-  node.hidden = false;
-}
-
-function hideAttract() {
-  const node = $("attract");
-  if (node) node.hidden = true;
-}
-
 function showLogin(keepKeyboard) {
   $("settings").hidden = true;
   $("login").hidden = false;
@@ -1342,7 +1308,6 @@ function showLogin(keepKeyboard) {
   password.type = "password";
   if (keepKeyboard) password.focus();
   clearIdle();
-  showAttract();
 }
 
 function renderSettingsAccounts() {
@@ -1381,7 +1346,6 @@ function openSettings() {
   $("bank").hidden = true;
   $("logout").hidden = true;
   $("settings").hidden = false;
-  hideAttract();
   $("main").scrollTop = 0;
   renderSettingsAccounts();
   paintPair();
@@ -1462,7 +1426,6 @@ function closeSettings() {
     return;
   }
   showLogin();
-  showAttract();
 }
 
 function waitNewerLedger(beforeTs, ms) {
@@ -1696,7 +1659,6 @@ function renderBank() {
   revealSteps();
   renderBoard();
   renderGame();
-  if ($("attract") && !$("attract").hidden) paintAttract();
 }
 
 function boardArrow(account) {
@@ -2253,7 +2215,7 @@ function showDoneReceipt(item, title) {
         const row = document.createElement("tr");
         const name = document.createElement("th");
         name.scope = "row";
-        name.textContent = label;
+        name.textContent = label.endsWith(":") ? label : `${label}:`;
         const cell = document.createElement("td");
         cell.textContent = value;
         row.append(name, cell);
@@ -2509,7 +2471,6 @@ async function login(password) {
     $("login").hidden = true;
     $("bank").hidden = false;
     $("logout").hidden = false;
-    hideAttract();
     showHome();
     resetCalculator();
     resetExchange();
@@ -2878,14 +2839,12 @@ if ($("open-settings")) {
     $("settings-password").value = "";
     $("settings-lock").hidden = false;
     $("settings-password").focus();
-    hideAttract();
   });
 }
 $("settings-lock-cancel").addEventListener("click", () => {
   $("settings-lock").hidden = true;
   $("settings-password").value = "";
   $("settings-lock-msg").textContent = "";
-  showAttract();
 });
 $("settings-lock-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -3511,7 +3470,7 @@ function renderTaxLines() {
   const headRow = document.createElement("tr");
   ["Product", "Qty", "Gross", "VAT", "Profit", ""].forEach((label, index) => {
     const cell = document.createElement("th");
-    cell.textContent = label;
+    cell.textContent = label ? `${label}:` : label;
     if (index > 0 && index < 5) cell.className = "num";
     headRow.append(cell);
   });
@@ -3603,7 +3562,7 @@ function renderTaxExpenses() {
   const headRow = document.createElement("tr");
   ["Expense", "Description", "Amount", ""].forEach((label, index) => {
     const cell = document.createElement("th");
-    cell.textContent = label;
+    cell.textContent = label ? `${label}:` : label;
     if (index === 2) cell.className = "num";
     headRow.append(cell);
   });
@@ -4889,12 +4848,6 @@ document.querySelectorAll(".ver").forEach((node) => {
   localStorage.removeItem(key);
 });
 showLogin();
-showAttract();
-if ($("attract-go")) $("attract-go").addEventListener("click", () => {
-  hideAttract();
-  const password = $("password");
-  if (password) password.focus();
-});
 setInterval(refreshStatus, 5000);
 
 if ("serviceWorker" in navigator) {
