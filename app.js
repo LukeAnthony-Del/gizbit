@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.61.000";
+const VERSION = "2.62.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5907,6 +5907,123 @@ function printAccountStatement() {
   window.print();
 }
 
+const exchangePrintInk = new WeakMap();
+
+function exchangePrintStatus(item) {
+  if (item.status === "denied") return "Denied";
+  if (item.status === "pending") return "Needs review";
+  if (item.status === "pending-debt") {
+    const applied = BigInt(item.applied || "0");
+    const total = BigInt(item.amount || "0");
+    const left = total > applied ? total - applied : 0n;
+    return left > 0n ? "Partial" : "Partial complete";
+  }
+  return "Done";
+}
+
+function exchangePrintFrom(item) {
+  if (item.op === "deposit") return "Cash";
+  return item.name || "Account";
+}
+
+function exchangePrintTo(item) {
+  if (isTransfer(item)) return item.toName || "another account";
+  if (item.op === "withdraw") return "Cash";
+  if (item.op === "deposit") return item.name || "Account";
+  return item.toName || item.name || "Account";
+}
+
+function fillExchangePrint() {
+  const box = $("exchange-print");
+  if (!box) return;
+  const lines = requests.filter((item) => item && item.ts).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+  box.replaceChildren();
+  const title = document.createElement("h1");
+  title.textContent = "Registered Exchanges";
+  const when = document.createElement("p");
+  when.className = "exchange-print-when";
+  when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
+  box.append(title, when);
+  if (!lines.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No exchanges yet.";
+    box.append(empty);
+    return;
+  }
+  const groups = [];
+  lines.forEach((item) => {
+    const key = dayKey(item.ts);
+    let group = groups.find((entry) => entry.key === key);
+    if (!group) {
+      group = { key, ts: item.ts, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  });
+  groups.forEach((group) => {
+    const section = document.createElement("section");
+    section.className = "exchange-print-day";
+    const head = document.createElement("h2");
+    head.textContent = dayLabel(group.ts);
+    const table = document.createElement("table");
+    table.className = "exchange-print-table";
+    const header = document.createElement("tr");
+    ["When", "Type", "From", "To", "Amount", "Received", "Note", "Status", "Signature"].forEach((label) => {
+      const cell = document.createElement("th");
+      cell.textContent = label;
+      header.append(cell);
+    });
+    table.append(header);
+    group.items.forEach((item) => {
+      const row = document.createElement("tr");
+      [
+        formatWhen(item.ts),
+        statementKind(item),
+        exchangePrintFrom(item),
+        exchangePrintTo(item),
+        `${formatFull(item.amount || "0")} GZBT`,
+        `${formatFull(item.applied || item.amount || "0")} GZBT`,
+        exchangeMemo(item) || "—",
+        exchangePrintStatus(item),
+      ].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      });
+      const signCell = document.createElement("td");
+      signCell.className = "exchange-print-sign-cell";
+      const canvas = document.createElement("canvas");
+      canvas.className = "exchange-print-sign";
+      canvas.width = 144;
+      canvas.height = 52;
+      canvas.setAttribute("aria-label", cleanSign(item.sign).length ? "Signature" : "No signature");
+      exchangePrintInk.set(canvas, cleanSign(item.sign));
+      signCell.append(canvas);
+      row.append(signCell);
+      table.append(row);
+    });
+    section.append(head, table);
+    box.append(section);
+  });
+}
+
+function paintExchangePrintSigns() {
+  const box = $("exchange-print");
+  if (!box) return;
+  box.querySelectorAll("canvas.exchange-print-sign").forEach((canvas) => {
+    paintSignature(canvas, exchangePrintInk.get(canvas) || []);
+  });
+}
+
+function printExchanges() {
+  fillExchangePrint();
+  const box = $("exchange-print");
+  if (box) box.hidden = false;
+  document.body.classList.add("print-exchanges");
+  paintExchangePrintSigns();
+  window.print();
+}
+
 function fillAccountPage(id) {
   const account = state.accounts.find((item) => item.id === id);
   if (!account) {
@@ -10551,10 +10668,14 @@ if ($("account-view-pass")) $("account-view-pass").addEventListener("click", () 
   if (viewingAccountId) openPassword(viewingAccountId);
 });
 if ($("account-print")) $("account-print").addEventListener("click", printAccountStatement);
+if ($("exchange-print-go")) $("exchange-print-go").addEventListener("click", printExchanges);
 window.addEventListener("afterprint", () => {
   document.body.classList.remove("print-statement");
+  document.body.classList.remove("print-exchanges");
   const sheet = $("account-statement");
   if (sheet) sheet.hidden = true;
+  const exchanges = $("exchange-print");
+  if (exchanges) exchanges.hidden = true;
 });
 if ($("notes-bin")) $("notes-bin").addEventListener("click", () => {
   notesBin = !notesBin;
@@ -10596,8 +10717,8 @@ if ($("loan-add")) $("loan-add").addEventListener("click", () => {
   box.append(row);
 });
 $("asset-price").addEventListener("input", () => placeGroupedCaret($("asset-price")));
-$("filter-min").addEventListener("input", () => placeGroupedCaret($("filter-min")));
-$("filter-max").addEventListener("input", () => placeGroupedCaret($("filter-max")));
+if ($("filter-min")) $("filter-min").addEventListener("input", () => placeGroupedCaret($("filter-min")));
+if ($("filter-max")) $("filter-max").addEventListener("input", () => placeGroupedCaret($("filter-max")));
 function paintExchangeTrash() {
   const button = $("exchange-trash");
   if (!button) return;

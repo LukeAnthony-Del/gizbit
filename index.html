@@ -86,6 +86,12 @@
           <div class="page-head">
             <h1>Registered Exchanges</h1>
             <div class="head-tools">
+              <button type="button" id="exchange-print-go" class="icon-btn head-filter" aria-label="Print exchanges">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                </svg>
+              </button>
               <button type="button" id="exchange-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                   <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1329,6 +1335,7 @@
     </script>
     <script src="link.js"></script>
     <article id="account-statement" hidden></article>
+    <article id="exchange-print" hidden></article>
     <script src="app.js"></script>
   </body>
 </html>
