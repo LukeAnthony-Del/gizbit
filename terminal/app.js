@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.002";
+const VERSION = "2.55.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1344,6 +1344,7 @@ function settingsOpen() {
 }
 
 function showLogin(keepKeyboard) {
+  document.body.classList.remove("is-bank");
   $("settings").hidden = true;
   $("login").hidden = false;
   const password = $("password");
@@ -1826,6 +1827,12 @@ function exchangeMemo(item) {
   return "Exchange";
 }
 
+function exchangeStatus(item) {
+  if (item.status === "denied") return "Denied";
+  if (item.status === "pending") return "Waiting";
+  return "Done";
+}
+
 function renderHistory() {
   const list = $("history");
   const empty = $("activity-empty");
@@ -1843,12 +1850,12 @@ function renderHistory() {
   list.replaceChildren();
   if (empty) empty.hidden = items.length > 0;
   items.forEach((item) => {
-    const swipe = document.createElement("li");
-    swipe.className = "history-swipe";
     const strokes = signs[item.id] || item.sign;
     const hasSign = Array.isArray(strokes) && strokes.length > 0;
-    const row = document.createElement("div");
+    const row = document.createElement("li");
     row.className = "history-row";
+    const main = document.createElement("div");
+    main.className = "history-main";
     const when = document.createElement("time");
     const ts = Number(item.ts) || Date.now();
     when.textContent = `${formatDate(ts)} · ${formatClock(ts)}`;
@@ -1863,66 +1870,29 @@ function renderHistory() {
     money.className = "quiet";
     const alleged = formatAmount(item.amount);
     const actual = item.applied ? formatAmount(item.applied) : "";
-    if (item.status === "denied") money.textContent = `${alleged} ₲ · Denied`;
-    else if (item.status === "pending") money.textContent = `${alleged} ₲ · Waiting`;
-    else if (actual && String(item.applied) !== String(item.amount)) money.textContent = `${alleged} ₲ asked · ${actual} ₲`;
+    if (actual && String(item.applied) !== String(item.amount)) money.textContent = `${alleged} ₲ asked · ${actual} ₲`;
     else money.textContent = `${alleged} ₲`;
-    const memo = document.createElement("p");
-    memo.className = "memo";
-    memo.textContent = exchangeMemo(item);
-    row.append(when, kind, money, memo);
+    const status = document.createElement("p");
+    status.className = "status";
+    status.textContent = exchangeStatus(item);
+    main.append(when, kind, money, status);
+    const memoText = exchangeMemo(item);
+    if (memoText && memoText !== kind.textContent) {
+      const memo = document.createElement("p");
+      memo.className = "memo";
+      memo.textContent = memoText;
+      main.append(memo);
+    }
+    row.append(main);
     if (hasSign) {
       const signBtn = document.createElement("button");
       signBtn.type = "button";
-      signBtn.className = "history-sign";
-      signBtn.setAttribute("aria-label", "Show signature");
-      signBtn.innerHTML = `<img src="sign-pen.png" alt="" />`;
-      signBtn.addEventListener("click", (event) => {
-        event.stopPropagation();
-        showSavedSignature(strokes);
-      });
-      swipe.append(signBtn, row);
-      bindHistorySwipe(row);
-    } else {
-      swipe.append(row);
+      signBtn.className = "history-sign-btn";
+      signBtn.textContent = "Signature";
+      signBtn.addEventListener("click", () => showSavedSignature(strokes));
+      row.append(signBtn);
     }
-    list.append(swipe);
-  });
-}
-
-function bindHistorySwipe(row) {
-  const open = 64;
-  let startX = 0;
-  let startY = 0;
-  let active = false;
-  let origin = 0;
-  row.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (event.target.closest("button")) return;
-    startX = event.clientX;
-    startY = event.clientY;
-    origin = row.classList.contains("is-sign") ? -open : 0;
-    active = true;
-  });
-  row.addEventListener("pointermove", (event) => {
-    if (!active) return;
-    const dx = event.clientX - startX;
-    const dy = event.clientY - startY;
-    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
-    const next = Math.max(-open, Math.min(0, origin + dx));
-    row.style.transform = `translateX(${next}px)`;
-  });
-  const finish = (event) => {
-    if (!active) return;
-    active = false;
-    const end = origin + (event.clientX - startX);
-    row.style.transform = "";
-    row.classList.toggle("is-sign", end < -open * 0.45);
-  };
-  row.addEventListener("pointerup", finish);
-  row.addEventListener("pointercancel", () => {
-    active = false;
-    row.style.transform = "";
+    list.append(row);
   });
 }
 
@@ -2498,6 +2468,7 @@ async function login(password) {
     }
     sessionPh = ph;
     accountId = account.id;
+    document.body.classList.add("is-bank");
     $("settings").hidden = true;
     $("login").hidden = true;
     $("bank").hidden = false;
@@ -2940,6 +2911,9 @@ $("logout").addEventListener("click", () => {
   $("login-msg").textContent = "";
 });
 $("open-exchange").addEventListener("click", () => {
+  resetExchange();
+  resetSend();
+  chooseOp("withdraw");
   showExchangePage();
 });
 $("exchange-back").addEventListener("click", () => {
