@@ -52,7 +52,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.54.000";
+const VERSION = "2.54.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -481,8 +481,8 @@ const cloud = (() => {
           recoverCloudHistory().then(() => publishActivity(true)).catch(() => {});
         }
       },
-      onBank: (text, rev) => {
-        applyServerBank(text, rev);
+      onBank: (text, rev, ts) => {
+        applyServerBank(text, rev, ts);
       },
       onLink: (on) => {
         if (!cloudOn()) return;
@@ -6756,21 +6756,63 @@ function bankPayload() {
   };
 }
 
+const BANK_TS = "gizbit-bank-ts";
+let lastBankTs = Number(localStorage.getItem(BANK_TS)) || 0;
+
+function noteBankTs(ts) {
+  const next = Number(ts) || 0;
+  if (next <= lastBankTs) return;
+  lastBankTs = next;
+  try { localStorage.setItem(BANK_TS, String(lastBankTs)); } catch { /* The in-memory mark still holds. */ }
+}
+
 function takeBankList(target, rows, key, limit) {
-  if (!Array.isArray(rows) || !rows.length) return false;
+  if (!Array.isArray(rows)) return false;
   const next = rows.filter((item) => item && typeof item.id === "string");
-  if (!next.length) return false;
   target.splice(0, target.length, ...next);
   if (limit) target.splice(limit);
   localStorage.setItem(key, JSON.stringify(target.slice(0, limit || target.length)));
   return true;
 }
 
-function applyServerBank(text, rev) {
+function mergeMissingBankLists(bag) {
+  if (!bag) return false;
+  let changed = false;
+  if (!sessions.length && Array.isArray(bag.sessions) && bag.sessions.length) {
+    takeBankList(sessions, bag.sessions, SESSIONS, 40);
+    changed = true;
+  }
+  if (!sessionLive && bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
+    sessionLive = bag.sessionLive;
+    localStorage.setItem(SESSION, JSON.stringify(sessionLive));
+    changed = true;
+  }
+  if (!plays.length && Array.isArray(bag.plays) && bag.plays.length) {
+    takeBankList(plays, bag.plays, PLAYS, 40);
+    changed = true;
+  }
+  if (!taxes.length && Array.isArray(bag.taxes) && bag.taxes.length) {
+    takeBankList(taxes, bag.taxes, TAXES, 80);
+    changed = true;
+  }
+  if (!requests.length && Array.isArray(bag.requests) && bag.requests.length) {
+    takeBankList(requests, bag.requests, REQUESTS, 40);
+    changed = true;
+  }
+  if (!spends.length && Array.isArray(bag.spends) && bag.spends.length) {
+    takeBankList(spends, bag.spends, SPENDS, 80);
+    changed = true;
+  }
+  return changed;
+}
+
+function applyServerBank(text, rev, ts) {
   const bag = typeof text === "string" ? (decode(text) || (() => { try { return JSON.parse(text); } catch { return null; } })()) : text;
   if (!bag || bag.kind !== "bank" || !Array.isArray(bag.accounts) || !bag.accounts.length) return false;
   const bankRev = Number.isInteger(bag.rev) ? bag.rev : (Number(rev) || 0);
+  const bankTs = Number(ts) || Number(bag.ts) || 0;
   if (state.accounts.length && bankRev < state.rev) return false;
+  if (state.accounts.length && bankTs && lastBankTs && bankTs < lastBankTs && bankRev <= state.rev) return false;
   const next = bag.accounts.map(sanitize).filter(Boolean);
   if (!next.length) return false;
   applyingBank = true;
@@ -6792,10 +6834,15 @@ function applyServerBank(text, rev) {
     if (bag.sessionLive && Number.isFinite(bag.sessionLive.started)) {
       sessionLive = bag.sessionLive;
       localStorage.setItem(SESSION, JSON.stringify(sessionLive));
+    } else {
+      sessionLive = null;
+      localStorage.removeItem(SESSION);
     }
     if (typeof bag.locked === "boolean") terminalLocked = bag.locked;
+    noteBankTs(bankTs);
     mirrorData();
     try { render(); } catch { /* The bank is saved even if a section cannot paint. */ }
+    try { fillSettings(); } catch { /* Settings fields refresh the next time that page opens. */ }
     return true;
   } finally {
     applyingBank = false;
@@ -6812,19 +6859,40 @@ function queueCloudBank() {
 
 async function saveServerBank() {
   if (!cloudOn() || typeof cloud.saveBank !== "function" || applyingBank || !state.accounts.length) return false;
+  const current = typeof cloud.loadBank === "function" ? await cloud.loadBank() : null;
+  const currentBag = parseCloudBag(current);
+  const currentRev = Number(current && current.rev) || Number(currentBag && currentBag.rev) || 0;
+  const currentTs = Number(current && current.t) || 0;
+  if (currentBag && currentRev > state.rev) {
+    applyServerBank(currentBag, currentRev, currentTs);
+    return false;
+  }
+  if (currentRev >= state.rev) state.rev = currentRev + 1;
+  localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
   const bag = bankPayload();
-  await cloud.saveBank(JSON.stringify(bag), bag.rev);
+  const saved = await cloud.saveBank(JSON.stringify(bag), bag.rev, lastBankTs);
+  if (!saved) {
+    const latest = await cloud.loadBank();
+    const latestBag = parseCloudBag(latest);
+    if (latestBag) applyServerBank(latestBag, Number(latest && latest.rev) || 0, Number(latest && latest.t) || 0);
+    return false;
+  }
+  const written = await cloud.loadBank();
+  noteBankTs(Number(written && written.t) || Date.now());
   saveCloudLedger(ledgerPayload([], ""));
   return true;
 }
 
 async function syncServerBank() {
   if (!cloudOn() || typeof cloud.loadBank !== "function") return false;
-  const bag = parseCloudBag(await cloud.loadBank());
-  const bankRev = Number(bag && bag.rev) || 0;
-  if (bag && Array.isArray(bag.accounts) && bag.accounts.length && (!state.accounts.length || bankRev > state.rev)) {
-    return applyServerBank(bag, bankRev);
+  const raw = await cloud.loadBank();
+  const bag = parseCloudBag(raw);
+  const bankRev = Number(raw && raw.rev) || Number(bag && bag.rev) || 0;
+  const bankTs = Number(raw && raw.t) || Number(bag && bag.ts) || 0;
+  if (bag && Array.isArray(bag.accounts) && bag.accounts.length && (!state.accounts.length || bankRev > state.rev || (bankRev === state.rev && bankTs > lastBankTs))) {
+    return applyServerBank(bag, bankRev, bankTs);
   }
+  if (bag && state.accounts.length && bankRev < state.rev) mergeMissingBankLists(bag);
   if (state.accounts.length) await saveServerBank().catch(() => false);
   return false;
 }
@@ -9706,4 +9774,5 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   wakeLink();
+  syncServerBank().catch(() => {});
 });

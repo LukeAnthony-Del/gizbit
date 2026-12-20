@@ -308,7 +308,7 @@
         const value = snap.val();
         if (!value || typeof value.b !== "string") return;
         try {
-          opts.onBank(value.b, Number(value.rev) || 0);
+          opts.onBank(value.b, Number(value.rev) || 0, Number(value.t) || 0);
         } catch {
           /* The app keeps the bank copy it already has. */
         }
@@ -436,11 +436,14 @@
     }).catch(() => []);
   }
 
-  function saveBank(text, rev) {
+  function saveBank(text, rev, baseT) {
     if (!paired() || !text) return Promise.resolve(false);
     const nextRev = Number(rev) || 0;
+    const seenT = Number(baseT) || 0;
     return ready().then(() => db.ref(path("bank")).transaction((current) => {
       if (current && Number(current.rev) > nextRev) return;
+      // Another Network wrote after this phone last read the bank. Keep that newer copy.
+      if (current && seenT && Number(current.t) > seenT && Number(current.rev) >= nextRev) return;
       return { b: text, rev: nextRev, t: stamp() };
     })).then((result) => Boolean(result && result.committed));
   }
