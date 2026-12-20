@@ -1314,6 +1314,11 @@ textarea {
   padding: 12px;
   resize: vertical;
 }
+#set-terms textarea {
+  min-height: 180px;
+  max-height: 50vh;
+  line-height: 1.4;
+}
 .btn.danger { background: #8e3a3a; }
 .call-screen[hidden] { display: none; }
 .call-screen {

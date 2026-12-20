@@ -794,6 +794,13 @@ main {
   padding: 12px;
   color: #eee;
   white-space: pre-wrap;
+  max-height: 32vh;
+  overflow: auto;
+}
+#game-terms {
+  white-space: pre-wrap;
+  max-height: 28vh;
+  overflow: auto;
 }
 .gov-app .check {
   display: flex;

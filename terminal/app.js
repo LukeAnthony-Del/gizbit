@@ -12,6 +12,7 @@ const DEFAULT_VAT = "20";
 const DEFAULT_PROFIT_LOW = "25";
 const DEFAULT_PROFIT_HIGH = "40";
 const DEFAULT_PROFIT_THRESHOLD = "8000000000000";
+const TERMS_MAX = 20000;
 const DEFAULT_TERMS = "An exchange is recorded on the main phone. You confirm the amount is correct and that the gizbits will be handed over as agreed.";
 const DEFAULT_TRANSFER_TERMS = "A transfer is recorded on the main phone. You confirm the amount and the account that will receive the gizbits.";
 const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm the amount and that the gizbits will be handed to the casino.";
@@ -22,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.49.000";
+const VERSION = "2.50.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -358,9 +359,9 @@ function normalizeSettings(value) {
   const maxAmount = moneyText(value?.maxAmount, false);
   return {
     presets: presets.slice(0, 40),
-    terms: String(value?.terms || DEFAULT_TERMS).slice(0, 800),
-    transferTerms: String(value?.transferTerms || value?.terms || DEFAULT_TRANSFER_TERMS).slice(0, 800),
-    gameTerms: String(value?.gameTerms || value?.terms || DEFAULT_GAME_TERMS).slice(0, 800),
+    terms: String(value?.terms || DEFAULT_TERMS).slice(0, TERMS_MAX),
+    transferTerms: String(value?.transferTerms || value?.terms || DEFAULT_TRANSFER_TERMS).slice(0, TERMS_MAX),
+    gameTerms: String(value?.gameTerms || value?.terms || DEFAULT_GAME_TERMS).slice(0, TERMS_MAX),
     minAmount: moneyText(value?.minAmount, false) || DEFAULT_MIN,
     maxAmount: maxAmount && maxAmount !== "0" ? maxAmount : "",
     euroRate: moneyText(value?.euroRate, false) || DEFAULT_EURO,
@@ -368,7 +369,7 @@ function normalizeSettings(value) {
     profitLow: percentText(value?.profitLow, DEFAULT_PROFIT_LOW),
     profitHigh: percentText(value?.profitHigh, DEFAULT_PROFIT_HIGH),
     profitThreshold: moneyText(value?.profitThreshold, false) || DEFAULT_PROFIT_THRESHOLD,
-    taxTerms: String(value?.taxTerms || DEFAULT_TAX_TERMS).slice(0, 400),
+    taxTerms: String(value?.taxTerms || DEFAULT_TAX_TERMS).slice(0, TERMS_MAX),
     taxAccountId: typeof value?.taxAccountId === "string" && /^[\w-]{8,}$/.test(value.taxAccountId) ? value.taxAccountId : "",
     gamingAccountId: typeof value?.gamingAccountId === "string" && /^[\w-]{8,}$/.test(value.gamingAccountId) ? value.gamingAccountId : "",
     gamingTax: percentText(value?.gamingTax, "20"),
@@ -376,7 +377,7 @@ function normalizeSettings(value) {
     casinoCutAccountId: typeof value?.casinoCutAccountId === "string" && /^[\w-]{8,}$/.test(value.casinoCutAccountId) ? value.casinoCutAccountId : "",
     interestAccountId: typeof value?.interestAccountId === "string" && /^[\w-]{8,}$/.test(value.interestAccountId) ? value.interestAccountId : "",
     loanAccountId: typeof value?.loanAccountId === "string" && /^[\w-]{8,}$/.test(value.loanAccountId) ? value.loanAccountId : "",
-    loanTerms: String(value?.loanTerms || DEFAULT_LOAN_TERMS).slice(0, 400),
+    loanTerms: String(value?.loanTerms || DEFAULT_LOAN_TERMS).slice(0, TERMS_MAX),
     loanBands: normalizeLoanBands(value?.loanBands),
     bankLimit: moneyText(value?.bankLimit, false) || DEFAULT_BANK_LIMIT,
     skipInterest: Array.isArray(value?.skipInterest)
