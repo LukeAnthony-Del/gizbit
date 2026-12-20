@@ -434,6 +434,12 @@
                   </svg>
                   <span id="tax-back-label">Back</span>
                 </button>
+                <button type="button" id="tax-print-go" class="tax-print-go" aria-label="Print tax sheet">
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  </svg>
+                </button>
                 <div class="gov-brand">
                   <svg class="gov-crest" viewBox="0 0 64 48" aria-hidden="true">
                     <path fill="currentColor" d="M32 1.5 60 16H4L32 1.5z"/>
@@ -688,7 +694,9 @@
       </div>
     </div>
     <audio id="success-sound" src="success.mp3" preload="auto"></audio>
+    <audio id="vault-lock-sound" src="vault-lock.mp3" preload="auto"></audio>
     <p id="toast" class="toast" role="status" hidden></p>
+    <article id="tax-print" hidden></article>
     <noscript>Gizbit Terminal needs JavaScript.</noscript>
     <script src="../link.js"></script>
     <script src="app.js"></script>

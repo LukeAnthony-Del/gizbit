@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.65.001";
+const VERSION = "2.66.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2934,6 +2934,7 @@ function startSession() {
   setSide("session-attend", false);
   paintSessions();
   paintInterest();
+  playSessionBell(true);
 }
 
 function closeEndSessionSheet() {
@@ -2990,6 +2991,7 @@ function endSessionAt(endedAt) {
   paintInterest();
   publishLedger([]).catch(() => {});
   closeEndSessionSheet();
+  playSessionBell(false);
   if (viewingSession === id) openSessionView(id);
 }
 
@@ -3769,7 +3771,7 @@ function render() {
     renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
     fillTaxAccount, fillGamingAccount,
     () => fillMarkRows(false), paintSessions, renderResort,
-    paintTabBadges, sweepNotifications, renderNotes,
+    paintTabBadges, sweepNotifications, renderNotes, checkLowBalanceSounds,
   ].forEach((paint) => {
     try { paint(); } catch (err) { console.error(err); }
   });
@@ -4243,6 +4245,7 @@ function takeTax(body) {
   saveTaxes();
   noteSign(account.id, body.id, body.sign);
   renderGovernment();
+  playTaxStamp();
   showIncoming(`${business} filed a tax return`, "government");
   ackTax(body.id);
   publish("Tax sync", {
@@ -7879,10 +7882,121 @@ function markReviewed() {
   renderActivity();
 }
 
+const LOW_WARNED = "gizbit-low-warned";
+const APP_SOUNDS = ["success-sound", "cash-in-sound", "tax-stamp-sound", "vault-lock-sound", "session-bell-sound", "low-balance-sound"];
+let soundsUnlocked = false;
+let lowWatchReady = false;
+let lowWarned = loadLowWarned();
+
+function loadLowWarned() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOW_WARNED) || "[]");
+    return new Set(Array.isArray(raw) ? raw.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveLowWarned() {
+  localStorage.setItem(LOW_WARNED, JSON.stringify([...lowWarned]));
+}
+
+function unlockAppSounds() {
+  if (soundsUnlocked) return;
+  soundsUnlocked = true;
+  APP_SOUNDS.forEach((id) => {
+    const audio = $(id);
+    if (!audio) return;
+    audio.muted = false;
+    audio.volume = 0.01;
+    const played = audio.play();
+    if (!played) {
+      audio.volume = 1;
+      return;
+    }
+    played.then(() => {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 1;
+    }).catch(() => {
+      audio.volume = 1;
+    });
+  });
+}
+
+function playClip(id, options) {
+  const audio = $(id);
+  if (!audio) return;
+  const rate = options && options.rate ? options.rate : 1;
+  const maxMs = options && options.maxMs ? options.maxMs : 0;
+  try {
+    audio.pause();
+    audio.currentTime = 0;
+    audio.playbackRate = rate;
+    audio.volume = 1;
+  } catch {
+    /* The file may still be loading. */
+  }
+  const played = audio.play();
+  if (played) played.catch(() => {});
+  window.clearTimeout(audio.stopTimer);
+  if (maxMs) {
+    audio.stopTimer = window.setTimeout(() => {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.playbackRate = 1;
+      } catch {
+        /* Ignore a clip that already ended. */
+      }
+    }, maxMs);
+  }
+}
+
 function playSuccess() {
-  const audio = $("success-sound");
-  audio.currentTime = 0;
-  audio.play().catch(() => {});
+  playClip("success-sound");
+}
+
+function playCashIn() {
+  playClip("cash-in-sound", { maxMs: 1800 });
+}
+
+function playTaxStamp() {
+  playClip("tax-stamp-sound");
+}
+
+function playVaultLock(locking) {
+  playClip("vault-lock-sound", locking ? { maxMs: 1600 } : { rate: 1.15, maxMs: 1200 });
+}
+
+function playSessionBell(starting) {
+  playClip("session-bell-sound", starting ? { maxMs: 1600 } : { rate: 0.86, maxMs: 1100 });
+}
+
+function checkLowBalanceSounds() {
+  const low = BigInt(state.settings.lowFlag || "0");
+  const nowLow = new Set();
+  if (low > 0n) {
+    state.accounts.forEach((account) => {
+      if (BigInt(account.bal || "0") <= low) nowLow.add(account.id);
+    });
+  }
+  if (!lowWatchReady) {
+    lowWarned = nowLow;
+    saveLowWarned();
+    lowWatchReady = true;
+    return;
+  }
+  let crossed = false;
+  nowLow.forEach((id) => {
+    if (!lowWarned.has(id)) crossed = true;
+  });
+  [...lowWarned].forEach((id) => {
+    if (!nowLow.has(id)) lowWarned.delete(id);
+  });
+  nowLow.forEach((id) => lowWarned.add(id));
+  saveLowWarned();
+  if (crossed) playClip("low-balance-sound");
 }
 
 function takeTransfer(body) {
@@ -8418,6 +8532,7 @@ function takeGaming(body) {
   mirrorData();
   renderGaming();
   publishActivity();
+  playCashIn();
   showIncoming(`${account.name} cashed in ${formatAmount(amount)} ₲. Tap to open it.`, "gaming");
   showSystemNote(body.id, `Cash in from ${account.name}`, `${formatAmount(amount)} ₲`);
   return true;
@@ -10373,6 +10488,7 @@ if ($("preset-bin")) {
 });
 let tapPress = null;
 document.addEventListener("pointerdown", (event) => {
+  unlockAppSounds();
   const node = event.target && event.target.closest ? event.target : event.target && event.target.parentElement;
   const hit = node && node.closest ? node.closest("button, .settings-row, .tabs button") : null;
   if (!hit || hit.disabled) {
@@ -10733,6 +10849,7 @@ async function setPhoneLock(next) {
     });
     terminalLocked = next;
     localStorage.setItem(TERM_LOCK, next ? "1" : "0");
+    playVaultLock(next);
     paintLock();
     publishLedger([]).catch(() => {});
   } catch {
