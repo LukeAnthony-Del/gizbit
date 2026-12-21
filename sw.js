@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "150";
+const SHELL = "151";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",

@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.82.001";
+const VERSION = "2.83.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2782,6 +2782,7 @@ function sessionExchanges(record) {
 function setSide(id, on) {
   const node = $(id);
   if (!node) return;
+  closePickers();
   node.classList.toggle("is-open", on);
   node.setAttribute("aria-hidden", on ? "false" : "true");
   if (on) node.removeAttribute("inert");
@@ -4274,6 +4275,7 @@ function setGovTheme(on) {
 
 function showTab(name) {
   const tab = name === "home" ? "balances" : name;
+  closePickers();
   buzz(14);
   document.querySelectorAll(".page").forEach((page) => {
     const on = page.id === tab;
@@ -11229,23 +11231,48 @@ function readPercent(id) {
   return rate.toString();
 }
 
+function closePickers() {
+  document.querySelectorAll(".picker-menu").forEach((node) => {
+    node.hidden = true;
+  });
+  document.querySelectorAll(".picker-btn").forEach((node) => node.setAttribute("aria-expanded", "false"));
+}
+
+function placePickerMenu(button, menu) {
+  document.body.append(menu);
+  const rect = button.getBoundingClientRect();
+  menu.style.position = "fixed";
+  menu.style.top = `${Math.round(rect.bottom + 6)}px`;
+  menu.style.left = `${Math.round(rect.left)}px`;
+  menu.style.width = `${Math.round(rect.width)}px`;
+  menu.style.right = "auto";
+  menu.style.zIndex = "80";
+}
+
 function mountPicker(root, options, value, onPick) {
   if (!root) return;
-  const open = root.querySelector(".picker-menu");
+  const open = root._pickerMenu;
   if (open && !open.hidden) return;
+  if (open) open.remove();
   const current = options.find((item) => item.value === value) || options[0];
   root.dataset.value = current ? current.value : "";
   root.replaceChildren();
   const button = document.createElement("button");
   button.type = "button";
   button.className = "picker-btn";
+  button.setAttribute("aria-haspopup", "listbox");
+  button.setAttribute("aria-expanded", "false");
   button.textContent = current ? current.label : "Choose";
   const menu = document.createElement("div");
   menu.className = "picker-menu";
   menu.hidden = true;
+  menu.setAttribute("role", "listbox");
   options.forEach((item) => {
     const choice = document.createElement("button");
     choice.type = "button";
+    choice.className = "picker-item";
+    choice.setAttribute("role", "option");
+    if (item.value === root.dataset.value) choice.classList.add("is-on");
     if (item.detail) {
       const title = document.createElement("strong");
       title.textContent = item.label;
@@ -11261,18 +11288,21 @@ function mountPicker(root, options, value, onPick) {
       root.dataset.value = item.value;
       button.textContent = item.label;
       menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
       if (onPick) onPick(item.value);
     });
     menu.append(choice);
   });
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    document.querySelectorAll(".picker-menu").forEach((node) => {
-      if (node !== menu) node.hidden = true;
-    });
-    menu.hidden = !menu.hidden;
+    const willOpen = menu.hidden;
+    closePickers();
+    menu.hidden = !willOpen;
+    button.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    if (willOpen) placePickerMenu(button, menu);
   });
-  root.append(button, menu);
+  root._pickerMenu = menu;
+  root.append(button);
 }
 
 function accountChoices() {
@@ -13092,12 +13122,12 @@ try {
   setupInstall();
   fillSettings();
   document.addEventListener("pointerdown", (event) => {
-    if (!event.target.closest(".picker")) {
-      document.querySelectorAll(".picker-menu").forEach((node) => {
-        node.hidden = true;
-      });
-    }
+    if (!event.target.closest(".picker, .picker-menu")) closePickers();
   });
+  document.addEventListener("scroll", (event) => {
+    if (event.target instanceof Element && event.target.closest(".picker-menu")) return;
+    closePickers();
+  }, true);
   bindBalanceColumn();
   ["gizbit-network-name", "gizbit-network-pair", "gizbit-phones", "gizbit-network-device"].forEach((key) => localStorage.removeItem(key));
   const versionNode = $("app-version");
