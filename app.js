@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.80.001";
+const VERSION = "2.80.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1679,8 +1679,13 @@ function photoMarkup() {
   return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4V8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
 }
 
+function shotKey(id) {
+  return String(id || "").replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
 function shotFor(id) {
-  return shots.find((item) => item.id === id) || null;
+  const key = shotKey(id);
+  return shots.find((item) => item.id === key || shotKey(item.id) === key) || null;
 }
 
 function isMoveRow(item) {
@@ -6212,7 +6217,7 @@ function rememberShot(row) {
     store.put(shot);
     shots.slice(SHOT_KEEP).forEach((item) => store.delete(item.id));
   }).catch(() => {});
-  const match = requests.find((item) => item.id === shot.id);
+  const match = requests.find((item) => shotKey(item.id) === shotKey(shot.id));
   if (match) match.photo = true;
   return true;
 }

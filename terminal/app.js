@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.002";
+const VERSION = "2.62.003";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5432,6 +5432,20 @@ function shrinkShot(canvas) {
   return img.length <= 140000 && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) ? img : "";
 }
 
+function armCamera() {
+  const video = $("camera-feed");
+  if (video) {
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("autoplay", "true");
+    if (cameraStream && video.srcObject !== cameraStream) video.srcObject = cameraStream;
+    const play = video.play();
+    if (play && typeof play.catch === "function") play.catch(() => {});
+  }
+  startFrontCamera().catch(() => {});
+}
+
 function paintCameraLive(on) {
   const label = $("camera-live");
   if (label) label.hidden = !on;
@@ -5456,7 +5470,7 @@ async function startFrontCamera() {
       /* The exchange tap can start playback again. */
     }
     const ready = await waitForCameraFrame(800);
-    paintCameraLive(ready);
+    paintCameraLive(ready && await cameraLooksLive());
     return ready;
   }
   if (cameraStarting) return cameraStarting;
@@ -5475,7 +5489,9 @@ async function startFrontCamera() {
       return false;
     }
     video.setAttribute("playsinline", "true");
+    video.setAttribute("autoplay", "true");
     video.muted = true;
+    video.playsInline = true;
     video.srcObject = stream;
     try {
       await video.play();
@@ -5483,7 +5499,7 @@ async function startFrontCamera() {
       /* The next tap can start playback after the permission prompt. */
     }
     const ready = await waitForCameraFrame(1600);
-    paintCameraLive(ready);
+    paintCameraLive(ready && await cameraLooksLive());
     return ready;
   }).catch(() => {
     stopFrontCamera();
@@ -5498,7 +5514,7 @@ async function waitForCameraFrame(ms) {
   const video = $("camera-feed");
   const start = Date.now();
   while (Date.now() - start < ms) {
-    if (video && video.videoWidth && video.videoHeight) return true;
+    if (video && video.videoWidth && video.videoHeight && video.readyState >= 2) return true;
     if (video) {
       try {
         await video.play();
@@ -5508,7 +5524,19 @@ async function waitForCameraFrame(ms) {
     }
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
-  return Boolean(video && video.videoWidth && video.videoHeight);
+  return Boolean(video && video.videoWidth && video.videoHeight && video.readyState >= 2);
+}
+
+async function cameraLooksLive() {
+  const video = $("camera-feed");
+  if (!video || video.readyState < 2 || !video.videoWidth) return false;
+  try {
+    await video.play();
+  } catch {
+    /* A tap can start playback if the first play was blocked. */
+  }
+  await nextVideoFrame(video, 400);
+  return !frameIsBlank(drawVideoFrame(video));
 }
 
 function frameIsBlank(canvas) {
@@ -5587,11 +5615,20 @@ async function cameraFrame() {
   if (fromTrack) return shrinkShot(fromTrack);
   const video = $("camera-feed");
   if (!cameraStream || !video) return "";
-  for (let attempt = 0; attempt < 16; attempt += 1) {
-    if (!(await waitForCameraFrame(400))) continue;
-    await nextVideoFrame(video, 400);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      await video.play();
+    } catch {
+      /* Keep trying until a real frame arrives. */
+    }
+    if (!(await waitForCameraFrame(300))) continue;
+    await nextVideoFrame(video, 300);
+    if (video.readyState < 2) continue;
     const canvas = drawVideoFrame(video);
-    if (!frameIsBlank(canvas)) return shrinkShot(canvas);
+    if (!frameIsBlank(canvas)) {
+      paintCameraLive(true);
+      return shrinkShot(canvas);
+    }
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
   return "";
@@ -5599,7 +5636,7 @@ async function cameraFrame() {
 
 async function captureMovePhoto(id, label) {
   try {
-    await photoTimeout(takeTerminalShot(label, id), 7000);
+    await photoTimeout(takeTerminalShot(label, id), 8000);
   } catch {
     /* The transfer or exchange still goes through if the camera misses. */
   }
@@ -5614,8 +5651,8 @@ async function takeTerminalShot(label, moveId) {
     if (!(await waitForCameraFrame(1200))) return;
     let img = await cameraFrame();
     if (!img) {
-      stopFrontCamera();
-      if (await startFrontCamera()) img = await cameraFrame();
+      armCamera();
+      img = await cameraFrame();
     }
     if (!img) return;
     const shot = {
@@ -5629,7 +5666,7 @@ async function takeTerminalShot(label, moveId) {
     const wait = loadShotWait().filter((id) => id !== shot.id);
     wait.unshift(shot.id);
     saveShotWait(wait);
-    flushShots().catch(() => {});
+    await photoTimeout(flushShots(), 3000);
   } finally {
     shotBusy = false;
     if (shotPending) {
@@ -5689,7 +5726,7 @@ async function flushShots() {
 
 document.addEventListener("click", (event) => {
   if (!event.target || event.target.closest("#toast")) return;
-  startFrontCamera().catch(() => {});
+  armCamera();
 }, true);
 
 setInterval(() => {

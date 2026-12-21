@@ -83,12 +83,12 @@ button:focus-visible, input:focus-visible {
 }
 #camera-feed {
   position: fixed;
-  left: 50%;
-  top: 18%;
-  z-index: 0;
-  width: 240px;
-  height: 320px;
-  margin-left: -120px;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 160px;
+  height: 120px;
+  opacity: 0.01;
   object-fit: cover;
   pointer-events: none;
 }
