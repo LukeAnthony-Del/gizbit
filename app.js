@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.81.000";
+const VERSION = "2.82.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -341,6 +341,7 @@ if (!state.accounts.length) {
     state.rev = next.rev;
     state.accounts = next.accounts;
     state.settings = next.settings;
+    foldAccountPasswords().catch(() => {});
     try { render(); } catch { /* The later boot render will try again. */ }
   }).catch(() => {});
 }
@@ -1112,6 +1113,29 @@ function uid() {
 async function sha256(text) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function foldPassword(text) {
+  return String(text || "").trim().toLowerCase();
+}
+
+async function hashPassword(text) {
+  return sha256(foldPassword(text));
+}
+
+async function foldAccountPasswords() {
+  let changed = false;
+  for (const account of state.accounts) {
+    if (!account.pw) continue;
+    const next = await hashPassword(account.pw);
+    if (account.ph === next) continue;
+    account.ph = next;
+    changed = true;
+  }
+  if (!changed) return false;
+  saveAccounts();
+  publishLedger([]).catch(() => {});
+  return true;
 }
 
 function moneyText(value, fromCents) {
@@ -4359,6 +4383,7 @@ function acceptLedgerRestore(body) {
   const next = body.accounts.map(sanitize).filter(Boolean);
   if (!next.length) return false;
   state.accounts = next;
+  foldAccountPasswords().catch(() => {});
   if (body.settings) state.settings = normalizeSettings(body.settings);
   state.rev = Math.max(state.rev, rev || state.rev);
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
@@ -4449,7 +4474,7 @@ async function handleMessage(data, bucket) {
     return;
   }
   if (body.kind === "password") {
-    takePassword(body);
+    takePassword(body).catch(() => {});
     return;
   }
   if (body.kind === "sign-report") {
@@ -10171,6 +10196,7 @@ function applyServerBank(text, rev, ts) {
   applyingBank = true;
   try {
     state.accounts = next;
+    foldAccountPasswords().catch(() => {});
     if (bag.settings) state.settings = normalizeSettings(bag.settings);
     state.rev = Math.max(state.rev, bankRev);
     localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
@@ -10899,7 +10925,7 @@ function sweepNotifications() {
   clearNotification("");
 }
 
-function takePassword(body) {
+async function takePassword(body) {
   if (!body || !body.id || !remember(body.id)) return false;
   const account = state.accounts.find((item) => item.id === body.accountId);
   const next = String(body.next || "");
@@ -10908,8 +10934,12 @@ function takePassword(body) {
     publishReject(body.id, account ? "The password did not match." : "That account was removed.");
     return false;
   }
-  account.ph = next;
   account.pw = pw;
+  try {
+    account.ph = await hashPassword(pw);
+  } catch {
+    account.ph = next;
+  }
   saveAccounts();
   passNotes.unshift({ id: body.id, accountId: account.id, name: account.name, pw, ts: Date.now() });
   passNotes.splice(20);
@@ -11886,7 +11916,7 @@ $("pass-save").addEventListener("click", async () => {
   }
   try {
     account.pw = next.slice(0, 100);
-    account.ph = await sha256(next);
+    account.ph = await hashPassword(next);
     saveAccounts();
     $("pass-view").readOnly = true;
     $("pass-save").hidden = true;
@@ -11951,7 +11981,7 @@ $("account-form").addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await sha256(password), pw: password });
+    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password });
     saveAccounts();
     logActivity(`Opened ${name} with 0 gizbits.`);
     event.target.reset();
@@ -13057,6 +13087,7 @@ try {
   render();
   showTab("balances");
   maybeOpenLinked();
+  foldAccountPasswords().catch(() => {});
 } catch (err) {
   console.error(err);
   try { render(); } catch { /* Keep going so restore can still run. */ }

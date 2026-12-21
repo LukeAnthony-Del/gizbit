@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.63.000";
+const VERSION = "2.64.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -418,6 +418,27 @@ async function sha256(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function foldPassword(text) {
+  return String(text || "").trim().toLowerCase();
+}
+
+async function hashPassword(text) {
+  return sha256(foldPassword(text));
+}
+
+async function passwordHashes(text) {
+  const typed = String(text || "").trim();
+  const folded = foldPassword(typed);
+  const hashes = [await sha256(folded)];
+  if (typed && typed !== folded) hashes.push(await sha256(typed));
+  return hashes;
+}
+
+function matchingAny(hashes) {
+  const set = new Set(hashes || []);
+  return (ledger?.accounts || []).filter((account) => set.has(account.ph));
+}
+
 function moneyText(value, fromCents) {
   const raw = String(value ?? "").replace(/[,\s]/g, "");
   if (!/^\d+$/.test(raw)) return null;
@@ -653,6 +674,14 @@ function refreshStatus() {
 
 function matching(ph) {
   return (ledger?.accounts || []).filter((account) => account.ph === ph);
+}
+
+function keepSessionAccount() {
+  if (!sessionPh || matching(sessionPh).length) return Boolean(sessionPh && matching(sessionPh).length);
+  const still = accountId && (ledger?.accounts || []).find((item) => item.id === accountId);
+  if (!still) return false;
+  sessionPh = still.ph;
+  return true;
 }
 
 function forgetBook() {
@@ -1029,7 +1058,7 @@ function acceptLedger(body) {
       pendingPassword = null;
     }
   }
-  if (sessionPh && !matching(sessionPh).length) {
+  if (sessionPh && !keepSessionAccount()) {
     sessionPh = "";
     showLogin();
     $("login-msg").textContent = "That account was removed.";
@@ -2308,8 +2337,8 @@ function waitForLiveLedger(before, ms) {
   });
 }
 
-function waitForAccount(ph, before, ms) {
-  const ready = () => matching(ph).length > 0 || (ledger && ledger.ts > before);
+function waitForAccount(hashes, before, ms) {
+  const ready = () => matchingAny(hashes).length > 0 || (ledger && ledger.ts > before);
   if (ready()) return Promise.resolve(true);
   return new Promise((resolve) => {
     const timer = setTimeout(() => done(ready()), ms);
@@ -2538,26 +2567,26 @@ async function login(password) {
   const button = $("login-go");
   button.disabled = true;
   try {
-    const ph = await sha256(password.trim());
+    const hashes = await passwordHashes(password);
     const before = ledger?.ts || 0;
-    const known = matching(ph).length > 0;
+    const known = matchingAny(hashes).length > 0;
     if (!known) message.textContent = "Checking with the main phone…";
     try {
       // "hello" asks the main phone for a full answer, so a wrong password is told apart from a closed main phone.
       await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now(), hello: true });
     } catch {
-      if (!matching(ph).length) {
+      if (!matchingAny(hashes).length) {
         message.textContent = "Open Gizbit Network on the main phone, then try again.";
         return;
       }
     }
     if (!known) {
-      let live = await waitForAccount(ph, before, 12000);
-      if (!matching(ph).length) {
+      let live = await waitForAccount(hashes, before, 12000);
+      if (!matchingAny(hashes).length) {
         await catchUp().catch(() => {});
-        live = live || matching(ph).length > 0 || Boolean(ledger && ledger.ts > before);
+        live = live || matchingAny(hashes).length > 0 || Boolean(ledger && ledger.ts > before);
       }
-      if (!matching(ph).length) {
+      if (!matchingAny(hashes).length) {
         message.textContent = live ? "That password doesn't match an account." : "Open Gizbit Network on the main phone, then try again.";
         return;
       }
@@ -2566,12 +2595,12 @@ async function login(password) {
         if (sessionPh) renderBank();
       });
     }
-    const account = matching(ph)[0];
+    const account = matchingAny(hashes)[0];
     if (account && accountIsLocked(account.id)) {
       message.textContent = "This account is locked.";
       return;
     }
-    sessionPh = ph;
+    sessionPh = account.ph;
     accountId = account.id;
     document.body.classList.add("is-bank");
     $("settings").hidden = true;
@@ -2957,7 +2986,7 @@ $("settings-lock-cancel").addEventListener("click", () => {
 });
 $("settings-lock-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("settings-password").value !== SETTINGS_PASSWORD) {
+  if (foldPassword($("settings-password").value) !== foldPassword(SETTINGS_PASSWORD)) {
     $("settings-lock-msg").textContent = "Wrong password.";
     return;
   }
@@ -4393,8 +4422,8 @@ async function submitPass(event) {
     return;
   }
   if (passStep === 1) {
-    const ph = await sha256(value);
-    if (ph !== sessionPh) {
+    const hashes = await passwordHashes(value);
+    if (!hashes.includes(sessionPh)) {
       message.textContent = "That password does not match.";
       return;
     }
@@ -4413,14 +4442,14 @@ async function submitPass(event) {
     $("pass-input").focus();
     return;
   }
-  if (value !== passNext) {
+  if (foldPassword(value) !== foldPassword(passNext)) {
     message.textContent = "Those passwords do not match.";
     return;
   }
   const account = currentAccount();
   if (!account) return;
   const oldPh = sessionPh;
-  const nextPh = await sha256(passNext);
+  const nextPh = await hashPassword(passNext);
   const id = uid();
   pendingPassword = { id, accountId: account.id, oldPh, newPh: nextPh };
   $("pass-next").disabled = true;
@@ -4432,7 +4461,7 @@ async function submitPass(event) {
       accountId: account.id,
       ph: oldPh,
       next: nextPh,
-      pw: passNext.slice(0, 100),
+      pw: passNext.trim().slice(0, 100),
       ts: Date.now(),
     });
   } catch {
