@@ -1691,6 +1691,9 @@ textarea {
 #view-assets,
 #view-charges,
 #edit-order-law { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+#gov-order { padding-bottom: 84px; }
+#gov-law-list { display: grid; gap: 8px; margin-top: 14px; }
+#gov-law-list .law-row { width: 100%; }
 body.gov-theme #view-expenses,
 body.gov-theme #view-assets,
 body.gov-theme #view-charges,

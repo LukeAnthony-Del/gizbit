@@ -20,6 +20,7 @@ const PLAYS = "gizbit-gaming";
 const SPENDS = "gizbit-spends";
 const SPEND_CATS_KEY = "gizbit-spend-cats";
 const LAWS = "gizbit-laws";
+const LAW_BOOK = "gizbit-law-book";
 const ORDERS = "gizbit-orders";
 const DEFAULT_SPEND_CATS = [];
 const SEEN_DEBTS = "gizbit-seen-debts";
@@ -35,7 +36,7 @@ const MAX = 10n ** 18n;
 const BILLION = 1000000000n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION, SESSION_GONE,
-  INTEREST, NOTES, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, LAWS, ORDERS, SEEN_DEBTS,
+  INTEREST, NOTES, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, LAWS, LAW_BOOK, ORDERS, SEEN_DEBTS,
   LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
 // The Firebase pair. It goes into backups, but "Delete everything" keeps it so the Terminal still hears the reset.
@@ -58,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.74.001";
+const VERSION = "2.74.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -900,36 +901,64 @@ function defaultLawBook() {
   return DEFAULT_LAWS.map((item) => cleanLaw(item)).filter(Boolean);
 }
 
+function defaultLawNames() {
+  return DEFAULT_LAWS.map((item) => item.name);
+}
+
+function hasNewDefaultLaws(list) {
+  const names = new Set((Array.isArray(list) ? list : []).map((item) => String(item && item.name || "")));
+  return defaultLawNames().every((name) => names.has(name));
+}
+
+function oldOnlyStarter(item) {
+  if (!item) return false;
+  return ["law-signature", "law-tax", "law-peace"].includes(item.id)
+    || ["False signature", "Unpaid tax", "Disturbing the peace"].includes(item.name);
+}
+
+function customLaws(list) {
+  const defaultIds = new Set(DEFAULT_LAWS.map((item) => item.id));
+  const defaultNames = new Set(defaultLawNames());
+  return (Array.isArray(list) ? list : []).filter((item) => item && !(
+    defaultIds.has(item.id) ||
+    defaultNames.has(item.name) ||
+    OLD_STARTER_LAW_IDS.includes(item.id) ||
+    ["Theft", "Fraud", "False signature", "Unpaid tax", "Disturbing the peace"].includes(item.name)
+  ));
+}
+
 function oldStarterLawBook(list) {
   if (!Array.isArray(list) || !list.length) return false;
-  const names = new Set(list.map((item) => String(item && item.name || "")));
-  const hasNewLaws = ["Tax Evasion", "Assault", "Trespassing", "Criminal Damage", "Breaching Court Orders", "Environmental Offences"].every((name) => names.has(name));
-  if (hasNewLaws) return false;
+  if (list.some(oldOnlyStarter)) return true;
+  if (hasNewDefaultLaws(list)) return false;
   return list.some((item) => item && (
     OLD_STARTER_LAW_IDS.includes(item.id) ||
-    ["False signature", "Unpaid tax", "Disturbing the peace", "Theft", "Fraud"].includes(item.name)
+    ["Theft", "Fraud"].includes(item.name)
   ));
+}
+
+function installDefaultLawBook(list) {
+  const cleaned = (Array.isArray(list) ? list : []).map(cleanLaw).filter(Boolean);
+  if (hasNewDefaultLaws(cleaned) && !cleaned.some(oldOnlyStarter)) return cleaned;
+  return defaultLawBook().concat(customLaws(cleaned)).slice(0, 80);
 }
 
 function upgradedLaws(list) {
   const cleaned = (Array.isArray(list) ? list : []).map(cleanLaw).filter(Boolean);
   if (!oldStarterLawBook(cleaned)) return cleaned;
-  const custom = cleaned.filter((item) => !(
-    OLD_STARTER_LAW_IDS.includes(item.id) ||
-    ["Theft", "Fraud", "False signature", "Unpaid tax", "Disturbing the peace"].includes(item.name)
-  ));
-  return defaultLawBook().concat(custom).slice(0, 80);
+  return installDefaultLawBook(cleaned);
 }
 
 function loadLaws() {
-  if (localStorage.getItem(LAWS) == null) {
-    const seeded = defaultLawBook();
-    localStorage.setItem(LAWS, JSON.stringify(seeded));
-    return seeded;
+  const missing = localStorage.getItem(LAWS) == null;
+  const raw = missing ? [] : loadList(LAWS);
+  let cleaned = upgradedLaws(raw);
+  const book = localStorage.getItem(LAW_BOOK);
+  if (book !== "2" || oldStarterLawBook(raw) || oldStarterLawBook(cleaned) || (!cleaned.length && missing)) {
+    cleaned = installDefaultLawBook(cleaned);
+    try { localStorage.setItem(LAW_BOOK, "2"); } catch { /* The installed book still stays in memory. */ }
   }
-  const raw = loadList(LAWS);
-  const cleaned = upgradedLaws(raw);
-  if (storedNeedsLawSave(raw) || oldStarterLawBook(raw) || JSON.stringify(cleaned) !== JSON.stringify(raw.map(cleanLaw).filter(Boolean))) {
+  if (missing || book !== "2" || storedNeedsLawSave(raw) || oldStarterLawBook(raw) || JSON.stringify(cleaned) !== JSON.stringify(raw.map(cleanLaw).filter(Boolean))) {
     localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
   }
   return cleaned;
@@ -8423,6 +8452,7 @@ function renderJudicial() {
     ["Total time served", formatServed(minutes)],
     ["Total compensation", `${formatAmount(compensation.toString())} ₲`],
   ]);
+  renderGovLawList();
 }
 
 function renderOrderArchive() {
@@ -8722,6 +8752,32 @@ function deleteLaw(id) {
   paintFabs();
 }
 
+function lawListRow(law, onOpen) {
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "spend-row law-row";
+  const who = document.createElement("span");
+  who.textContent = law.name;
+  const meta = document.createElement("strong");
+  const time = document.createElement("span");
+  time.textContent = formatServed(lawMaxMinutes(law));
+  const fine = document.createElement("span");
+  fine.textContent = `${formatAmount(lawMaxFine(law))} ₲`;
+  meta.append(time, fine);
+  open.append(who, meta);
+  open.addEventListener("click", onOpen);
+  return open;
+}
+
+function renderGovLawList() {
+  const list = $("gov-law-list");
+  if (!list) return;
+  list.replaceChildren();
+  laws.forEach((law) => {
+    list.append(lawListRow(law, () => openLawView(law.id)));
+  });
+}
+
 function renderLawBook() {
   const list = $("order-law-list");
   const empty = $("order-law-empty");
@@ -8743,25 +8799,13 @@ function renderLawBook() {
     trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     trash.addEventListener("click", () => deleteLaw(law.id));
     actions.append(trash);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = "spend-row law-row";
-    const who = document.createElement("span");
-    who.textContent = law.name;
-    const meta = document.createElement("strong");
-    const time = document.createElement("span");
-    time.textContent = formatServed(lawMaxMinutes(law));
-    const fine = document.createElement("span");
-    fine.textContent = `${formatAmount(lawMaxFine(law))} ₲`;
-    meta.append(time, fine);
-    open.append(who, meta);
-    open.addEventListener("click", () => {
+    swipe.append(actions, lawListRow(law, () => {
       if (lawBin) return;
       openLawView(law.id);
-    });
-    swipe.append(actions, open);
+    }));
     list.append(swipe);
   });
+  renderGovLawList();
 }
 
 function renderGovernment() {
@@ -12738,14 +12782,32 @@ function bindShellUpdates() {
       if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
     }).catch(() => {});
   };
+  const pullFreshShell = () => {
+    fetch("./app.js", { cache: "no-store" }).then((res) => (res.ok ? res.text() : "")).then((text) => {
+      const match = /const VERSION = "([^"]+)"/.exec(text || "");
+      if (!match || !match[1] || match[1] === VERSION) return;
+      try {
+        if (sessionStorage.getItem("gizbit-shell-pull") === match[1]) return;
+        sessionStorage.setItem("gizbit-shell-pull", match[1]);
+      } catch { /* A blocked store still allows one refresh. */ }
+      refreshAppShell().finally(() => location.reload());
+    }).catch(() => {});
+  };
   navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
     .then(() => checkUpdate())
     .catch(() => {});
+  pullFreshShell();
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkUpdate();
+    if (document.visibilityState === "visible") {
+      checkUpdate();
+      pullFreshShell();
+    }
   });
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) checkUpdate();
+    if (event.persisted) {
+      checkUpdate();
+      pullFreshShell();
+    }
   });
 }
 
