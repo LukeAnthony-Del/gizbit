@@ -304,7 +304,6 @@
             <table id="order-stats" class="facts-table"></table>
             <button type="button" id="view-charges" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all charges</button>
             <button type="button" id="edit-order-law" class="btn"><svg class="btn-pen" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Edit The Judicial Order</button>
-            <div id="gov-law-list" class="tax-files"></div>
           </div>
         </section>
       </main>
@@ -963,7 +962,13 @@
         </div>
         <div class="field"><span>Crime</span><div id="order-charge" class="picker" data-value=""></div></div>
         <div class="field"><span>Degree</span><div id="order-degree" class="picker" data-value=""></div></div>
-        <label class="field" id="order-comp-field" hidden><span>Compensation owed</span><input id="order-comp-amount" inputmode="numeric" autocomplete="off" placeholder="Enter the compensation owed" /></label>
+        <div class="field" id="order-comp-field" hidden>
+          <span>Compensation</span>
+          <div id="order-comp-account" class="picker" data-value=""></div>
+          <input id="order-comp-amount" inputmode="numeric" autocomplete="off" placeholder="Enter the compensation amount" />
+          <button type="button" id="order-comp-add" class="btn">Add account</button>
+          <div id="order-comp-list" class="order-charge-list"></div>
+        </div>
         <button type="button" id="order-add-charge" class="btn">Add charge</button>
         <button type="button" id="order-save-charge" class="btn" hidden>Save charge</button>
         <div id="order-charge-list" class="order-charge-list"></div>

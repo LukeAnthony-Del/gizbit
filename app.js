@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.76.000";
+const VERSION = "2.77.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -462,6 +462,7 @@ let orderEditId = "";
 let orderChargeEdit = -1;
 let orderCharges = [];
 let orderPhotos = [];
+let orderCompPays = [];
 let lawDraftDegrees = [];
 let spendBin = false;
 let assetBin = false;
@@ -979,6 +980,23 @@ function cleanOrderPhotos(list) {
   return (Array.isArray(list) ? list : []).map(cleanOrderPhoto).filter(Boolean).slice(0, ORDER_PHOTO_MAX);
 }
 
+function cleanOrderPayout(row) {
+  if (!row || typeof row !== "object") return null;
+  const accountId = typeof row.accountId === "string" ? row.accountId : "";
+  const accountName = String(row.accountName || "").trim().slice(0, 40);
+  const amount = moneyText(row.amount, false);
+  if (!accountId || !accountName || amount == null || amount === "0") return null;
+  return { accountId, accountName, amount };
+}
+
+function cleanOrderPayouts(list) {
+  return (Array.isArray(list) ? list : []).map(cleanOrderPayout).filter(Boolean).slice(0, 20);
+}
+
+function payoutTotal(list) {
+  return cleanOrderPayouts(list).reduce((sum, row) => sum + BigInt(row.amount), 0n);
+}
+
 function cleanOrder(item) {
   if (!item || typeof item.id !== "string" || !/^[\w-]{8,}$/.test(item.id)) return null;
   const accountId = typeof item.accountId === "string" ? item.accountId : "";
@@ -995,13 +1013,17 @@ function cleanOrder(item) {
       fine: moneyText(row.fine, false) || "0",
       minutes: servedMinutes(row),
       compensation: moneyText(row.compensation, false) || "0",
+      payouts: cleanOrderPayouts(row.payouts),
     };
   }).filter(Boolean) : [];
+  charges.forEach((row) => {
+    if (row.payouts.length) row.compensation = payoutTotal(row.payouts).toString();
+  });
   if (!accountId || !accountName || !charges.length) return null;
   const fine = charges.reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n).toString();
   const minutes = charges.reduce((sum, row) => sum + row.minutes, 0);
   const compensation = charges.reduce((sum, row) => sum + BigInt(row.compensation || "0"), 0n).toString();
-  return {
+  const clean = {
     id: item.id,
     accountId,
     accountName,
@@ -1014,6 +1036,9 @@ function cleanOrder(item) {
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
   };
+  if (item.paidFine != null) clean.paidFine = moneyText(item.paidFine, false) || "0";
+  if (Array.isArray(item.payouts)) clean.payouts = cleanOrderPayouts(item.payouts);
+  return clean;
 }
 
 function loadOrders() {
@@ -8214,7 +8239,10 @@ function chargeLine(charge) {
   if (charge.degree) bits.push(charge.degree);
   bits.push(`${formatAmount(charge.fine || "0")} ₲`, formatServed(charge.minutes));
   if (charge.compensate) bits.push("Compensation");
-  else if (BigInt(charge.compensation || "0") > 0n) bits.push(`Compensation ${formatAmount(charge.compensation)} ₲`);
+  else if (BigInt(charge.compensation || "0") > 0n) {
+    const names = cleanOrderPayouts(charge.payouts).map((row) => `${row.accountName} ${formatAmount(row.amount)} ₲`);
+    bits.push(names.length ? `Compensation ${names.join(", ")}` : `Compensation ${formatAmount(charge.compensation)} ₲`);
+  }
   return bits.join(" · ");
 }
 
@@ -8246,6 +8274,7 @@ function fillOrderAccountPicker() {
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
   mountPicker(root, options, value, (picked) => {
     root.dataset.value = picked;
+    fillOrderCompPicker();
   });
 }
 
@@ -8277,6 +8306,7 @@ function fillOrderDegreePicker() {
     options.push({
       value: degree.id,
       label: `${degree.name} · ${formatAmount(degree.fine || "0")} ₲ · ${formatServed(degree.minutes)}`,
+      detail: degree.note || "No description",
     });
   });
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
@@ -8286,13 +8316,85 @@ function fillOrderDegreePicker() {
   });
 }
 
+function fillOrderCompPicker() {
+  const root = $("order-comp-account");
+  if (!root) return;
+  const charged = $("order-account")?.dataset.value || "";
+  const options = [{ value: "", label: "Choose an account" }];
+  state.accounts.forEach((account) => {
+    if (account.id === charged) return;
+    options.push({ value: account.id, label: account.name });
+  });
+  const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
+  mountPicker(root, options, value, (picked) => {
+    root.dataset.value = picked;
+  });
+}
+
+function renderOrderCompList() {
+  const list = $("order-comp-list");
+  if (!list) return;
+  list.replaceChildren();
+  orderCompPays.forEach((row, index) => {
+    const line = document.createElement("div");
+    line.className = "order-charge";
+    const text = document.createElement("span");
+    text.textContent = `${row.accountName}: ${formatAmount(row.amount)} ₲`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${row.accountName}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      orderCompPays.splice(index, 1);
+      renderOrderCompList();
+    });
+    line.append(text, remove);
+    list.append(line);
+  });
+}
+
+function addOrderCompPay() {
+  const error = $("order-error");
+  if (error) error.textContent = "";
+  const account = state.accounts.find((item) => item.id === ($("order-comp-account")?.dataset.value || ""));
+  if (!account) {
+    if (error) error.textContent = "Choose an account for the compensation.";
+    return;
+  }
+  if (account.id === ($("order-account")?.dataset.value || "")) {
+    if (error) error.textContent = "Choose a different account for the compensation.";
+    return;
+  }
+  const raw = String($("order-comp-amount")?.value || "").trim();
+  const amount = raw === "0" ? null : parseAmount(raw);
+  if (amount == null) {
+    if (error) error.textContent = "Enter the compensation amount.";
+    return;
+  }
+  const existing = orderCompPays.find((row) => row.accountId === account.id);
+  if (existing) existing.amount = (BigInt(existing.amount) + BigInt(amount)).toString();
+  else orderCompPays.push({ accountId: account.id, accountName: account.name, amount });
+  if ($("order-comp-account")) $("order-comp-account").dataset.value = "";
+  if ($("order-comp-amount")) $("order-comp-amount").value = "";
+  fillOrderCompPicker();
+  renderOrderCompList();
+}
+
 function paintOrderCompField() {
   const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
   const field = $("order-comp-field");
   const input = $("order-comp-amount");
   const on = Boolean(law && law.compensate);
   if (field) field.hidden = !on;
-  if (input && !on) input.value = "";
+  if (!on) {
+    orderCompPays = [];
+    if (input) input.value = "";
+    if ($("order-comp-account")) $("order-comp-account").dataset.value = "";
+    renderOrderCompList();
+    return;
+  }
+  fillOrderCompPicker();
+  renderOrderCompList();
 }
 
 function paintOrderChargeButtons() {
@@ -8307,6 +8409,8 @@ function resetOrderChargeEditor() {
   if ($("order-charge")) $("order-charge").dataset.value = "";
   if ($("order-degree")) $("order-degree").dataset.value = "";
   if ($("order-comp-amount")) $("order-comp-amount").value = "";
+  if ($("order-comp-account")) $("order-comp-account").dataset.value = "";
+  orderCompPays = [];
   fillOrderChargePicker();
   fillOrderDegreePicker();
   paintOrderCompField();
@@ -8360,13 +8464,14 @@ function readOrderCharge() {
     return null;
   }
   let compensation = "0";
+  let payouts = [];
   if (law.compensate) {
-    const raw = String($("order-comp-amount")?.value || "").trim();
-    compensation = raw === "0" ? "0" : parseAmount(raw);
-    if (compensation == null) {
-      if (error) error.textContent = "Enter the compensation owed.";
+    payouts = cleanOrderPayouts(orderCompPays);
+    if (!payouts.length) {
+      if (error) error.textContent = "Add at least one compensation account.";
       return null;
     }
+    compensation = payoutTotal(payouts).toString();
   }
   return {
     lawId: law.id,
@@ -8377,6 +8482,7 @@ function readOrderCharge() {
     fine: degree.fine,
     minutes: degree.minutes,
     compensation,
+    payouts,
   };
 }
 
@@ -8495,7 +8601,9 @@ function editOrderCharge(index) {
   fillOrderChargePicker();
   if ($("order-degree")) $("order-degree").dataset.value = charge.degreeId || "";
   fillOrderDegreePicker();
-  if ($("order-comp-amount")) $("order-comp-amount").value = !charge.compensation || charge.compensation === "0" ? "" : formatFull(charge.compensation);
+  orderCompPays = cleanOrderPayouts(charge.payouts);
+  if ($("order-comp-amount")) $("order-comp-amount").value = "";
+  if ($("order-comp-account")) $("order-comp-account").dataset.value = "";
   paintOrderCompField();
   paintOrderChargeButtons();
   if ($("order-error")) $("order-error").textContent = "";
@@ -8513,6 +8621,83 @@ function addOrderCharge() {
   paintOrderTotals();
 }
 
+function orderPayouts(charges) {
+  const map = new Map();
+  (charges || []).forEach((charge) => {
+    cleanOrderPayouts(charge.payouts).forEach((row) => {
+      const current = map.get(row.accountId) || { accountId: row.accountId, accountName: row.accountName, amount: "0" };
+      current.amount = (BigInt(current.amount) + BigInt(row.amount)).toString();
+      current.accountName = row.accountName;
+      map.set(row.accountId, current);
+    });
+  });
+  return [...map.values()];
+}
+
+function reverseOrderPay(order) {
+  if (!order || order.paidFine == null) return "";
+  const payer = state.accounts.find((item) => item.id === order.accountId);
+  const sink = state.accounts.find((item) => item.id === state.settings.taxAccountId);
+  const finePaid = BigInt(order.paidFine || "0");
+  const payouts = cleanOrderPayouts(order.payouts);
+  if (finePaid > 0n) {
+    if (!sink) return "Set the account that receives tax payments in Settings.";
+    if (BigInt(sink.bal) < finePaid) return "The tax account does not have enough gizbits to change this order.";
+  }
+  for (const row of payouts) {
+    const payee = state.accounts.find((item) => item.id === row.accountId);
+    if (!payee) return `${row.accountName} is no longer on this phone.`;
+    if (BigInt(payee.bal) < BigInt(row.amount)) return `${row.accountName} does not have enough gizbits to change this order.`;
+  }
+  if (!payer) return "That account is no longer on this phone.";
+  const back = finePaid + payoutTotal(payouts);
+  if (BigInt(payer.bal) + back > MAX) return "That account cannot hold that much.";
+  if (finePaid > 0n && sink) sink.bal = (BigInt(sink.bal) - finePaid).toString();
+  payouts.forEach((row) => {
+    const payee = state.accounts.find((item) => item.id === row.accountId);
+    if (payee) payee.bal = (BigInt(payee.bal) - BigInt(row.amount)).toString();
+  });
+  payer.bal = (BigInt(payer.bal) + back).toString();
+  return "";
+}
+
+function applyOrderPay(account, fine, payouts) {
+  const sink = state.accounts.find((item) => item.id === state.settings.taxAccountId);
+  const wantFine = BigInt(fine || "0");
+  const wantComp = payoutTotal(payouts);
+  if (wantFine > 0n) {
+    if (!sink) return { error: "Set the account that receives tax payments in Settings." };
+    if (sink.id === account.id) return { error: "Choose a different account for tax payments." };
+  }
+  for (const row of payouts) {
+    const payee = state.accounts.find((item) => item.id === row.accountId);
+    if (!payee) return { error: `${row.accountName} is no longer on this phone.` };
+    if (payee.id === account.id) return { error: "Compensation cannot be paid to the charged account." };
+    if (BigInt(payee.bal) + BigInt(row.amount) > MAX) return { error: `${row.accountName} cannot hold that much.` };
+  }
+  const available = BigInt(account.bal);
+  const finePaid = available < wantFine ? available : wantFine;
+  if (finePaid > 0n && sink) {
+    const nextSink = BigInt(sink.bal) + finePaid;
+    if (nextSink > MAX) return { error: "That tax account cannot hold that much." };
+  }
+  const left = available - finePaid;
+  if (wantComp > left) return { error: "That account does not have enough gizbits for the compensation." };
+  if (finePaid > 0n && sink) {
+    account.bal = (available - finePaid).toString();
+    sink.bal = (BigInt(sink.bal) + finePaid).toString();
+  } else if (available < wantFine) {
+    account.bal = "0";
+  }
+  payouts.forEach((row) => {
+    const payee = state.accounts.find((item) => item.id === row.accountId);
+    if (!payee) return;
+    account.bal = (BigInt(account.bal) - BigInt(row.amount)).toString();
+    payee.bal = (BigInt(payee.bal) + BigInt(row.amount)).toString();
+  });
+  return { error: "", paidFine: finePaid.toString(), payouts: cleanOrderPayouts(payouts) };
+}
+
 function confirmOrder() {
   const error = $("order-error");
   if (!error) return;
@@ -8527,6 +8712,25 @@ function confirmOrder() {
     return;
   }
   const totals = orderTotals(orderCharges);
+  const payouts = orderPayouts(orderCharges);
+  const existing = orders.find((item) => item.id === orderEditId);
+  if (existing) {
+    const reversed = reverseOrderPay(existing);
+    if (reversed) {
+      error.textContent = reversed;
+      return;
+    }
+  }
+  const paid = applyOrderPay(account, totals.fine.toString(), payouts);
+  if (paid.error) {
+    if (existing) applyOrderPay(
+      state.accounts.find((item) => item.id === existing.accountId) || account,
+      existing.paidFine || "0",
+      cleanOrderPayouts(existing.payouts)
+    );
+    error.textContent = paid.error;
+    return;
+  }
   const payload = {
     accountId: account.id,
     accountName: account.name,
@@ -8536,8 +8740,9 @@ function confirmOrder() {
     minutes: totals.minutes,
     compensation: totals.compensation.toString(),
     photos: cleanOrderPhotos(orderPhotos),
+    paidFine: paid.paidFine,
+    payouts: paid.payouts,
   };
-  const existing = orders.find((item) => item.id === orderEditId);
   if (existing) {
     Object.assign(existing, payload);
   } else {
@@ -8549,9 +8754,12 @@ function confirmOrder() {
     });
     orders.splice(80);
   }
+  saveAccounts();
   saveOrders();
+  publishLedger([]).catch(() => {});
   orderEditId = "";
   setSide("order-new", false);
+  render();
   renderGovernment();
 }
 
@@ -8567,7 +8775,6 @@ function renderJudicial() {
     ["Total time served", formatServed(minutes)],
     ["Total compensation", `${formatAmount(compensation.toString())} ₲`],
   ]);
-  renderGovLawList();
 }
 
 function renderOrderArchive() {
@@ -8626,6 +8833,7 @@ function openOrder(id) {
     ["Charges", item.charges.map((row) => row.name).join(", ")],
     ["Time served", formatServed(item.minutes)],
     ["Fine", `${formatAmount(item.fine)} ₲`],
+    ["Fine paid", `${formatAmount(item.paidFine != null ? item.paidFine : "0")} ₲`],
     ["Compensation", `${formatAmount(item.compensation || "0")} ₲`],
     ["Date", sessionDateLong(item.ts)],
     ["Time", sessionClockTime(item.ts)],
@@ -8633,6 +8841,9 @@ function openOrder(id) {
   ];
   item.charges.forEach((charge, index) => {
     rows.splice(3 + index, 0, [`Charge ${index + 1}`, charge.note ? `${chargeLine(charge)} · ${charge.note}` : chargeLine(charge)]);
+  });
+  cleanOrderPayouts(item.payouts).forEach((row) => {
+    rows.push([`Compensation to ${row.accountName}`, `${formatAmount(row.amount)} ₲`]);
   });
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
   renderOrderPhotoList("order-view-photos", cleanOrderPhotos(item.photos), false);
@@ -8642,8 +8853,16 @@ function openOrder(id) {
 function deleteOrder(id) {
   const index = orders.findIndex((item) => item.id === id);
   if (index < 0) return;
+  const reversed = reverseOrderPay(orders[index]);
+  if (reversed) {
+    toast(reversed);
+    return;
+  }
   orders.splice(index, 1);
+  saveAccounts();
   saveOrders();
+  publishLedger([]).catch(() => {});
+  render();
   if (orderOpenId === id) {
     orderOpenId = "";
     setSide("order-view", false);
@@ -8885,15 +9104,6 @@ function lawListRow(law, onOpen) {
   return open;
 }
 
-function renderGovLawList() {
-  const list = $("gov-law-list");
-  if (!list) return;
-  list.replaceChildren();
-  laws.forEach((law) => {
-    list.append(lawListRow(law, () => openLawView(law.id)));
-  });
-}
-
 function renderLawBook() {
   const list = $("order-law-list");
   const empty = $("order-law-empty");
@@ -8921,7 +9131,6 @@ function renderLawBook() {
     }));
     list.append(swipe);
   });
-  renderGovLawList();
 }
 
 function renderGovernment() {
@@ -10997,7 +11206,16 @@ function mountPicker(root, options, value, onPick) {
   options.forEach((item) => {
     const choice = document.createElement("button");
     choice.type = "button";
-    choice.textContent = item.label;
+    if (item.detail) {
+      const title = document.createElement("strong");
+      title.textContent = item.label;
+      const detail = document.createElement("span");
+      detail.className = "picker-detail";
+      detail.textContent = item.detail;
+      choice.append(title, detail);
+    } else {
+      choice.textContent = item.label;
+    }
     choice.addEventListener("click", (event) => {
       event.stopPropagation();
       root.dataset.value = item.value;
@@ -12279,6 +12497,7 @@ if ($("order-law-bin")) $("order-law-bin").addEventListener("click", () => {
 });
 if ($("law-save")) $("law-save").addEventListener("click", saveLaw);
 if ($("order-comp-amount")) $("order-comp-amount").addEventListener("input", () => placeGroupedCaret($("order-comp-amount")));
+if ($("order-comp-add")) $("order-comp-add").addEventListener("click", addOrderCompPay);
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
   if (taxReviewStep) {
