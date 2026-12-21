@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "126";
+const SHELL = "127";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
@@ -28,9 +28,10 @@ const ASSETS = [
   "tab-sessions.png",
   "tab-documents.png",
   "casino-tab.png",
-  "gov-wallet.png",
+  "gov-funds.png",
   "gov-tax.png",
   "gov-safe.png",
+  "gov-law.png",
 ];
 
 async function precache() {

@@ -560,9 +560,9 @@ body.gov-theme #gov-centre-tabs {
   -webkit-mask-mode: alpha;
   mask-mode: alpha;
 }
-.gov-wallet {
-  -webkit-mask-image: url("gov-wallet.png");
-  mask-image: url("gov-wallet.png");
+.gov-funds {
+  -webkit-mask-image: url("gov-funds.png");
+  mask-image: url("gov-funds.png");
 }
 .gov-tax {
   -webkit-mask-image: url("gov-tax.png");
@@ -573,8 +573,8 @@ body.gov-theme #gov-centre-tabs {
   mask-image: url("gov-safe.png");
 }
 .gov-law {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M11 3h2v3.1A7 7 0 0 1 19 13v1h-2v-1a5 5 0 0 0-4-4.9V20h3v2H8v-2h3V8.1A5 5 0 0 0 7 13v1H5v-1a7 7 0 0 1 6-6.9V3zm-7 12 3 5H1l3-5zm16 0 3 5h-6l3-5z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M11 3h2v3.1A7 7 0 0 1 19 13v1h-2v-1a5 5 0 0 0-4-4.9V20h3v2H8v-2h3V8.1A5 5 0 0 0 7 13v1H5v-1a7 7 0 0 1 6-6.9V3zm-7 12 3 5H1l3-5zm16 0 3 5h-6l3-5z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("gov-law.png");
+  mask-image: url("gov-law.png");
 }
 .gov-subhead-row {
   display: flex;
