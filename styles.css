@@ -1713,7 +1713,7 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
   line-height: 1;
 }
 #order-time, #order-fine, #order-comp { display: block; margin-top: 4px; font-size: 22px; }
-#order-note, .law-degree-note { min-height: 160px; line-height: 1.4; }
+#order-note, #law-note, .law-degree-note { min-height: 160px; line-height: 1.4; }
 #edit-order-law .btn-pen { flex: none; }
 .order-charge-tools { display: flex; align-items: center; gap: 2px; flex: none; }
 .order-charge .session-pen { width: 36px; height: 36px; color: #fff; }

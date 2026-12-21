@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.73.000";
+const VERSION = "2.74.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -353,12 +353,98 @@ const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
 const MAX_SERVED_DAYS = 3650;
 const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
+const OLD_STARTER_LAW_IDS = ["law-theft", "law-fraud", "law-signature", "law-tax", "law-peace"];
 const DEFAULT_LAWS = [
-  { id: "law-theft", name: "Theft", compensate: false, updated: 0, degrees: [{ id: "law-theft-d1", name: "Degree 1", note: "", fine: "100000000000", minutes: 10080 }] },
-  { id: "law-fraud", name: "Fraud", compensate: false, updated: 0, degrees: [{ id: "law-fraud-d1", name: "Degree 1", note: "", fine: "250000000000", minutes: 20160 }] },
-  { id: "law-signature", name: "False signature", compensate: false, updated: 0, degrees: [{ id: "law-signature-d1", name: "Degree 1", note: "", fine: "50000000000", minutes: 4320 }] },
-  { id: "law-tax", name: "Unpaid tax", compensate: false, updated: 0, degrees: [{ id: "law-tax-d1", name: "Degree 1", note: "", fine: "100000000000", minutes: 0 }] },
-  { id: "law-peace", name: "Disturbing the peace", compensate: false, updated: 0, degrees: [{ id: "law-peace-d1", name: "Degree 1", note: "", fine: "25000000000", minutes: 1440 }] },
+  {
+    id: "law-theft",
+    name: "Theft",
+    note: "The unlawful taking of another person's property without their permission, with the intention of permanently depriving them of it.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-theft-d2", name: "2nd Degree", note: "Stealing items valued below 2 trillion gizbits without the owner's permission.", fine: "3000000000000", minutes: 10 },
+      { id: "law-theft-d1", name: "1st Degree", note: "Stealing property valued above 2 trillion gizbits or committing repeated acts of theft.", fine: "8000000000000", minutes: 20 },
+    ],
+  },
+  {
+    id: "law-fraud",
+    name: "Fraud",
+    note: "Deliberately deceiving another person or organisation to obtain money, property or another financial benefit dishonestly.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-fraud-d2", name: "2nd Degree", note: "Committing small-scale scams, making false claims or obtaining money through minor deception.", fine: "4000000000000", minutes: 15 },
+      { id: "law-fraud-d1", name: "1st Degree", note: "Deliberately deceiving another person or organisation to obtain significant financial or material gain.", fine: "10000000000000", minutes: 25 },
+    ],
+  },
+  {
+    id: "law-tax-evasion",
+    name: "Tax Evasion",
+    note: "Deliberately concealing income, assets or financial information to avoid paying legally required taxes.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-tax-evasion-d2", name: "2nd Degree", note: "Deliberately underreporting income or providing inaccurate financial information to reduce tax liability.", fine: "5000000000000", minutes: 10 },
+      { id: "law-tax-evasion-d1", name: "1st Degree", note: "Deliberately concealing substantial income or assets to avoid significant tax obligations.", fine: "12000000000000", minutes: 30 },
+    ],
+  },
+  {
+    id: "law-assault",
+    name: "Assault",
+    note: "Using unlawful physical force against another individual or intentionally causing them physical injury.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-assault-d3", name: "3rd Degree", note: "Committing minor physical violence against another individual.", fine: "3000000000000", minutes: 10 },
+      { id: "law-assault-d2", name: "2nd Degree", note: "Physically assaulting another individual and causing bodily injury.", fine: "8000000000000", minutes: 25 },
+      { id: "law-assault-d1", name: "1st Degree", note: "Committing a severe physical assault resulting in serious injury to another individual.", fine: "12000000000000", minutes: 40 },
+    ],
+  },
+  {
+    id: "law-trespass",
+    name: "Trespassing",
+    note: "Entering or remaining on property without lawful permission or authority, in circumstances where the conduct constitutes an offence.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-trespass-d3", name: "3rd Degree", note: "Entering privately owned property without authorisation where clearly visible signage indicates restricted access.", fine: "2000000000000", minutes: 10 },
+      { id: "law-trespass-d2", name: "2nd Degree", note: "Trespassing while engaging in intimidating, threatening or harassing behaviour towards another individual.", fine: "5000000000000", minutes: 25 },
+      { id: "law-trespass-d1", name: "1st Degree", note: "Committing serious trespass involving threats, intimidation or conduct that places another individual in fear.", fine: "10000000000000", minutes: 40 },
+    ],
+  },
+  {
+    id: "law-damage",
+    name: "Criminal Damage",
+    note: "Intentionally or recklessly damaging, destroying or defacing property belonging to another person or organisation.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-damage-d3", name: "3rd Degree", note: "Causing minor damage to another person's property, including minor vandalism or defacement.", fine: "3000000000000", minutes: 10 },
+      { id: "law-damage-d2", name: "2nd Degree", note: "Causing significant damage to vehicles, buildings, commercial premises or other property.", fine: "8000000000000", minutes: 25 },
+      { id: "law-damage-d1", name: "1st Degree", note: "Causing extensive destruction or substantial damage to another person's property or assets.", fine: "12000000000000", minutes: 40 },
+    ],
+  },
+  {
+    id: "law-court",
+    name: "Breaching Court Orders",
+    note: "Deliberately disobeying or failing to comply with a legally binding instruction or restriction issued by a court.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-court-d2", name: "2nd Degree", note: "Committing a minor breach of a legally binding court order without causing significant harm.", fine: "3000000000000", minutes: 10 },
+      { id: "law-court-d1", name: "1st Degree", note: "Repeatedly or deliberately disobeying a court order, particularly where the breach causes harm or poses a serious risk.", fine: "10000000000000", minutes: 20 },
+    ],
+  },
+  {
+    id: "law-environment",
+    name: "Environmental Offences",
+    note: "Committing unlawful acts that damage, pollute or negatively affect the natural environment or public spaces.",
+    compensate: false,
+    updated: 0,
+    degrees: [
+      { id: "law-environment-d1", name: "1st Degree", note: "Committing minor environmental violations, including littering or improperly disposing of waste in public areas.", fine: "2000000000000", minutes: 0 },
+    ],
+  },
 ];
 const laws = loadLaws();
 const orders = loadOrders();
@@ -772,7 +858,7 @@ function findLawDegree(law, degreeId) {
 function storedNeedsLawSave(list) {
   return Array.isArray(list) && list.some((item) => {
     if (!item || typeof item !== "object") return false;
-    return !Array.isArray(item.degrees) || !item.degrees.length || item.days != null || item.fine != null || item.minutes != null || item.note != null || typeof item.compensate !== "boolean" || item.compensation != null;
+    return !Array.isArray(item.degrees) || !item.degrees.length || item.days != null || item.fine != null || item.minutes != null || typeof item.compensate !== "boolean" || item.compensation != null;
   });
 }
 
@@ -803,21 +889,36 @@ function cleanLaw(item) {
   return {
     id: item.id.slice(0, 40),
     name,
+    note: String(item.note || "").trim().slice(0, 400),
     compensate: lawCompensates(item),
     updated: Number(item.updated) || 0,
     degrees,
   };
 }
 
+function defaultLawBook() {
+  return DEFAULT_LAWS.map((item) => cleanLaw(item)).filter(Boolean);
+}
+
+function oldStarterLawBook(list) {
+  if (!Array.isArray(list) || !list.length) return false;
+  return list.every((item) => item && OLD_STARTER_LAW_IDS.includes(item.id));
+}
+
+function upgradedLaws(list) {
+  const cleaned = (Array.isArray(list) ? list : []).map(cleanLaw).filter(Boolean);
+  return oldStarterLawBook(cleaned) ? defaultLawBook() : cleaned;
+}
+
 function loadLaws() {
   if (localStorage.getItem(LAWS) == null) {
-    const seeded = DEFAULT_LAWS.map((item) => cleanLaw({ ...item })).filter(Boolean);
+    const seeded = defaultLawBook();
     localStorage.setItem(LAWS, JSON.stringify(seeded));
     return seeded;
   }
   const raw = loadList(LAWS);
-  const cleaned = raw.map(cleanLaw).filter(Boolean);
-  if (storedNeedsLawSave(raw)) localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
+  const cleaned = upgradedLaws(raw);
+  if (storedNeedsLawSave(raw) || oldStarterLawBook(raw)) localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
   return cleaned;
 }
 
@@ -8057,6 +8158,7 @@ function lawUpdatedText(law) {
 }
 
 function lawDescriptionText(law) {
+  if (law?.note) return law.note;
   const degrees = lawDegrees(law);
   if (!degrees.length) return "—";
   if (degrees.length === 1) return degrees[0].note || "—";
@@ -8397,7 +8499,7 @@ function blankLawDegree() {
 function readLawDegreeDraft() {
   return [...document.querySelectorAll("#law-degree-list .law-degree")].map((card, index) => ({
     id: card.dataset.id || uid(),
-    name: degreeName(index),
+    name: String(card.querySelector(".law-degree-name")?.value || degreeName(index)).trim().slice(0, 40) || degreeName(index),
     note: String(card.querySelector(".law-degree-note")?.value || "").trim().slice(0, 400),
     fineRaw: String(card.querySelector(".law-degree-fine")?.value || "").trim(),
     minutesRaw: String(card.querySelector(".law-degree-minutes")?.value || "").trim(),
@@ -8415,7 +8517,7 @@ function renderLawDegreeForm() {
     const head = document.createElement("div");
     head.className = "law-degree-head";
     const title = document.createElement("strong");
-    title.textContent = degreeName(index);
+    title.textContent = degree.name || degreeName(index);
     head.append(title);
     if (lawDraftDegrees.length > 1) {
       const remove = document.createElement("button");
@@ -8435,6 +8537,15 @@ function renderLawDegreeForm() {
       });
       head.append(remove);
     }
+    const degreeLabel = document.createElement("label");
+    degreeLabel.className = "field";
+    degreeLabel.innerHTML = `<span>Degree</span>`;
+    const degreeBox = document.createElement("input");
+    degreeBox.className = "law-degree-name";
+    degreeBox.maxLength = 40;
+    degreeBox.autocomplete = "off";
+    degreeBox.value = degree.name || degreeName(index);
+    degreeLabel.append(degreeBox);
     const note = document.createElement("label");
     note.className = "field";
     note.innerHTML = `<span>Description</span>`;
@@ -8465,7 +8576,7 @@ function renderLawDegreeForm() {
     minutesBox.placeholder = "0 if there is no time";
     minutesBox.value = String(degree.minutes || 0);
     minutes.append(minutesBox);
-    card.append(head, note, fine, minutes);
+    card.append(head, degreeLabel, note, fine, minutes);
     list.append(card);
   });
 }
@@ -8475,6 +8586,7 @@ function openLawEdit(id) {
   lawEditId = law ? law.id : "";
   if ($("law-edit-title")) $("law-edit-title").textContent = law ? law.name : "New crime";
   if ($("law-name")) $("law-name").value = law ? law.name : "";
+  if ($("law-note")) $("law-note").value = law ? law.note || "" : "";
   if ($("law-comp")) $("law-comp").checked = Boolean(law && law.compensate);
   if ($("law-error")) $("law-error").textContent = "";
   lawDraftDegrees = law
@@ -8525,6 +8637,7 @@ function saveLaw() {
   if (!error) return;
   error.textContent = "";
   const name = String($("law-name")?.value || "").trim().slice(0, 40);
+  const note = String($("law-note")?.value || "").trim().slice(0, 400);
   const compensate = Boolean($("law-comp")?.checked);
   if (!name) {
     error.textContent = "Enter the crime name.";
@@ -8554,7 +8667,7 @@ function saveLaw() {
     }
     degrees.push({
       id: row.id,
-      name: degreeName(index),
+      name: row.name || degreeName(index),
       note: row.note,
       fine,
       minutes,
@@ -8564,6 +8677,7 @@ function saveLaw() {
   const saved = {
     id: existing ? existing.id : uid(),
     name,
+    note,
     compensate,
     updated: Date.now(),
     degrees,
@@ -9482,7 +9596,7 @@ function applyArchive(bag) {
   if (fillEmptyList(plays, bag.plays, PLAYS, 40)) changed = true;
   if (fillEmptyList(taxes, bag.taxes, TAXES, 80)) changed = true;
   if (fillEmptyList(spends, bag.spends, SPENDS, 80)) changed = true;
-  if (fillEmptyList(laws, (bag.laws || []).map(cleanLaw).filter(Boolean), LAWS, 80)) changed = true;
+  if (fillEmptyList(laws, upgradedLaws(bag.laws || []), LAWS, 80)) changed = true;
   if (fillEmptyList(orders, (bag.orders || []).map(cleanOrder).filter(Boolean), ORDERS, 80)) changed = true;
   if (fillEmptyList(requests, bag.requests, REQUESTS, 40)) changed = true;
   if (fillEmptyList(activity, bag.activity, ACTIVITY, 40)) changed = true;
@@ -9694,7 +9808,7 @@ function applyServerBank(text, rev, ts) {
     if (localStorage.getItem(SESSIONS) !== "[]" && Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40);
     if (Array.isArray(bag.spends) && bag.spends.length) takeBankList(spends, bag.spends, SPENDS, 80);
     if (Array.isArray(bag.laws) && bag.laws.length) {
-      takeBankList(laws, bag.laws.map(cleanLaw).filter(Boolean), LAWS, 80);
+      takeBankList(laws, upgradedLaws(bag.laws), LAWS, 80);
     }
     if (Array.isArray(bag.orders) && bag.orders.length) {
       takeBankList(orders, bag.orders.map(cleanOrder).filter(Boolean), ORDERS, 80);
@@ -11543,7 +11657,7 @@ function deleteEverything() {
   plays.splice(0, plays.length);
   spends.splice(0, spends.length);
   localStorage.removeItem(SPENDS);
-  laws.splice(0, laws.length, ...DEFAULT_LAWS.map((item) => cleanLaw(item)).filter(Boolean));
+  laws.splice(0, laws.length, ...defaultLawBook());
   orders.splice(0, orders.length);
   loans.splice(0, loans.length);
   notes.splice(0, notes.length);
