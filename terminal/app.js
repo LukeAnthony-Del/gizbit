@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.58.001";
+const VERSION = "2.59.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -921,6 +921,7 @@ function acceptTaxSync(body) {
   if (sessionPh) {
     renderTaxDash();
     renderDash();
+    refreshOpenTaxBusinesses();
   }
 }
 
@@ -1197,6 +1198,7 @@ async function handleMessage(data) {
     if (sessionPh) {
       renderTaxDash();
       renderDash();
+      refreshOpenTaxBusinesses();
     }
   }
   if (body.kind === "assets") acceptAssets(body);
@@ -1205,6 +1207,7 @@ async function handleMessage(data) {
     if (sessionPh) {
       renderTaxDash();
       renderDash();
+      refreshOpenTaxBusinesses();
     }
   }
   if (body.kind === "decision") finishExchange(body.id, body.status);
@@ -3255,10 +3258,26 @@ function loadBizMap() {
   }
 }
 
+let pendingBusiness = "";
+
+function activeBusinessesFor(accountId) {
+  const names = [];
+  networkTaxes().forEach((item) => {
+    if (!accountId || item.accountId !== accountId) return;
+    const name = String(item.business || "").trim().slice(0, 60);
+    if (!name || names.some((entry) => entry.toLowerCase() === name.toLowerCase())) return;
+    names.push(name);
+  });
+  return names;
+}
+
 function businessesFor(accountId) {
-  const list = loadBizMap()[accountId];
-  if (!Array.isArray(list)) return [];
-  return list.filter((name) => typeof name === "string" && name.trim()).map((name) => name.slice(0, 60));
+  const names = activeBusinessesFor(accountId);
+  const pending = pendingBusiness.trim().slice(0, 60);
+  if (pending && currentAccount()?.id === accountId && !names.some((entry) => entry.toLowerCase() === pending.toLowerCase())) {
+    names.push(pending);
+  }
+  return names;
 }
 
 function businessUsed(name) {
@@ -3269,8 +3288,10 @@ function businessUsed(name) {
 function deleteBusiness(name) {
   const account = currentAccount();
   if (!account || businessUsed(name)) return;
+  if (pendingBusiness.toLowerCase() === String(name || "").trim().toLowerCase()) pendingBusiness = "";
   const map = loadBizMap();
-  map[account.id] = businessesFor(account.id).filter((item) => item !== name);
+  const saved = Array.isArray(map[account.id]) ? map[account.id] : [];
+  map[account.id] = saved.filter((item) => String(item).trim().toLowerCase() !== String(name || "").trim().toLowerCase());
   localStorage.setItem(LOCAL_BIZ, JSON.stringify(map));
   const select = $("tax-business");
   const next = select.value === name ? "" : select.value;
@@ -3278,6 +3299,18 @@ function deleteBusiness(name) {
   $("tax-menu-msg").textContent = "";
   fillBusinesses(next);
   closeAccountMenus();
+}
+
+function refreshOpenTaxBusinesses() {
+  const pane = $("tax-pane");
+  if (!pane || !pane.classList.contains("is-up")) return;
+  const select = $("tax-business");
+  const selected = select && select.value && select.value !== "__new__" ? select.value : pendingBusiness;
+  if (selected && !businessesFor(currentAccount()?.id || "").some((name) => name.toLowerCase() === selected.toLowerCase())) {
+    pendingBusiness = "";
+    taxPicked = false;
+  }
+  fillBusinesses(selected);
 }
 
 function bindMenuSwipe(row, name, onDrag) {
@@ -4092,6 +4125,7 @@ function openTaxForm() {
   taxSigned = false;
   taxBusy = false;
   taxPicked = false;
+  pendingBusiness = "";
   $("tax-msg").textContent = "";
   $("tax-biz-msg").textContent = "";
   $("tax-product-msg").textContent = "";
@@ -4128,12 +4162,9 @@ function saveBusiness() {
     $("tax-biz-msg").textContent = "Enter the business name.";
     return;
   }
-  const map = loadBizMap();
-  const list = businessesFor(account.id);
-  if (!list.some((item) => item.toLowerCase() === name.toLowerCase())) list.push(name);
-  map[account.id] = list.slice(0, 40);
-  localStorage.setItem(LOCAL_BIZ, JSON.stringify(map));
-  fillBusinesses(name);
+  const existing = activeBusinessesFor(account.id).find((item) => item.toLowerCase() === name.toLowerCase());
+  pendingBusiness = existing || name;
+  fillBusinesses(pendingBusiness);
   $("tax-new").hidden = true;
   $("tax-business-name").value = "";
   paintTaxNav();
