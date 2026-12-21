@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.000";
+const VERSION = "2.62.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5423,6 +5423,8 @@ function shrinkShot(canvas) {
 function paintCameraLive(on) {
   const label = $("camera-live");
   if (label) label.hidden = !on;
+  const video = $("camera-feed");
+  if (video) video.classList.toggle("is-live", Boolean(on));
 }
 
 function stopFrontCamera() {
@@ -5496,12 +5498,15 @@ async function waitForCameraFrame(ms) {
 function frameIsBlank(canvas) {
   try {
     const ctx = canvas.getContext("2d");
-    const sample = ctx.getImageData(0, 0, Math.min(canvas.width, 48), Math.min(canvas.height, 48)).data;
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const step = Math.max(16, Math.floor(data.length / 800 / 4) * 4);
     let lit = 0;
-    for (let i = 0; i < sample.length; i += 16) {
-      if (sample[i] > 12 || sample[i + 1] > 12 || sample[i + 2] > 12) lit += 1;
+    let seen = 0;
+    for (let i = 0; i < data.length; i += step) {
+      seen += 1;
+      if (data[i] > 18 || data[i + 1] > 18 || data[i + 2] > 18) lit += 1;
     }
-    return lit < 4;
+    return seen > 0 && lit < Math.max(8, Math.round(seen * 0.03));
   } catch {
     return false;
   }
@@ -5543,16 +5548,32 @@ async function photoFromTrack() {
   }
 }
 
+function nextVideoFrame(video, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    if (video && typeof video.requestVideoFrameCallback === "function") {
+      video.requestVideoFrameCallback(() => {
+        clearTimeout(timer);
+        finish();
+      });
+    }
+  });
+}
+
 async function cameraFrame() {
   const fromTrack = await photoFromTrack();
   if (fromTrack) return shrinkShot(fromTrack);
   const video = $("camera-feed");
   if (!cameraStream || !video) return "";
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  for (let attempt = 0; attempt < 16; attempt += 1) {
     if (!(await waitForCameraFrame(400))) continue;
-    if (typeof video.requestVideoFrameCallback === "function") {
-      await new Promise((resolve) => video.requestVideoFrameCallback(() => resolve()));
-    }
+    await nextVideoFrame(video, 400);
     const canvas = drawVideoFrame(video);
     if (!frameIsBlank(canvas)) return shrinkShot(canvas);
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -5562,7 +5583,7 @@ async function cameraFrame() {
 
 async function captureMovePhoto(id, label) {
   try {
-    await takeTerminalShot(label, id);
+    await photoTimeout(takeTerminalShot(label, id), 4500);
   } catch {
     /* The transfer or exchange still goes through if the camera misses. */
   }
