@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.001";
+const VERSION = "2.62.002";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1340,7 +1340,9 @@ let chosenAmount = "";
 let signed = false;
 let sendSigned = false;
 let sendSent = false;
+let sendBusy = false;
 let exchangeSent = false;
+let exchangeBusy = false;
 
 function viewingTerms() {
   const sheet = $("terms");
@@ -2199,7 +2201,7 @@ function revealSteps() {
     delete $("sign").dataset.ready;
   }
   const ready = Boolean(showSign && signed && currentAccount());
-  $("exchange").disabled = !ready;
+  $("exchange").disabled = exchangeBusy || !ready;
   paintExchangeButton();
 }
 
@@ -2421,7 +2423,7 @@ function revealSend() {
     $("send-go").textContent = "Back to home";
   } else {
     $("send-go").textContent = "Transfer";
-    $("send-go").disabled = !(showSign && sendSigned);
+    $("send-go").disabled = sendBusy || !(showSign && sendSigned);
   }
 }
 
@@ -2465,6 +2467,7 @@ async function sendGizbits() {
     showHome();
     return;
   }
+  if (sendBusy) return;
   const message = $("send-msg");
   message.textContent = "";
   const from = currentAccount();
@@ -2480,9 +2483,12 @@ async function sendGizbits() {
     message.textContent = "Not enough gizbits in that account.";
     return;
   }
+  sendBusy = true;
+  $("send-go").disabled = true;
   const id = uid();
   unlockSound();
   const strokes = sendPad.strokes();
+  message.textContent = "Sending…";
   await captureMovePhoto(id, "Transfer");
   const sentence = `${from.name} transferred gizbits to ${to.name}`;
   const payload = {
@@ -2514,13 +2520,14 @@ async function sendGizbits() {
   message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
+    message.textContent = "Done";
+    checkSendResult();
   } catch {
     rememberOutbox(sentence, payload);
     message.textContent = "Saved. It sends when the connection is back.";
-    return;
+  } finally {
+    sendBusy = false;
   }
-  message.textContent = "Done";
-  checkSendResult();
 }
 
 async function login(password) {
@@ -2633,6 +2640,7 @@ async function exchange() {
     showHome();
     return;
   }
+  if (exchangeBusy) return;
   const message = $("move-msg");
   message.textContent = "";
   const account = currentAccount();
@@ -2658,9 +2666,12 @@ async function exchange() {
     message.textContent = rangeNote();
     return;
   }
+  exchangeBusy = true;
+  $("exchange").disabled = true;
   const id = uid();
   unlockSound();
   const strokes = pad.strokes();
+  message.textContent = "Sending…";
   await captureMovePhoto(id, chosenOp === "deposit" ? "Deposit" : "Withdrawal");
   const sentence = `Exchange pending from ${latest.name}`;
   const payload = {
@@ -2690,14 +2701,15 @@ async function exchange() {
   message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
+    message.textContent = "Sending…";
+    checkExchangeResult();
   } catch {
     rememberOutbox(sentence, payload);
     message.textContent = "Saved. It sends when the connection is back.";
     paintExchangeButton();
-    return;
+  } finally {
+    exchangeBusy = false;
   }
-  message.textContent = "Sending…";
-  checkExchangeResult();
 }
 
 function bindPad(canvasId, blockId, clearId, onInk) {
@@ -5423,8 +5435,6 @@ function shrinkShot(canvas) {
 function paintCameraLive(on) {
   const label = $("camera-live");
   if (label) label.hidden = !on;
-  const video = $("camera-feed");
-  if (video) video.classList.toggle("is-live", Boolean(on));
 }
 
 function stopFrontCamera() {
@@ -5439,6 +5449,12 @@ function stopFrontCamera() {
 
 async function startFrontCamera() {
   if (cameraStream && cameraStream.active) {
+    const video = $("camera-feed");
+    try {
+      if (video) await video.play();
+    } catch {
+      /* The exchange tap can start playback again. */
+    }
     const ready = await waitForCameraFrame(800);
     paintCameraLive(ready);
     return ready;
@@ -5583,7 +5599,7 @@ async function cameraFrame() {
 
 async function captureMovePhoto(id, label) {
   try {
-    await photoTimeout(takeTerminalShot(label, id), 4500);
+    await photoTimeout(takeTerminalShot(label, id), 7000);
   } catch {
     /* The transfer or exchange still goes through if the camera misses. */
   }
@@ -5596,7 +5612,11 @@ async function takeTerminalShot(label, moveId) {
     const ready = await startFrontCamera();
     if (!ready) return;
     if (!(await waitForCameraFrame(1200))) return;
-    const img = await cameraFrame();
+    let img = await cameraFrame();
+    if (!img) {
+      stopFrontCamera();
+      if (await startFrontCamera()) img = await cameraFrame();
+    }
     if (!img) return;
     const shot = {
       id: String(moveId || uid()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
@@ -5609,7 +5629,7 @@ async function takeTerminalShot(label, moveId) {
     const wait = loadShotWait().filter((id) => id !== shot.id);
     wait.unshift(shot.id);
     saveShotWait(wait);
-    await flushShots();
+    flushShots().catch(() => {});
   } finally {
     shotBusy = false;
     if (shotPending) {
@@ -5691,6 +5711,4 @@ document.addEventListener("visibilitychange", () => {
   checkIdle();
   wakeLink();
   publishPing().catch(() => {});
-  startFrontCamera().catch(() => {});
 });
-startFrontCamera().catch(() => {});

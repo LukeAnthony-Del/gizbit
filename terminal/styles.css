@@ -55,6 +55,7 @@ button:focus-visible, input:focus-visible {
   position: fixed;
   top: var(--vvtop, 0px);
   left: 50%;
+  z-index: 1;
   transform: translateX(-50%);
   width: min(480px, 100%);
   height: var(--vvh, 100dvh);
@@ -81,16 +82,16 @@ button:focus-visible, input:focus-visible {
   letter-spacing: 0.04em;
 }
 #camera-feed {
-  width: 36px;
-  height: 48px;
-  flex: none;
+  position: fixed;
+  left: 50%;
+  top: 18%;
+  z-index: 0;
+  width: 240px;
+  height: 320px;
+  margin-left: -120px;
   object-fit: cover;
-  border-radius: 8px;
-  background: #10283c;
-  opacity: 0;
   pointer-events: none;
 }
-#camera-feed.is-live { opacity: 1; }
 .kiosk-btn {
   flex: none;
   min-height: 36px;

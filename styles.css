@@ -1326,6 +1326,7 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   display: grid;
   grid-template-rows: 1fr 1fr;
 }
+.swipe-tools.is-one { grid-template-rows: 1fr; }
 .swipe-sign,
 .swipe-photo {
   position: relative;
@@ -1339,6 +1340,7 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   padding: 0;
 }
 .swipe-photo { background: #163a5c; border-top: 1px solid rgba(255,255,255,0.18); }
+.swipe-tools.is-one .swipe-photo { border-top: 0; }
 .swipe-photo svg { width: 22px; height: 22px; }
 .swipe-sign {
   position: absolute;
@@ -3239,6 +3241,7 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 .interest-stack:not(.is-split) .log-swipe:nth-child(3) { z-index: 1; transform: translate(16px, 16px); }
 .interest-stack:not(.is-split) .swipe-actions,
 .interest-stack:not(.is-split) .swipe-sign,
+.interest-stack:not(.is-split) .swipe-photo,
 .interest-stack:not(.is-split) .swipe-tools { display: none; }
 .interest-stack.is-split {
   display: grid;

@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.80.000";
+const VERSION = "2.80.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1941,38 +1941,33 @@ function exchangeCard(item) {
   actions.append(trash);
   const tools = document.createElement("div");
   tools.className = "swipe-tools";
+  const hasSign = cleanSign(item.sign).length > 0;
+  const photo = shotFor(item.id);
   const signBtn = document.createElement("button");
   signBtn.type = "button";
   signBtn.className = "swipe-sign";
   signBtn.innerHTML = signMarkup();
-  if (cleanSign(item.sign).length) {
-    signBtn.setAttribute("aria-label", "Show signature");
-    signBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      showSignature(item, true);
-    });
-  } else {
-    signBtn.classList.add("is-empty");
-    signBtn.disabled = true;
-    signBtn.setAttribute("aria-label", "No signature");
-  }
+  signBtn.setAttribute("aria-label", "Show signature");
+  signBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showSignature(item, true);
+  });
   const photoBtn = document.createElement("button");
   photoBtn.type = "button";
   photoBtn.className = "swipe-photo";
   photoBtn.innerHTML = photoMarkup();
-  const photo = shotFor(item.id);
-  if (photo) {
-    photoBtn.setAttribute("aria-label", "Show photo");
-    photoBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      openShot(photo.id);
-    });
-  } else {
-    photoBtn.classList.add("is-empty");
-    photoBtn.disabled = true;
-    photoBtn.setAttribute("aria-label", "No photo");
+  photoBtn.setAttribute("aria-label", "Show photo");
+  photoBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (photo) openShot(photo.id);
+  });
+  if (hasSign && photo) tools.append(signBtn, photoBtn);
+  else if (hasSign) tools.append(signBtn);
+  else if (photo) {
+    photoBtn.classList.add("is-only");
+    tools.append(photoBtn);
   }
-  tools.append(signBtn, photoBtn);
+  if ((hasSign && !photo) || (!hasSign && photo)) tools.classList.add("is-one");
   const row = document.createElement("div");
   row.className = "log-row";
   const time = document.createElement("time");
@@ -2021,7 +2016,7 @@ function exchangeCard(item) {
     row.append(tag);
   }
   if (showExchangeTrash) row.classList.add("is-trash");
-  const toolsOn = cleanSign(item.sign).length > 0 || Boolean(photo) || isMoveRow(item);
+  const toolsOn = hasSign || Boolean(photo);
   if (toolsOn) swipe.append(actions, tools, row);
   else swipe.append(actions, row);
   if (toolsOn) bindReveal(row, 0, 56);
