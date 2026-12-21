@@ -1226,6 +1226,53 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   background: #fff;
   transform: rotate(-42deg);
 }
+.exchange-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.72fr 1.56fr 0.92fr;
+  margin: 10px 0 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #e7eef4;
+  touch-action: pan-y;
+  user-select: none;
+}
+.exchange-switch-pill {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(22.5% - 3px);
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: var(--navy);
+  transition: transform 0.22s ease, width 0.22s ease, left 0.22s ease;
+  pointer-events: none;
+}
+.exchange-switch[data-pane="cash"] .exchange-switch-pill {
+  width: calc(48.75% - 3px);
+  left: calc(22.5% + 4px);
+}
+.exchange-switch[data-pane="transfers"] .exchange-switch-pill {
+  width: calc(28.75% - 3px);
+  left: calc(71.25% + 4px);
+}
+.exchange-switch button {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--navy);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.15;
+  padding: 6px 8px;
+}
+.exchange-switch button[aria-selected="true"] {
+  color: #fff;
+}
+#spend-pay { display: block; margin-top: 4px; font-size: 22px; }
 .log-slider {
   position: relative;
   display: grid;

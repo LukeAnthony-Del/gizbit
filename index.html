@@ -100,6 +100,12 @@
             </div>
           </div>
           <hr />
+          <div id="exchange-switch" class="exchange-switch" role="tablist" aria-label="Exchange type" data-pane="all">
+            <span class="exchange-switch-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-pane="all" aria-selected="true">All</button>
+            <button type="button" role="tab" data-pane="cash" aria-selected="false">Withdrawals and deposits</button>
+            <button type="button" role="tab" data-pane="transfers" aria-selected="false">Transfers</button>
+          </div>
           <ul id="request-list" class="feed"></ul>
           <p id="activity-empty" class="empty">Reviewed exchanges and transfers show up here.</p>
           <ul id="activity" class="feed"></ul>
@@ -879,11 +885,21 @@
         <h1>New Government expense</h1>
       </div>
       <div class="archive-body">
-        <label class="field"><span>Name of expense</span><input id="spend-name" maxlength="40" autocomplete="off" /></label>
-        <div class="field"><span>Category</span><div id="spend-cat" class="picker" data-value=""></div></div>
+        <div class="field"><span>Category</span><div id="spend-cat" class="picker" data-value="Salary"></div></div>
         <label class="field" id="spend-cat-new-wrap" hidden><span>New category</span><input id="spend-cat-new" maxlength="40" autocomplete="off" /></label>
-        <label class="field"><span>Expense description</span><textarea id="spend-note" maxlength="160" rows="3"></textarea></label>
-        <label class="field"><span>Funds allocated</span><input id="spend-amount" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+        <div id="spend-regular" hidden>
+          <label class="field"><span>Name of expense</span><input id="spend-name" maxlength="40" autocomplete="off" /></label>
+          <label class="field"><span>Expense description</span><textarea id="spend-note" maxlength="160" rows="3"></textarea></label>
+          <label class="field"><span>Funds allocated</span><input id="spend-amount" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+        </div>
+        <div id="spend-salary">
+          <div class="field"><span>Account to be paid</span><div id="spend-account" class="picker" data-value=""></div></div>
+          <label class="field"><span>Job</span><input id="spend-job" maxlength="40" autocomplete="off" /></label>
+          <label class="field"><span>Hourly remuneration</span><input id="spend-hourly" inputmode="numeric" autocomplete="off" placeholder="Gizbits per hour" /></label>
+          <label class="field"><span>Total time (hours)</span><input id="spend-hours" inputmode="decimal" autocomplete="off" placeholder="Hours worked" /></label>
+          <p class="field"><span>Pay</span><strong id="spend-pay">—</strong></p>
+          <p class="quiet">Salary is tax free.</p>
+        </div>
         <div class="sign-block">
           <div class="sign-head">
             <p class="field"><span>Signature</span></p>

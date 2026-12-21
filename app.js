@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.68.001";
+const VERSION = "2.69.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -358,6 +358,8 @@ let spendInk = [];
 let spendOpenId = "";
 let spendPane = "all";
 let spendCats = loadSpendCats();
+ensureSalaryCategory();
+let exchangePane = "all";
 let taxBin = false;
 let assetDetailId = "";
 let assetLukeInk = [];
@@ -409,11 +411,20 @@ function saveSpendCats() {
   localStorage.setItem(SPEND_CATS_KEY, JSON.stringify(spendCats.slice(0, 24)));
 }
 
+function ensureSalaryCategory() {
+  const rest = spendCats.filter((name) => name !== "Salary");
+  const next = ["Salary", ...rest].slice(0, 24);
+  const changed = next.join("\n") !== spendCats.join("\n");
+  spendCats = next;
+  if (changed) saveSpendCats();
+}
+
 function syncSpendCatsFromSpends() {
   spends.forEach((item) => {
     const cat = String(item?.category || "").trim().slice(0, 40);
     if (cat && !spendCats.includes(cat)) spendCats.push(cat);
   });
+  ensureSalaryCategory();
 }
 
 function spendCategoryName(item) {
@@ -1702,7 +1713,65 @@ function appendDayItems(body, items) {
 
 const exchangeFilter = { time: "all", type: "all", account: "", min: "", max: "" };
 
+function passesExchangePane(item) {
+  if (exchangePane === "transfers") return isTransfer(item);
+  if (exchangePane === "cash") return !isTransfer(item);
+  return true;
+}
+
+function paintExchangeSwitch() {
+  const box = $("exchange-switch");
+  if (!box) return;
+  box.dataset.pane = exchangePane;
+  box.querySelectorAll("button").forEach((button) => {
+    const on = button.dataset.pane === exchangePane;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const pill = box.querySelector(".exchange-switch-pill");
+  const on = box.querySelector(`button[data-pane="${exchangePane}"]`) || box.querySelector("button");
+  const place = () => {
+    if (!pill || !on || !on.offsetWidth) return false;
+    pill.style.left = "4px";
+    pill.style.width = `${on.offsetWidth}px`;
+    pill.style.height = `${on.offsetHeight}px`;
+    pill.style.transform = `translate(${on.offsetLeft - 4}px, ${on.offsetTop - 4}px)`;
+    return true;
+  };
+  requestAnimationFrame(() => {
+    if (place()) return;
+    requestAnimationFrame(place);
+  });
+}
+
+function setExchangePane(pane) {
+  const next = pane === "cash" || pane === "transfers" ? pane : "all";
+  if (exchangePane === next) {
+    paintExchangeSwitch();
+    return;
+  }
+  buzz(12);
+  exchangePane = next;
+  renderRequests();
+  renderActivity();
+}
+
+function exchangePaneFromX(box, clientX) {
+  const buttons = [...box.querySelectorAll("button[data-pane]")];
+  const hit = buttons.find((button) => {
+    const rect = button.getBoundingClientRect();
+    return clientX >= rect.left && clientX <= rect.right;
+  });
+  if (hit) return hit.dataset.pane || "all";
+  const rect = box.getBoundingClientRect();
+  const ratio = rect.width ? (clientX - rect.left) / rect.width : 0;
+  if (ratio < 0.28) return "all";
+  if (ratio < 0.72) return "cash";
+  return "transfers";
+}
+
 function passesExchangeFilter(item) {
+  if (!passesExchangePane(item)) return false;
   if (exchangeFilter.time !== "all") {
     const age = Date.now() - Number(item.ts || 0);
     const day = 24 * 60 * 60 * 1000;
@@ -1722,6 +1791,7 @@ function passesExchangeFilter(item) {
 }
 
 function renderActivity() {
+  paintExchangeSwitch();
   const list = $("activity");
   list.replaceChildren();
   const done = requests.filter((item) => item.status && item.status !== "pending" && passesExchangeFilter(item));
@@ -1761,7 +1831,11 @@ function renderActivity() {
     list.append(block);
   });
   const empty = $("activity-empty");
-  empty.textContent = "Reviewed exchanges and transfers show up here.";
+  empty.textContent = exchangePane === "transfers"
+    ? "Reviewed transfers show up here."
+    : exchangePane === "cash"
+      ? "Reviewed withdrawals and deposits show up here."
+      : "Reviewed exchanges and transfers show up here.";
   empty.hidden = done.length > 0;
 }
 
@@ -3846,7 +3920,10 @@ function showTab(name) {
   const add = $("add-account");
   if (add) add.hidden = tab !== "balances";
   setGovTheme(tab === "government");
-  if (tab === "moves") markDebtsSeen();
+  if (tab === "moves") {
+    markDebtsSeen();
+    paintExchangeSwitch();
+  }
   if (tab === "settings") paintLastBackup();
   paintFabs();
   paintLink();
@@ -4522,7 +4599,7 @@ function cleanSpend(item) {
   const floored = floorBillion(amount);
   if (floored <= 0n) return null;
   const category = String(item.category || "").trim().slice(0, 40);
-  return {
+  const clean = {
     id: item.id,
     name,
     note,
@@ -4532,6 +4609,16 @@ function cleanSpend(item) {
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
   };
+  if (item.kind === "salary" || category === "Salary") {
+    clean.kind = "salary";
+    clean.job = String(item.job || note).trim().slice(0, 40);
+    clean.hourly = moneyText(item.hourly, false) || "";
+    clean.hours = String(item.hours || "").trim().slice(0, 12);
+    clean.accountId = typeof item.accountId === "string" ? item.accountId : "";
+    clean.accountName = String(item.accountName || name).trim().slice(0, 40);
+    clean.paid = item.paid !== false;
+  }
+  return clean;
 }
 
 function saveSpends() {
@@ -5324,15 +5411,69 @@ function fillSpendCatPicker() {
   syncSpendCatsFromSpends();
   const options = spendCats.map((name) => ({ value: name, label: name }));
   options.push({ value: "__new__", label: "New category" });
-  const value = spendCats.includes(root.dataset.value) ? root.dataset.value : "__new__";
+  const value = spendCats.includes(root.dataset.value) ? root.dataset.value : "Salary";
   root.dataset.value = value;
   mountPicker(root, options, value, (picked) => {
     root.dataset.value = picked;
     const wrap = $("spend-cat-new-wrap");
     if (wrap) wrap.hidden = picked !== "__new__";
+    paintSpendMode();
   });
   const wrap = $("spend-cat-new-wrap");
   if (wrap) wrap.hidden = root.dataset.value !== "__new__";
+  paintSpendMode();
+}
+
+function spendIsSalary() {
+  return ($("spend-cat")?.dataset.value || "") === "Salary";
+}
+
+function parseHours(value) {
+  const text = String(value || "").trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const [whole, frac = ""] = text.split(".");
+  const hundredths = BigInt(whole) * 100n + BigInt((frac + "00").slice(0, 2));
+  return hundredths > 0n ? hundredths : null;
+}
+
+function salaryPayAmount() {
+  const hourly = parseAmount($("spend-hourly")?.value || "");
+  const hours = parseHours($("spend-hours")?.value || "");
+  if (!hourly || !hours) return 0n;
+  return floorBillion((BigInt(hourly) * hours) / 100n);
+}
+
+function paintSalaryPay() {
+  const line = $("spend-pay");
+  if (!line) return;
+  const pay = salaryPayAmount();
+  line.textContent = pay > 0n ? `${formatAmount(pay.toString())} ₲` : "—";
+}
+
+function fillSpendAccountPicker() {
+  const root = $("spend-account");
+  if (!root) return;
+  const sinkId = state.settings.taxAccountId || "";
+  const options = [{ value: "", label: "Choose an account" }];
+  state.accounts.forEach((account) => {
+    if (account.id !== sinkId) options.push({ value: account.id, label: account.name });
+  });
+  const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
+  mountPicker(root, options, value, (picked) => {
+    root.dataset.value = picked;
+  });
+}
+
+function paintSpendMode() {
+  const salary = spendIsSalary();
+  const regular = $("spend-regular");
+  const salaryBox = $("spend-salary");
+  if (regular) regular.hidden = salary;
+  if (salaryBox) salaryBox.hidden = !salary;
+  if (salary) {
+    fillSpendAccountPicker();
+    paintSalaryPay();
+  }
 }
 
 function renderSpendArchive() {
@@ -6129,7 +6270,7 @@ function appendPrintDays(box, lines) {
 function fillExchangePrint() {
   const box = $("exchange-print");
   if (!box) return;
-  const lines = requests.filter((item) => item && item.ts).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+  const lines = requests.filter((item) => item && item.ts && passesExchangePane(item)).slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
   box.replaceChildren();
   const title = document.createElement("h1");
   title.textContent = "Registered Exchanges";
@@ -6648,10 +6789,16 @@ function openSpendForm() {
   const amount = $("spend-amount");
   const error = $("spend-error");
   const catNew = $("spend-cat-new");
+  const cat = $("spend-cat");
   if (name) name.value = "";
   if (note) note.value = "";
   if (amount) amount.value = "";
   if (catNew) catNew.value = "";
+  if ($("spend-job")) $("spend-job").value = "";
+  if ($("spend-hourly")) $("spend-hourly").value = "";
+  if ($("spend-hours")) $("spend-hours").value = "";
+  if ($("spend-account")) $("spend-account").dataset.value = "";
+  if (cat) cat.dataset.value = "Salary";
   if (error) error.textContent = "";
   fillSpendCatPicker();
   setSide("spend-new", true);
@@ -6659,10 +6806,110 @@ function openSpendForm() {
   if (pad) requestAnimationFrame(() => drawSignature(pad, spendInk));
 }
 
+function confirmSalarySpend(error, sign) {
+  const job = String($("spend-job")?.value || "").trim().slice(0, 40);
+  const hourly = parseAmount($("spend-hourly")?.value || "");
+  const hours = parseHours($("spend-hours")?.value || "");
+  const accountId = $("spend-account")?.dataset.value || "";
+  const payee = state.accounts.find((item) => item.id === accountId);
+  const sink = state.accounts.find((item) => item.id === state.settings.taxAccountId);
+  if (!sink) {
+    error.textContent = "Choose the tax account in Settings first.";
+    return;
+  }
+  if (!payee) {
+    error.textContent = "Choose the account to be paid.";
+    return;
+  }
+  if (payee.id === sink.id) {
+    error.textContent = "Choose a different account to be paid.";
+    return;
+  }
+  if (!job) {
+    error.textContent = "Enter the job.";
+    return;
+  }
+  if (!hourly) {
+    error.textContent = "Enter the hourly remuneration.";
+    return;
+  }
+  if (!hours) {
+    error.textContent = "Enter the total time in hours.";
+    return;
+  }
+  const amount = salaryPayAmount();
+  if (amount <= 0n) {
+    error.textContent = "The calculated pay must be at least 1 billion gizbits.";
+    return;
+  }
+  if (fundsLeft() < amount) {
+    error.textContent = "Government funds are too low for that salary.";
+    return;
+  }
+  if (BigInt(sink.bal) < amount) {
+    error.textContent = "The tax account does not have enough gizbits.";
+    return;
+  }
+  if (BigInt(payee.bal) + amount > MAX) {
+    error.textContent = "That account cannot hold that much.";
+    return;
+  }
+  sink.bal = (BigInt(sink.bal) - amount).toString();
+  payee.bal = (BigInt(payee.bal) + amount).toString();
+  const id = uid();
+  spends.unshift({
+    id,
+    name: payee.name,
+    note: job,
+    category: "Salary",
+    kind: "salary",
+    job,
+    hourly,
+    hours: String($("spend-hours").value || "").trim(),
+    accountId: payee.id,
+    accountName: payee.name,
+    amount: amount.toString(),
+    sign,
+    paid: true,
+    ts: Date.now(),
+    session: currentSessionLabel(),
+  });
+  spends.splice(80);
+  requests.unshift({
+    id: `${id}-pay`,
+    accountId: sink.id,
+    name: sink.name,
+    op: "transfer",
+    amount: amount.toString(),
+    status: "done",
+    applied: amount.toString(),
+    toId: payee.id,
+    toName: payee.name,
+    memo: "Salary",
+    sign,
+    ts: Date.now(),
+  });
+  saveAccounts();
+  saveRequests();
+  saveSpends();
+  setSide("spend-new", false);
+  render();
+  publishLedger([]).catch(() => {});
+}
+
 function confirmSpend() {
   const error = $("spend-error");
   if (!error) return;
   error.textContent = "";
+  const sign = cleanSign(spendInk);
+  if (!sign.length) {
+    error.textContent = "Sign the expense.";
+    return;
+  }
+  if (spendIsSalary()) {
+    confirmSalarySpend(error, sign);
+    return;
+  }
   const name = String($("spend-name").value || "").trim().slice(0, 40);
   const note = String($("spend-note").value || "").trim().slice(0, 160);
   const raw = parseAmount($("spend-amount").value);
@@ -6681,11 +6928,6 @@ function confirmSpend() {
   const amount = floorBillion(raw);
   if (amount <= 0n) {
     error.textContent = "Enter at least 1 billion gizbits.";
-    return;
-  }
-  const sign = cleanSign(spendInk);
-  if (!sign.length) {
-    error.textContent = "Sign the expense.";
     return;
   }
   let category = $("spend-cat")?.dataset.value || "__new__";
@@ -6718,13 +6960,38 @@ function confirmSpend() {
 function deleteSpend(id) {
   const index = spends.findIndex((item) => item.id === id);
   if (index < 0) return;
+  const item = spends[index];
+  if (item.kind === "salary" && item.paid) {
+    const sink = state.accounts.find((account) => account.id === state.settings.taxAccountId);
+    const payee = state.accounts.find((account) => account.id === item.accountId);
+    const amount = BigInt(item.amount || "0");
+    if (!sink || !payee) {
+      toast("That salary cannot be reversed because an account is missing.");
+      return;
+    }
+    if (BigInt(payee.bal) < amount) {
+      toast("That account no longer holds the salary, so it cannot be deleted.");
+      return;
+    }
+    if (BigInt(sink.bal) + amount > MAX) {
+      toast("The tax account cannot hold that much.");
+      return;
+    }
+    payee.bal = (BigInt(payee.bal) - amount).toString();
+    sink.bal = (BigInt(sink.bal) + amount).toString();
+    const payIndex = requests.findIndex((row) => row.id === `${item.id}-pay`);
+    if (payIndex >= 0) requests.splice(payIndex, 1);
+    saveAccounts();
+    saveRequests();
+  }
   spends.splice(index, 1);
   saveSpends();
   if (spendOpenId === id) {
     spendOpenId = "";
     setSide("spend-view", false);
   }
-  renderGovernment();
+  render();
+  publishLedger([]).catch(() => {});
 }
 
 function openSpend(id) {
@@ -6736,14 +7003,28 @@ function openSpend(id) {
   if (title) title.textContent = item.name;
   table.classList.add("facts-table");
   table.replaceChildren();
-  [
-    ["Category", spendCategoryName(item)],
-    ["Description", item.note],
-    ["Funds allocated", `${formatAmount(item.amount)} ₲`],
-    ["Date", sessionDateLong(item.ts)],
-    ["Time", sessionClockTime(item.ts)],
-    ["Session", item.session],
-  ].forEach(([label, value]) => {
+  const rows = item.kind === "salary"
+    ? [
+      ["Category", "Salary"],
+      ["Account", item.accountName || item.name],
+      ["Job", item.job || item.note],
+      ["Hourly remuneration", `${formatAmount(item.hourly || "0")} ₲`],
+      ["Total time", `${item.hours || "0"} hours`],
+      ["Pay", `${formatAmount(item.amount)} ₲`],
+      ["Tax", "Tax free"],
+      ["Date", sessionDateLong(item.ts)],
+      ["Time", sessionClockTime(item.ts)],
+      ["Session", item.session],
+    ]
+    : [
+      ["Category", spendCategoryName(item)],
+      ["Description", item.note],
+      ["Funds allocated", `${formatAmount(item.amount)} ₲`],
+      ["Date", sessionDateLong(item.ts)],
+      ["Time", sessionClockTime(item.ts)],
+      ["Session", item.session],
+    ];
+  rows.forEach(([label, value]) => {
     table.append(factsRow(label, value));
   });
   const pad = $("spend-view-sign-pad");
@@ -9368,7 +9649,7 @@ function showPassNote(id) {
 function renderRequests() {
   const list = $("request-list");
   list.replaceChildren();
-  assetBuys.filter((item) => item.status === "pending").forEach((item) => {
+  assetBuys.filter((item) => item.status === "pending" && exchangePane === "all").forEach((item) => {
     const li = document.createElement("li");
     li.className = "request is-pending";
     const time = document.createElement("time");
@@ -9380,7 +9661,7 @@ function renderRequests() {
     li.addEventListener("click", () => openAssetBuy(item.id));
     list.append(li);
   });
-  requests.filter((item) => item.status === "pending" || item.status === "pending-debt").forEach((item) => {
+  requests.filter((item) => (item.status === "pending" || item.status === "pending-debt") && passesExchangePane(item)).forEach((item) => {
     const li = document.createElement("li");
     li.className = item.status === "pending-debt" ? "request is-debt" : `request is-${item.status}`;
     const time = document.createElement("time");
@@ -10775,6 +11056,33 @@ if ($("spend-clear")) $("spend-clear").addEventListener("click", () => {
   if (pad) drawSignature(pad, spendInk);
 });
 if ($("spend-amount")) $("spend-amount").addEventListener("input", () => placeGroupedCaret($("spend-amount")));
+if ($("spend-hourly")) $("spend-hourly").addEventListener("input", () => {
+  placeGroupedCaret($("spend-hourly"));
+  paintSalaryPay();
+});
+if ($("spend-hours")) $("spend-hours").addEventListener("input", paintSalaryPay);
+if ($("exchange-switch")) {
+  const box = $("exchange-switch");
+  let dragging = false;
+  box.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-pane]");
+    if (!button) return;
+    setExchangePane(button.dataset.pane || "all");
+  });
+  box.addEventListener("pointerdown", (event) => {
+    if (event.button && event.button !== 0) return;
+    dragging = true;
+    box.setPointerCapture?.(event.pointerId);
+    setExchangePane(exchangePaneFromX(box, event.clientX));
+  });
+  box.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    setExchangePane(exchangePaneFromX(box, event.clientX));
+  });
+  const stopDrag = () => { dragging = false; };
+  box.addEventListener("pointerup", stopDrag);
+  box.addEventListener("pointercancel", stopDrag);
+}
 if ($("spend-archive-bin")) $("spend-archive-bin").addEventListener("click", () => {
   spendBin = !spendBin;
   renderSpendArchive();
