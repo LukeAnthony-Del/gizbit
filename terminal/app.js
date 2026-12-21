@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.003";
+const VERSION = "2.62.004";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5363,6 +5363,7 @@ let shotLabel = "Action";
 let shotPending = "";
 let cameraStream = null;
 let cameraStarting = null;
+let cameraProblem = "";
 
 function openShotDb() {
   return new Promise((resolve, reject) => {
@@ -5446,9 +5447,38 @@ function armCamera() {
   startFrontCamera().catch(() => {});
 }
 
+function cameraTrackLive() {
+  const track = cameraStream && cameraStream.getVideoTracks()[0];
+  return Boolean(track && track.readyState === "live" && cameraStream.active);
+}
+
 function paintCameraLive(on) {
   const label = $("camera-live");
-  if (label) label.hidden = !on;
+  const button = $("camera-on");
+  const live = Boolean(on && cameraTrackLive());
+  if (label) {
+    label.hidden = false;
+    label.classList.toggle("is-off", !live && !cameraProblem);
+    label.classList.toggle("is-blocked", Boolean(cameraProblem) && !live);
+    if (live) label.textContent = "Camera Live";
+    else if (cameraProblem) label.textContent = cameraProblem;
+    else if (cameraStarting) label.textContent = "Starting camera";
+    else label.textContent = "Camera off";
+  }
+  if (button) button.hidden = live;
+}
+
+function noteCameraFailure(err) {
+  const name = err && err.name ? String(err.name) : "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    cameraProblem = "Camera blocked. Close Terminal, open it again, then tap Turn on camera.";
+  } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    cameraProblem = "No camera found on this phone.";
+  } else if (!window.isSecureContext) {
+    cameraProblem = "Camera needs the secure Terminal page.";
+  } else {
+    cameraProblem = "Camera did not start. Tap Turn on camera.";
+  }
 }
 
 function stopFrontCamera() {
@@ -5470,19 +5500,23 @@ async function startFrontCamera() {
       /* The exchange tap can start playback again. */
     }
     const ready = await waitForCameraFrame(800);
-    paintCameraLive(ready && await cameraLooksLive());
-    return ready;
+    paintCameraLive(cameraTrackLive());
+    return ready || cameraTrackLive();
   }
   if (cameraStarting) return cameraStarting;
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    noteCameraFailure({ name: window.isSecureContext ? "NotFoundError" : "NotAllowedError" });
     paintCameraLive(false);
     return false;
   }
+  cameraProblem = "";
+  paintCameraLive(false);
   const ask = (video) => navigator.mediaDevices.getUserMedia({ audio: false, video });
-  cameraStarting = ask({ facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } })
+  cameraStarting = ask({ facingMode: "user" })
     .catch(() => ask(true))
     .then(async (stream) => {
     cameraStream = stream;
+    cameraProblem = "";
     const video = $("camera-feed");
     if (!video) {
       stopFrontCamera();
@@ -5499,13 +5533,15 @@ async function startFrontCamera() {
       /* The next tap can start playback after the permission prompt. */
     }
     const ready = await waitForCameraFrame(1600);
-    paintCameraLive(ready && await cameraLooksLive());
-    return ready;
-  }).catch(() => {
+    paintCameraLive(cameraTrackLive());
+    return ready || cameraTrackLive();
+  }).catch((err) => {
+    noteCameraFailure(err);
     stopFrontCamera();
     return false;
   }).finally(() => {
     cameraStarting = null;
+    paintCameraLive(cameraTrackLive());
   });
   return cameraStarting;
 }
@@ -5724,8 +5760,16 @@ async function flushShots() {
   }
 }
 
+if ($("camera-on")) $("camera-on").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  cameraProblem = "";
+  armCamera();
+});
+
 document.addEventListener("click", (event) => {
-  if (!event.target || event.target.closest("#toast")) return;
+  if (!event.target || event.target.closest("#toast") || event.target.closest("#camera-on")) return;
+  if (cameraTrackLive() || cameraStarting) return;
   armCamera();
 }, true);
 
@@ -5748,4 +5792,6 @@ document.addEventListener("visibilitychange", () => {
   checkIdle();
   wakeLink();
   publishPing().catch(() => {});
+  paintCameraLive(false);
 });
+paintCameraLive(false);
