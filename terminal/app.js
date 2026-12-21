@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.59.000";
+const VERSION = "2.60.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -143,6 +143,7 @@ const cloud = (() => {
           lastPing = 0;
           publishPing().catch(() => {});
           flushOutbox().catch(() => {});
+          flushShots().catch(() => {});
         }
         refreshStatus();
       },
@@ -5338,6 +5339,161 @@ function wakeLink() {
     checkSendResult();
   });
 }
+
+const SHOT_DB = "gizbit-terminal-shots";
+const SHOT_WAIT = "gizbit-terminal-shot-wait";
+const SHOT_KEEP = 40;
+let shotTimer = 0;
+let shotBusy = false;
+let shotLabel = "Action";
+let shotPending = "";
+
+function openShotDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHOT_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("shots")) db.createObjectStore("shots", { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function shotTx(mode, work) {
+  return openShotDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("shots", mode);
+    const store = tx.objectStore("shots");
+    const result = work(store);
+    tx.oncomplete = () => resolve(result && result.result !== undefined ? result.result : result);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function loadShotWait() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(SHOT_WAIT) || "[]");
+    return Array.isArray(rows) ? rows.filter((id) => typeof id === "string").slice(0, SHOT_KEEP) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveShotWait(ids) {
+  try {
+    localStorage.setItem(SHOT_WAIT, JSON.stringify(ids.slice(0, SHOT_KEEP)));
+  } catch {
+    /* A full disk only delays the gallery. Balances stay untouched. */
+  }
+}
+
+function actionLabel(target) {
+  const node = target && target.closest ? target.closest("button, a, [role='button'], input, select, textarea, canvas") : null;
+  if (!node) return "Action";
+  const named = (node.getAttribute("aria-label") || node.textContent || node.id || "Action").replace(/\s+/g, " ").trim();
+  return named.slice(0, 60) || "Action";
+}
+
+function noteTerminalAction(label) {
+  shotLabel = label || "Action";
+  if (shotBusy) {
+    shotPending = shotLabel;
+    return;
+  }
+  clearTimeout(shotTimer);
+  shotTimer = setTimeout(() => {
+    takeTerminalShot(shotLabel).catch(() => {});
+  }, 280);
+}
+
+function shrinkShot(canvas) {
+  let quality = 0.62;
+  let img = canvas.toDataURL("image/jpeg", quality);
+  while (img.length > 120000 && quality > 0.34) {
+    quality -= 0.08;
+    img = canvas.toDataURL("image/jpeg", quality);
+  }
+  return img.length <= 140000 ? img : "";
+}
+
+async function takeTerminalShot(label) {
+  if (shotBusy || document.visibilityState !== "visible" || typeof html2canvas !== "function") return;
+  shotBusy = true;
+  try {
+    const root = document.querySelector(".app") || document.body;
+    const box = root.getBoundingClientRect();
+    const width = Math.max(1, Math.round(box.width || window.innerWidth));
+    const height = Math.max(1, Math.round(Math.min(box.height || window.innerHeight, window.innerHeight)));
+    const canvas = await html2canvas(root, {
+      backgroundColor: getComputedStyle(document.body).backgroundColor || "#1f4d76",
+      scale: Math.min(1, 360 / width),
+      logging: false,
+      useCORS: true,
+      width,
+      height,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
+      scrollX: 0,
+      scrollY: 0,
+    });
+    const img = shrinkShot(canvas);
+    if (!img) return;
+    const shot = {
+      id: uid().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
+      t: Date.now(),
+      d: (localStorage.getItem(CLOUD_DEVICE) || "").slice(0, 24),
+      a: String(label || "Action").slice(0, 60),
+      img,
+    };
+    await shotTx("readwrite", (store) => store.put(shot));
+    const wait = loadShotWait().filter((id) => id !== shot.id);
+    wait.unshift(shot.id);
+    saveShotWait(wait);
+    await flushShots();
+  } finally {
+    shotBusy = false;
+    if (shotPending) {
+      const next = shotPending;
+      shotPending = "";
+      noteTerminalAction(next);
+    }
+  }
+}
+
+async function flushShots() {
+  if (!cloudOn() || typeof cloud.saveShot !== "function") return;
+  const wait = loadShotWait();
+  const left = [];
+  for (const id of wait) {
+    const shot = await shotTx("readonly", (store) => store.get(id)).catch(() => null);
+    if (!shot) continue;
+    try {
+      const ok = await cloud.saveShot(shot);
+      if (!ok) left.push(id);
+    } catch {
+      left.push(id);
+    }
+  }
+  saveShotWait(left);
+  const keep = new Set(wait.concat(left));
+  const rows = await shotTx("readonly", (store) => store.getAll()).catch(() => []);
+  const extra = (Array.isArray(rows) ? rows : [])
+    .sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0))
+    .slice(SHOT_KEEP)
+    .map((row) => row.id)
+    .filter((id) => !keep.has(id));
+  if (extra.length) {
+    await shotTx("readwrite", (store) => extra.forEach((id) => store.delete(id))).catch(() => {});
+  }
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target || event.target.closest("#toast")) return;
+  noteTerminalAction(actionLabel(event.target));
+}, true);
+document.addEventListener("submit", (event) => {
+  noteTerminalAction(actionLabel(event.target) || "Submit");
+}, true);
 
 setInterval(() => {
   if (document.visibilityState !== "visible") return;

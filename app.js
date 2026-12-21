@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.77.000";
+const VERSION = "2.78.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -658,6 +658,7 @@ const cloud = (() => {
         if (state.accounts.length) return;
         applyServerBank(text, rev, ts);
       },
+      onShot: (row, change) => takeShot(row, change),
       onLink: (on) => {
         if (!cloudOn()) return;
         streamOpen = on;
@@ -6124,6 +6125,136 @@ function openNotes() {
   saveNotes();
   renderNotes();
   setSide("notes-page", true);
+}
+
+const SHOT_DB = "gizbit-shots";
+const SHOT_KEEP = 40;
+let shots = [];
+let shotViewId = "";
+
+function openShotDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(SHOT_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("shots")) db.createObjectStore("shots", { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function shotTx(mode, work) {
+  return openShotDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("shots", mode);
+    const store = tx.objectStore("shots");
+    const result = work(store);
+    tx.oncomplete = () => resolve(result && result.result !== undefined ? result.result : result);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function cleanShot(value) {
+  if (!value || typeof value !== "object") return null;
+  const id = typeof value.id === "string" ? value.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) : "";
+  const img = typeof value.img === "string" ? value.img : "";
+  if (!id || !img.startsWith("data:image/jpeg;base64,") || img.length > 140000) return null;
+  return {
+    id,
+    t: Number(value.t) || Date.now(),
+    d: String(value.d || "").slice(0, 24),
+    a: String(value.a || "Action").slice(0, 60),
+    img,
+  };
+}
+
+function rememberShot(row) {
+  const shot = cleanShot(row);
+  if (!shot) return false;
+  const index = shots.findIndex((item) => item.id === shot.id);
+  if (index >= 0) shots[index] = shot;
+  else shots.push(shot);
+  shots.sort((a, b) => b.t - a.t);
+  shots.splice(SHOT_KEEP);
+  shotTx("readwrite", (store) => {
+    store.put(shot);
+    shots.slice(SHOT_KEEP).forEach((item) => store.delete(item.id));
+  }).catch(() => {});
+  return true;
+}
+
+function dropShot(id) {
+  const before = shots.length;
+  shots = shots.filter((item) => item.id !== id);
+  if (shots.length === before) return;
+  shotTx("readwrite", (store) => store.delete(id)).catch(() => {});
+}
+
+function takeShot(row, change) {
+  if (change === "remove") dropShot(row && row.id);
+  else rememberShot(row);
+  if ($("shots-page") && $("shots-page").classList.contains("is-open")) renderShots();
+}
+
+function loadLocalShots() {
+  return shotTx("readonly", (store) => store.getAll()).then((rows) => {
+    (Array.isArray(rows) ? rows : []).forEach((row) => rememberShot(row));
+    renderShots();
+  }).catch(() => {});
+}
+
+function shotWhen(ts) {
+  const date = new Date(Number(ts) || Date.now());
+  return date.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function renderShots() {
+  const list = $("shots-list");
+  const empty = $("shots-empty");
+  if (!list || !empty) return;
+  list.replaceChildren();
+  empty.hidden = shots.length > 0;
+  shots.forEach((shot) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shot-card";
+    const img = document.createElement("img");
+    img.src = shot.img;
+    img.alt = "";
+    const label = document.createElement("span");
+    label.textContent = `${shot.a} · ${shotWhen(shot.t)}`;
+    button.append(img, label);
+    button.addEventListener("click", () => openShot(shot.id));
+    list.append(button);
+  });
+}
+
+function openShots() {
+  renderShots();
+  setSide("shots-page", true);
+  if (cloudOn() && typeof cloud.loadShots === "function") {
+    cloud.loadShots().then((rows) => {
+      rows.forEach((row) => rememberShot(row));
+      renderShots();
+    }).catch(() => {});
+  }
+}
+
+function openShot(id) {
+  const shot = shots.find((item) => item.id === id);
+  if (!shot) return;
+  shotViewId = id;
+  $("shot-view-title").textContent = shot.a || "Picture";
+  $("shot-view-meta").textContent = shotWhen(shot.t);
+  $("shot-view-img").src = shot.img;
+  setSide("shot-view", true);
+}
+
+function clearLocalShots() {
+  shots = [];
+  shotViewId = "";
+  shotTx("readwrite", (store) => store.clear()).catch(() => {});
+  renderShots();
 }
 
 function fillFacts(table, rows) {
@@ -12084,6 +12215,8 @@ function deleteEverything() {
   // The shared ledger must not keep offering the deleted accounts to the Terminal.
   if (cloudOn()) cloud.saveLedger(encode("Balances cleared", wipe), "reset").catch(() => {});
   if (cloudOn() && typeof cloud.clearArchive === "function") cloud.clearArchive().catch(() => {});
+  clearLocalShots();
+  if (cloudOn() && typeof cloud.clearShots === "function") cloud.clearShots().catch(() => {});
   publish("Balances cleared", wipe)
     .catch(() => setStatus("Deleted on this phone. The terminal clears when the connection is back."));
 }
@@ -12939,6 +13072,12 @@ if ($("funds-split-back")) $("funds-split-back").addEventListener("click", () =>
 if ($("open-notes")) $("open-notes").addEventListener("click", openNotes);
 if ($("home-notes")) $("home-notes").addEventListener("click", openNotes);
 if ($("notes-back")) $("notes-back").addEventListener("click", () => setSide("notes-page", false));
+if ($("open-shots")) $("open-shots").addEventListener("click", openShots);
+if ($("shots-back")) $("shots-back").addEventListener("click", () => setSide("shots-page", false));
+if ($("shot-view-back")) $("shot-view-back").addEventListener("click", () => {
+  shotViewId = "";
+  setSide("shot-view", false);
+});
 if ($("account-page-back")) $("account-page-back").addEventListener("click", () => {
   viewingAccountId = "";
   setSide("account-page", false);
@@ -13051,6 +13190,7 @@ try {
   lockGestures();
   setupInstall();
   fillSettings();
+  loadLocalShots();
   document.addEventListener("pointerdown", (event) => {
     if (!event.target.closest(".picker")) {
       document.querySelectorAll(".picker-menu").forEach((node) => {
