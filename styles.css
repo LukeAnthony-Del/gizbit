@@ -2130,10 +2130,10 @@ body.gov-theme .flow-col strong { color: #fff; }
   padding: 0 6px;
 }
 .sign-report.is-on { background: #8e3a3a; color: #fff; }
-#account-print { margin-top: 10px; }
 #account-statement { display: none; }
 #exchange-print { display: none; }
 #tax-print { display: none; }
+#asset-print { display: none; }
 body.print-exchanges #exchange-print,
 body.print-statement #account-statement {
   display: block;
@@ -2159,6 +2159,16 @@ body.print-taxes #tax-print {
   width: 210mm;
   background: #fff;
   color: #000;
+}
+body.print-asset #asset-print {
+  display: block;
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 760px;
+  padding: 28px 32px;
+  color: #173a5a;
+  background: #fff;
 }
 body.print-taxes .tax-print-sign {
   display: block;
@@ -2192,7 +2202,12 @@ body.print-statement .exchange-print-sign {
   body.print-taxes .tabs,
   body.print-taxes .fab,
   body.print-taxes .sheet,
-  body.print-taxes .boot { display: none !important; }
+  body.print-taxes .boot,
+  body.print-asset .app,
+  body.print-asset .tabs,
+  body.print-asset .fab,
+  body.print-asset .sheet,
+  body.print-asset .boot { display: none !important; }
   body.print-statement #account-statement,
   body.print-exchanges #exchange-print {
     display: block !important;
@@ -2509,6 +2524,65 @@ body.print-statement .exchange-print-sign {
     width: 118mm;
     margin: 0 0 10px;
   }
+  body.print-asset #asset-print {
+    display: block !important;
+    position: static;
+    left: auto;
+    width: auto;
+    padding: 18px 22px;
+    color: #173a5a;
+    background: #fff;
+  }
+  body.print-asset .asset-print-kicker {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  body.print-asset #asset-print h1 {
+    margin: 8px 0 4px;
+    font-size: 28px;
+  }
+  body.print-asset #asset-print h2 {
+    margin: 0 0 6px;
+    font-size: 20px;
+  }
+  body.print-asset .asset-print-when { margin: 0 0 16px; font-size: 13px; }
+  body.print-asset .asset-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 22px;
+  }
+  body.print-asset .asset-print-table th,
+  body.print-asset .asset-print-table td {
+    padding: 8px 6px;
+    border-bottom: 1px solid #d5dde5;
+    text-align: left;
+    font-size: 14px;
+  }
+  body.print-asset .asset-print-table th { width: 34%; color: #5d7082; }
+  body.print-asset .asset-print-signs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 8px 0 18px;
+  }
+  body.print-asset .asset-print-sign-block p { margin: 0 0 6px; font-weight: 800; }
+  body.print-asset .asset-print-sign {
+    display: block;
+    width: 100%;
+    height: 72px;
+  }
+  body.print-asset .asset-print-sign-line {
+    height: 1px;
+    background: #173a5a;
+  }
+  body.print-asset .asset-print-foot {
+    margin: 18px 0 0;
+    font-size: 12px;
+    color: #5d7082;
+  }
 }
 .statement-sign { margin-top: 28px; }
 .statement-sign-line { height: 48px; border-bottom: 1px solid #173a5a; margin: 8px 0; }
@@ -2529,12 +2603,15 @@ body.print-statement .exchange-print-sign {
 .account-block { margin: 8px 0 14px; }
 #account-page-facts { margin: 0 0 12px; }
 #account-growth-chart { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.account-flow { display: grid; gap: 10px; }
-.account-flow-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-flow { display: grid; gap: 10px; min-width: 0; }
+.account-flow-pair { display: grid; grid-template-columns: 1fr; gap: 10px; min-width: 0; }
 .account-flow-col {
   display: grid;
   justify-items: center;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: 12px 8px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -2543,15 +2620,51 @@ body.print-statement .exchange-print-sign {
 }
 .account-flow-kicker { margin: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 0.04em; }
 .account-flow-arrow { margin: 0; font-size: 22px; font-weight: 800; line-height: 1; }
-.account-flow-col strong { color: var(--navy); font-size: 20px; letter-spacing: -0.03em; }
+.account-flow-col strong {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--navy);
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
 .account-flow-col span { color: var(--muted); font-size: 12px; font-weight: 800; }
-.account-flow-net { margin: 0; color: var(--navy); font-weight: 800; text-align: center; }
-.account-flow-bar { display: flex; height: 12px; overflow: hidden; border-radius: 99px; background: #e7eef5; }
+.account-flow-bar { display: flex; height: 12px; overflow: hidden; border-radius: 99px; background: #e7eef5; max-width: 100%; }
 .account-flow-bar span { display: block; height: 100%; }
 .account-flow-share { margin: 0; color: var(--muted); font-size: 13px; font-weight: 700; text-align: center; }
 .account-block h2 { margin: 0 0 8px; }
 .account-growth-text { margin: 0 0 8px; color: var(--navy); font-weight: 800; }
 .account-pass-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.account-page-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-page-head h1 { flex: 1; margin: 8px 0 0; }
+.account-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.account-recent li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.account-recent time { color: var(--muted); font-size: 12px; font-weight: 700; }
+.account-recent span { color: var(--navy); font-weight: 700; }
+.account-recent li.has-sign { cursor: pointer; }
+.settings-group {
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+#account-page { overflow-x: hidden; }
+#account-page .archive-body { overflow-x: hidden; }
 #notes-page .archive-head {
   display: flex;
   align-items: center;

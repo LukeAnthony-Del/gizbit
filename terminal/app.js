@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.57.000";
+const VERSION = "2.58.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1641,7 +1641,6 @@ function paintAccount() {
   });
   if (!account) {
     refreshAccountMenu(pick);
-    $("welcome").textContent = "Welcome";
     $("balance").textContent = "";
     paintHeader("Gizbit Terminal");
     return;
@@ -1649,7 +1648,6 @@ function paintAccount() {
   accountId = account.id;
   pick.value = account.id;
   refreshAccountMenu(pick);
-  $("welcome").textContent = `Welcome, ${account.name}`;
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
   paintHeader(account.name);
 }
@@ -1704,6 +1702,38 @@ function renderPresets() {
       $("move-msg").textContent = "";
       renderPresets();
       revealSteps();
+    });
+    box.append(button);
+  });
+  box.hidden = box.childElementCount === 0;
+}
+
+function sendAmountAllowed(value) {
+  if (!value || !/^\d+$/.test(value)) return false;
+  const account = currentAccount();
+  const balance = account ? BigInt(account.bal) : 0n;
+  const amount = BigInt(value);
+  return amount > 0n && amount <= balance && amount % BILLION_STEP === 0n;
+}
+
+function renderSendPresets() {
+  const box = $("send-presets");
+  if (!box) return;
+  const settings = activeSettings();
+  box.replaceChildren();
+  settings.presets.forEach((value) => {
+    if (!sendAmountAllowed(value)) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn line";
+    button.textContent = formatAmount(value);
+    button.dataset.amount = value;
+    if (sendAmount === value) button.classList.add("is-on");
+    button.addEventListener("click", () => {
+      sendAmount = value;
+      $("send-amount").value = formatTyping(value);
+      $("send-msg").textContent = "";
+      revealSend();
     });
     box.append(button);
   });
@@ -1951,7 +1981,6 @@ function drawSignature(canvas, strokes) {
 
 const SIGN_REPORTS = "gizbit-terminal-sign-reports";
 const SIGN_SEEN = "gizbit-terminal-sign-seen";
-const SIGN_REPORT_FLAG = `<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="currentColor"/></svg><span>Report</span>`;
 
 function loadIdStore(key) {
   try {
@@ -1973,37 +2002,6 @@ function pendingSignReports() {
   ]);
   loadIdStore(SIGN_SEEN).forEach((id) => ids.delete(id));
   return [...ids];
-}
-
-function paintSignReport(button, accountId, hasSign) {
-  if (!button) return;
-  if (!button.dataset.ready) {
-    button.innerHTML = SIGN_REPORT_FLAG;
-    button.dataset.ready = "1";
-    button.addEventListener("click", () => reportSignature(button.dataset.accountId || ""));
-  }
-  const id = typeof accountId === "string" ? accountId : "";
-  button.dataset.accountId = id;
-  button.hidden = !id || !hasSign;
-  const reported = Boolean(id && pendingSignReports().includes(id)) || Boolean(id && (ledger?.settings?.signReports || []).includes(id));
-  button.classList.toggle("is-on", reported);
-  button.setAttribute("aria-label", reported ? "Signature already reported" : "Report signature");
-}
-
-function reportSignature(accountId) {
-  if (!accountId) return;
-  const local = loadIdStore(SIGN_REPORTS);
-  if (!local.includes(accountId)) local.push(accountId);
-  saveIdStore(SIGN_REPORTS, local);
-  saveIdStore(SIGN_SEEN, loadIdStore(SIGN_SEEN).filter((id) => id !== accountId));
-  if (ledger) {
-    if (!ledger.settings) ledger.settings = normalizeSettings(ledger.settings);
-    ledger.settings.signReports = cleanIdList([...(ledger.settings.signReports || []), accountId], 40);
-    localStorage.setItem(LEDGER, JSON.stringify(ledger));
-  }
-  paintSignReport($("sign-report"), accountId, true);
-  publish("Signature reported", { v: 1, kind: "sign-report", id: uid(), accountId, ts: Date.now() }).catch(() => {});
-  toast("Signature reported");
 }
 
 function markSignReportSeen(accountId) {
@@ -2032,7 +2030,6 @@ function maybeWarnSignature() {
 function showSavedSignature(strokes, signerId) {
   const clean = Array.isArray(strokes) ? strokes : [];
   $("sign-empty").hidden = clean.length > 0;
-  paintSignReport($("sign-report"), signerId || "", clean.length > 0);
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), clean));
 }
@@ -2176,8 +2173,8 @@ function revealSteps() {
   $("amount-step").hidden = false;
   const note = $("range-note");
   if (note) {
-    note.hidden = chosenOp !== "withdraw";
-    note.textContent = chosenOp === "withdraw" ? rangeNote() : "";
+    note.hidden = true;
+    note.textContent = "";
   }
   const valid = Boolean(chosenOp && amountAllowed(chosenAmount));
   $("terms-step").hidden = !valid;
@@ -2331,7 +2328,7 @@ function finishExchange(id, status) {
   dropPendingRequest(id);
   holdExchange("");
   if (status === "denied") {
-    $("move-msg").textContent = reasons.get(id) || "The network denied this exchange.";
+    $("move-msg").textContent = reasons.get(id) || "This exchange was denied.";
     revealSteps();
     renderHistory();
     return;
@@ -2396,6 +2393,7 @@ function revealSend() {
   const chosen = Boolean(sendAccountId);
   $("send-amount-step").hidden = !chosen;
   const valid = chosen && /^\d+$/.test(sendAmount) && BigInt(sendAmount) > 0n && BigInt(sendAmount) <= balance && BigInt(sendAmount) % BILLION_STEP === 0n;
+  if (chosen) renderSendPresets();
   $("send-terms-step").hidden = !valid;
   const showSign = valid && $("send-agree").checked;
   $("send-sign-block").hidden = !showSign;
@@ -2444,7 +2442,7 @@ function checkSendResult() {
   dropPendingRequest(found.id);
   holdSend("");
   if (found.status === "denied") {
-    $("send-msg").textContent = reasons.get(found.id) || "The main phone could not transfer that.";
+    $("send-msg").textContent = reasons.get(found.id) || "This transfer could not be completed.";
     revealSend();
     renderHistory();
     return;
@@ -2506,15 +2504,15 @@ async function sendGizbits() {
     ts: Date.now(),
   });
   revealSend();
-  message.textContent = "Transferring…";
+  message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
   } catch {
     rememberOutbox(sentence, payload);
-    message.textContent = "Saved on this phone. It sends when the connection is back.";
+    message.textContent = "Saved. It sends when the connection is back.";
     return;
   }
-  message.textContent = "Transferred. The main phone moves the gizbits as soon as it receives this.";
+  message.textContent = "Done";
   checkSendResult();
 }
 
@@ -2598,7 +2596,6 @@ function chooseOp(op) {
   if (op === "transfer") renderSendAccounts();
   if (op === "withdraw" || op === "deposit") {
     $("amount-label").textContent = "How much?";
-    $("other-label").textContent = "Other";
     renderPresets();
   }
   revealSteps();
@@ -2616,7 +2613,6 @@ function resetExchange() {
   $("amount-step").hidden = true;
   $("empty-note").hidden = true;
   $("presets").hidden = false;
-  $("other-label").textContent = "Other";
   $("terms-step").hidden = true;
   $("sign-block").hidden = true;
   $("exchange").hidden = true;
@@ -2683,16 +2679,16 @@ async function exchange() {
   exchangeSent = true;
   saveSign(id, strokes);
   paintExchangeButton();
-  message.textContent = "Asking the main phone…";
+  message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
   } catch {
     rememberOutbox(sentence, payload);
-    message.textContent = "Saved on this phone. It sends when the connection is back.";
+    message.textContent = "Saved. It sends when the connection is back.";
     paintExchangeButton();
     return;
   }
-  message.textContent = "Waiting for the network to confirm.";
+  message.textContent = "Sending…";
   checkExchangeResult();
 }
 
@@ -3043,8 +3039,8 @@ function oneGzbtInEuro(rate) {
 function paintRate() {
   const rate = euroRate();
   $("rate-line").textContent = fxEuroOnTop
-    ? `1.00 EUR = ${formatFull(rate)} GZBT`
-    : `1 GZBT = ${oneGzbtInEuro(rate)} EUR`;
+    ? `1.00 EUR = ${formatFull(rate)} ₲`
+    : `1 ₲ = ${oneGzbtInEuro(rate)} EUR`;
 }
 
 function fitFxAmount(input) {

@@ -305,8 +305,14 @@ main {
 .type-slider[data-op="transfer"] #pick-transfer { color: #fff; }
 .home-quiet {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
+}
+.home-more {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  padding-top: 4px;
 }
 .note-anon {
   display: flex;

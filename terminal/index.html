@@ -56,8 +56,7 @@
           <div class="stage" id="stage">
             <div class="pane-home">
               <div class="home-top">
-                <h1 id="welcome">Welcome</h1>
-                <button type="button" id="open-prefs" class="home-pass" aria-label="Password">Password</button>
+                <h1 id="welcome" hidden>Balance</h1>
               </div>
               <label class="field" id="account-pick-wrap" hidden>
                 <span>Account</span>
@@ -82,7 +81,6 @@
                   </svg>
                   Activity
                 </button>
-                <button type="button" id="open-note" class="btn ghost home-btn">Send message</button>
               </div>
               <div class="app-row">
                 <button type="button" id="open-calc" class="app-tile" aria-label="Calculator">
@@ -120,6 +118,10 @@
                   </span>
                   <span>Gaming Centre</span>
                 </button>
+              </div>
+              <div class="home-more">
+                <button type="button" id="open-prefs" class="home-pass" aria-label="Password">Password</button>
+                <button type="button" id="open-note" class="home-pass">Send message</button>
               </div>
             </div>
             <div class="pane-board" id="board-pane">
@@ -198,10 +200,10 @@
               <p id="empty-note" class="empty-note" hidden>This account is empty. Deposit some money to increase your balance.</p>
               <div id="amount-step" hidden>
                 <p class="field"><span id="amount-label">How much?</span></p>
-                <p id="range-note" class="quiet"></p>
+                <p id="range-note" class="quiet" hidden></p>
                 <div id="presets" class="presets"></div>
                 <label class="field" id="other-field">
-                  <span id="other-label">Other</span>
+                  <span id="other-label" hidden>Amount</span>
                   <input id="other-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" />
                 </label>
               </div>
@@ -226,8 +228,9 @@
                   <select id="send-account" hidden></select>
                 </label>
                 <div id="send-amount-step" hidden>
+                  <p class="field"><span>How much?</span></p>
+                  <div id="send-presets" class="presets"></div>
                   <label class="field">
-                    <span>How much would you like to transfer?</span>
                     <input id="send-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" />
                   </label>
                 </div>
@@ -266,10 +269,10 @@
                 </svg>
                 Back
               </button>
-              <h1>Currency Exchange Calculator</h1>
+              <h1>Calculator</h1>
               <div class="fx">
                 <div class="fx-banner">
-                  <p id="rate-line">1.00 EUR = 5,000,000,000 GZBT</p>
+                  <p id="rate-line">1.00 EUR = 5,000,000,000 ₲</p>
                 </div>
                 <div class="fx-stack">
                   <div class="fx-card" id="fx-euro">
@@ -309,7 +312,7 @@
                   <div class="fx-card" id="fx-giz">
                     <div class="fx-code">
                       <span class="fx-badge giz" aria-hidden="true">₲</span>
-                      <span>GZBT</span>
+                      <span>₲</span>
                     </div>
                     <label class="fx-amount-wrap">
                       <span class="fx-symbol" aria-hidden="true">₲</span>
@@ -611,10 +614,7 @@
 
     <div id="sign-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
-        <div class="sign-head-row">
-          <h2 id="sign-title">Signature</h2>
-          <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
-        </div>
+        <h2 id="sign-title">Signature</h2>
         <canvas id="sign-view" class="sign-view"></canvas>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
         <button type="button" id="sign-close" class="btn">Close</button>
