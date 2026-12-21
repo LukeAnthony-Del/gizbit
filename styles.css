@@ -1694,6 +1694,26 @@ textarea {
 #gov-order { padding-bottom: 84px; }
 #gov-law-list { display: grid; gap: 8px; margin-top: 14px; }
 #gov-law-list .law-row { width: 100%; }
+#order-photo-add { width: 100%; margin-top: 8px; }
+.order-photo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.order-photo-list:empty { display: none; }
+.order-photo { position: relative; margin: 0; }
+.order-photo img { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 12px; background: #161616; }
+.order-photo-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+}
+#order-view-photos { margin-top: 14px; }
+#order-view-photos .order-photo img { height: 180px; }
 body.gov-theme #view-expenses,
 body.gov-theme #view-assets,
 body.gov-theme #view-charges,

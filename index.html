@@ -955,6 +955,12 @@
       <div class="archive-body">
         <div class="field"><span>Account</span><div id="order-account" class="picker" data-value=""></div></div>
         <label class="field"><span>Description</span><textarea id="order-note" maxlength="400" rows="6"></textarea></label>
+        <div class="field">
+          <span>Images</span>
+          <input id="order-photos" type="file" accept="image/*" multiple hidden />
+          <button type="button" id="order-photo-add" class="btn">Attach images</button>
+          <div id="order-photo-list" class="order-photo-list"></div>
+        </div>
         <div class="field"><span>Crime</span><div id="order-charge" class="picker" data-value=""></div></div>
         <div class="field"><span>Degree</span><div id="order-degree" class="picker" data-value=""></div></div>
         <label class="field" id="order-comp-field" hidden><span>Compensation owed</span><input id="order-comp-amount" inputmode="numeric" autocomplete="off" placeholder="Enter the compensation owed" /></label>
@@ -1007,6 +1013,7 @@
       </div>
       <div class="archive-body">
         <table class="facts-table play-table" id="order-view-table"></table>
+        <div id="order-view-photos" class="order-photo-list"></div>
       </div>
     </section>
     <section id="order-law" class="archive" aria-hidden="true">

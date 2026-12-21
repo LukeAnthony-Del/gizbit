@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.74.002";
+const VERSION = "2.76.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -354,6 +354,9 @@ const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
 const MAX_SERVED_DAYS = 3650;
 const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
+const ORDER_PHOTO_MAX = 4;
+const ORDER_PHOTO_EDGE = 960;
+const ORDER_PHOTO_CHARS = 240000;
 const OLD_STARTER_LAW_IDS = ["law-theft", "law-fraud", "law-signature", "law-tax", "law-peace"];
 const DEFAULT_LAWS = [
   {
@@ -458,6 +461,7 @@ let orderOpenId = "";
 let orderEditId = "";
 let orderChargeEdit = -1;
 let orderCharges = [];
+let orderPhotos = [];
 let lawDraftDegrees = [];
 let spendBin = false;
 let assetBin = false;
@@ -964,6 +968,17 @@ function loadLaws() {
   return cleaned;
 }
 
+function cleanOrderPhoto(src) {
+  const text = String(src || "");
+  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(text)) return "";
+  if (text.length < 32 || text.length > ORDER_PHOTO_CHARS) return "";
+  return text;
+}
+
+function cleanOrderPhotos(list) {
+  return (Array.isArray(list) ? list : []).map(cleanOrderPhoto).filter(Boolean).slice(0, ORDER_PHOTO_MAX);
+}
+
 function cleanOrder(item) {
   if (!item || typeof item.id !== "string" || !/^[\w-]{8,}$/.test(item.id)) return null;
   const accountId = typeof item.accountId === "string" ? item.accountId : "";
@@ -995,6 +1010,7 @@ function cleanOrder(item) {
     fine,
     minutes,
     compensation,
+    photos: cleanOrderPhotos(item.photos),
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
   };
@@ -4964,6 +4980,10 @@ function saleAmount(value) {
   }
 }
 
+function finesTotal() {
+  return orders.reduce((sum, item) => sum + BigInt(item && item.fine || "0"), 0n);
+}
+
 function assetSalesTotal() {
   const counted = new Set();
   let sum = 0n;
@@ -4986,6 +5006,7 @@ function fundSources() {
   return [
     { label: "Taxes", amount: taxCollected(), color: "#8ec5ff" },
     { label: "Asset sales", amount: assetSalesTotal(), color: "#7dcea0" },
+    { label: "Fines", amount: finesTotal(), color: "#f0b27a" },
   ];
 }
 
@@ -5870,6 +5891,7 @@ function fundSlices() {
     if (item.assetId && assets.some((asset) => asset.id === item.assetId && asset.claimed)) return;
     addFundSlice(map, item.accountId, item.name, saleAmount(item.amount));
   });
+  addFundSlice(map, "fines", "Fines", finesTotal());
   return [...map.values()].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
 }
 
@@ -7497,12 +7519,14 @@ function renderEarnings() {
   const vat = taxes.reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.vat || "0"), 0n);
   const gaming = plays.reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
   const sales = assetSalesTotal();
+  const fines = finesTotal();
   const rows = [
     ["Income tax", income],
     ["VAT", vat],
     ["Tax on gaming profits", gaming],
     ["Asset sales", sales],
-    ["Total", income + vat + gaming + sales],
+    ["Fines", fines],
+    ["Total", income + vat + gaming + sales + fines],
   ];
   body.replaceChildren();
   rows.forEach(([label, amount]) => {
@@ -8356,18 +8380,108 @@ function readOrderCharge() {
   };
 }
 
+function renderOrderPhotoList(target, photos, removable) {
+  const list = $(target);
+  if (!list) return;
+  list.replaceChildren();
+  photos.forEach((src, index) => {
+    const card = document.createElement("figure");
+    card.className = "order-photo";
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = `Crime report image ${index + 1}`;
+    card.append(img);
+    if (removable) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "order-photo-remove";
+      remove.setAttribute("aria-label", `Remove image ${index + 1}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", () => {
+        orderPhotos.splice(index, 1);
+        renderOrderPhotoList("order-photo-list", orderPhotos, true);
+      });
+      card.append(remove);
+    }
+    list.append(card);
+  });
+}
+
+function compressOrderPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !String(file.type || "").startsWith("image/")) {
+      reject(new Error("Choose an image."));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, ORDER_PHOTO_EDGE / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("That image could not be read."));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.72;
+      let data = canvas.toDataURL("image/jpeg", quality);
+      while (data.length > ORDER_PHOTO_CHARS && quality > 0.4) {
+        quality -= 0.08;
+        data = canvas.toDataURL("image/jpeg", quality);
+      }
+      const clean = cleanOrderPhoto(data);
+      if (!clean) reject(new Error("That image is too large."));
+      else resolve(clean);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That image could not be read."));
+    };
+    img.src = url;
+  });
+}
+
+async function addOrderPhotos(fileList) {
+  const error = $("order-error");
+  if (error) error.textContent = "";
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  if (orderPhotos.length >= ORDER_PHOTO_MAX) {
+    if (error) error.textContent = "A crime report can hold 4 images.";
+    return;
+  }
+  const room = ORDER_PHOTO_MAX - orderPhotos.length;
+  try {
+    for (const file of files.slice(0, room)) {
+      orderPhotos.push(await compressOrderPhoto(file));
+    }
+    if (files.length > room && error) error.textContent = "A crime report can hold 4 images.";
+    renderOrderPhotoList("order-photo-list", orderPhotos, true);
+  } catch (err) {
+    if (error) error.textContent = err && err.message ? err.message : "That image could not be read.";
+    renderOrderPhotoList("order-photo-list", orderPhotos, true);
+  }
+}
+
 function openOrderForm(id) {
   const existing = id ? orders.find((item) => item.id === id) : null;
   orderEditId = existing ? existing.id : "";
   orderCharges = existing ? existing.charges.map((row) => ({ ...row })) : [];
+  orderPhotos = existing ? cleanOrderPhotos(existing.photos) : [];
   orderChargeEdit = -1;
   if ($("order-new-title")) $("order-new-title").textContent = existing ? "Edit judicial order" : "New judicial order";
   if ($("order-account")) $("order-account").dataset.value = existing ? existing.accountId : "";
   if ($("order-note")) $("order-note").value = existing ? existing.note || "" : "";
   if ($("order-error")) $("order-error").textContent = "";
+  if ($("order-photos")) $("order-photos").value = "";
   fillOrderAccountPicker();
   resetOrderChargeEditor();
   renderOrderChargeList();
+  renderOrderPhotoList("order-photo-list", orderPhotos, true);
   paintOrderTotals();
   setSide("order-view", false);
   setSide("order-new", true);
@@ -8421,6 +8535,7 @@ function confirmOrder() {
     fine: totals.fine.toString(),
     minutes: totals.minutes,
     compensation: totals.compensation.toString(),
+    photos: cleanOrderPhotos(orderPhotos),
   };
   const existing = orders.find((item) => item.id === orderEditId);
   if (existing) {
@@ -8443,7 +8558,7 @@ function confirmOrder() {
 function renderJudicial() {
   const count = $("order-count");
   if (count) count.textContent = String(orders.length);
-  const fines = orders.reduce((sum, item) => sum + BigInt(item.fine || "0"), 0n);
+  const fines = finesTotal();
   const minutes = orders.reduce((sum, item) => sum + (Number(item.minutes) || 0), 0);
   const compensation = orders.reduce((sum, item) => sum + BigInt(item.compensation || "0"), 0n);
   fillFacts($("order-stats"), [
@@ -8520,6 +8635,7 @@ function openOrder(id) {
     rows.splice(3 + index, 0, [`Charge ${index + 1}`, charge.note ? `${chargeLine(charge)} · ${charge.note}` : chargeLine(charge)]);
   });
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
+  renderOrderPhotoList("order-view-photos", cleanOrderPhotos(item.photos), false);
   setSide("order-view", true);
 }
 
@@ -12105,6 +12221,12 @@ if ($("gov-tab-order")) $("gov-tab-order").addEventListener("click", () => {
 if ($("order-add")) $("order-add").addEventListener("click", openOrderForm);
 if ($("order-new-back")) $("order-new-back").addEventListener("click", () => setSide("order-new", false));
 if ($("order-add-charge")) $("order-add-charge").addEventListener("click", addOrderCharge);
+if ($("order-photo-add")) $("order-photo-add").addEventListener("click", () => $("order-photos")?.click());
+if ($("order-photos")) $("order-photos").addEventListener("change", (event) => {
+  addOrderPhotos(event.target.files).finally(() => {
+    event.target.value = "";
+  });
+});
 if ($("order-confirm")) $("order-confirm").addEventListener("click", confirmOrder);
 if ($("view-charges")) $("view-charges").addEventListener("click", () => {
   renderGovernment();
