@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.71.000";
+const VERSION = "2.72.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -351,12 +351,14 @@ const assets = loadList(LISTED);
 const assetBuys = loadList(ASSET_BUYS);
 const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
+const MAX_SERVED_DAYS = 3650;
+const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const DEFAULT_LAWS = [
-  { id: "law-theft", name: "Theft", fine: "100000000000", days: 7 },
-  { id: "law-fraud", name: "Fraud", fine: "250000000000", days: 14 },
-  { id: "law-signature", name: "False signature", fine: "50000000000", days: 3 },
-  { id: "law-tax", name: "Unpaid tax", fine: "100000000000", days: 0 },
-  { id: "law-peace", name: "Disturbing the peace", fine: "25000000000", days: 1 },
+  { id: "law-theft", name: "Theft", fine: "100000000000", minutes: 10080, compensate: false },
+  { id: "law-fraud", name: "Fraud", fine: "250000000000", minutes: 20160, compensate: false },
+  { id: "law-signature", name: "False signature", fine: "50000000000", minutes: 4320, compensate: false },
+  { id: "law-tax", name: "Unpaid tax", fine: "100000000000", minutes: 0, compensate: false },
+  { id: "law-peace", name: "Disturbing the peace", fine: "25000000000", minutes: 1440, compensate: false },
 ];
 const laws = loadLaws();
 const orders = loadOrders();
@@ -715,24 +717,55 @@ function cleanReasons(value) {
   return reasons;
 }
 
+function servedMinutes(item) {
+  if (item && item.minutes != null && item.minutes !== "") {
+    return Math.max(0, Math.min(MAX_SERVED_MINUTES, Math.round(Number(item.minutes) || 0)));
+  }
+  const days = Math.max(0, Math.min(MAX_SERVED_DAYS, Math.round(Number(item && item.days) || 0)));
+  return days * 1440;
+}
+
+function lawCompensates(item) {
+  if (item && typeof item.compensate === "boolean") return item.compensate;
+  return (moneyText(item && item.compensation, false) || "0") !== "0";
+}
+
+function storedNeedsLawSave(list) {
+  return Array.isArray(list) && list.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    return item.days != null || item.minutes == null || typeof item.compensate !== "boolean" || item.compensation != null;
+  });
+}
+
+function storedUsesDays(list) {
+  return Array.isArray(list) && list.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    if (item.days != null || item.minutes == null) return true;
+    return Array.isArray(item.charges) && item.charges.some((row) => row && (row.days != null || row.minutes == null));
+  });
+}
+
 function cleanLaw(item) {
   if (!item || typeof item.id !== "string" || !item.id) return null;
   const name = String(item.name || "").trim().slice(0, 40);
   if (!name) return null;
   const fine = moneyText(item.fine, false) || "0";
-  const days = Math.max(0, Math.min(3650, Math.round(Number(item.days) || 0)));
+  const minutes = servedMinutes(item);
   const note = String(item.note || "").trim().slice(0, 160);
-  const compensation = moneyText(item.compensation, false) || "0";
-  return { id: item.id.slice(0, 40), name, note, fine, days, compensation };
+  const compensate = lawCompensates(item);
+  return { id: item.id.slice(0, 40), name, note, fine, minutes, compensate };
 }
 
 function loadLaws() {
   if (localStorage.getItem(LAWS) == null) {
-    const seeded = DEFAULT_LAWS.map((item) => ({ ...item }));
+    const seeded = DEFAULT_LAWS.map((item) => cleanLaw({ ...item })).filter(Boolean);
     localStorage.setItem(LAWS, JSON.stringify(seeded));
     return seeded;
   }
-  return loadList(LAWS).map(cleanLaw).filter(Boolean);
+  const raw = loadList(LAWS);
+  const cleaned = raw.map(cleanLaw).filter(Boolean);
+  if (storedNeedsLawSave(raw)) localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
+  return cleaned;
 }
 
 function cleanOrder(item) {
@@ -747,13 +780,13 @@ function cleanOrder(item) {
       name,
       note: String(row.note || "").trim().slice(0, 160),
       fine: moneyText(row.fine, false) || "0",
-      days: Math.max(0, Math.min(3650, Math.round(Number(row.days) || 0))),
+      minutes: servedMinutes(row),
       compensation: moneyText(row.compensation, false) || "0",
     };
   }).filter(Boolean) : [];
   if (!accountId || !accountName || !charges.length) return null;
   const fine = charges.reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n).toString();
-  const days = charges.reduce((sum, row) => sum + row.days, 0);
+  const minutes = charges.reduce((sum, row) => sum + row.minutes, 0);
   const compensation = charges.reduce((sum, row) => sum + BigInt(row.compensation || "0"), 0n).toString();
   return {
     id: item.id,
@@ -762,7 +795,7 @@ function cleanOrder(item) {
     note: String(item.note || "").trim().slice(0, 160),
     charges,
     fine,
-    days,
+    minutes,
     compensation,
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
@@ -770,7 +803,10 @@ function cleanOrder(item) {
 }
 
 function loadOrders() {
-  return loadList(ORDERS).map(cleanOrder).filter(Boolean);
+  const raw = loadList(ORDERS);
+  const cleaned = raw.map(cleanOrder).filter(Boolean);
+  if (storedUsesDays(raw)) localStorage.setItem(ORDERS, JSON.stringify(cleaned.slice(0, 80)));
+  return cleaned;
 }
 
 function loadList(key) {
@@ -4712,9 +4748,9 @@ function saveOrders() {
   mirrorData();
 }
 
-function formatDays(days) {
-  const count = Math.max(0, Math.round(Number(days) || 0));
-  return `${count} day${count === 1 ? "" : "s"}`;
+function formatServed(minutes) {
+  const count = Math.max(0, Math.round(Number(minutes) || 0));
+  return `${count} minute${count === 1 ? "" : "s"}`;
 }
 
 function saleAmount(value) {
@@ -7942,20 +7978,21 @@ function fillTaxSheet() {
 
 function orderTotals(charges) {
   const fine = (charges || []).reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n);
-  const days = (charges || []).reduce((sum, row) => sum + (Number(row.days) || 0), 0);
+  const minutes = (charges || []).reduce((sum, row) => sum + (Number(row.minutes) || 0), 0);
   const compensation = (charges || []).reduce((sum, row) => sum + BigInt(row.compensation || "0"), 0n);
-  return { fine, days, compensation };
+  return { fine, minutes, compensation };
 }
 
 function chargeLine(charge) {
-  const bits = [charge.name, `${formatAmount(charge.fine || "0")} ₲`, formatDays(charge.days)];
-  if (BigInt(charge.compensation || "0") > 0n) bits.push(`Compensation ${formatAmount(charge.compensation)} ₲`);
+  const bits = [charge.name, `${formatAmount(charge.fine || "0")} ₲`, formatServed(charge.minutes)];
+  if (charge.compensate) bits.push("Compensation");
+  else if (BigInt(charge.compensation || "0") > 0n) bits.push(`Compensation ${formatAmount(charge.compensation)} ₲`);
   return bits.join(" · ");
 }
 
 function paintOrderTotals() {
   const totals = orderTotals(orderCharges);
-  if ($("order-time")) $("order-time").textContent = formatDays(totals.days);
+  if ($("order-time")) $("order-time").textContent = formatServed(totals.minutes);
   if ($("order-fine")) $("order-fine").textContent = `${formatAmount(totals.fine.toString())} ₲`;
   if ($("order-comp")) $("order-comp").textContent = `${formatAmount(totals.compensation.toString())} ₲`;
 }
@@ -7984,7 +8021,17 @@ function fillOrderChargePicker() {
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
   mountPicker(root, options, value, (picked) => {
     root.dataset.value = picked;
+    paintOrderCompField();
   });
+}
+
+function paintOrderCompField() {
+  const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
+  const field = $("order-comp-field");
+  const input = $("order-comp-amount");
+  const on = Boolean(law && law.compensate);
+  if (field) field.hidden = !on;
+  if (input && !on) input.value = "";
 }
 
 function renderOrderChargeList() {
@@ -8015,9 +8062,11 @@ function openOrderForm() {
   if ($("order-account")) $("order-account").dataset.value = "";
   if ($("order-charge")) $("order-charge").dataset.value = "";
   if ($("order-note")) $("order-note").value = "";
+  if ($("order-comp-amount")) $("order-comp-amount").value = "";
   if ($("order-error")) $("order-error").textContent = "";
   fillOrderAccountPicker();
   fillOrderChargePicker();
+  paintOrderCompField();
   renderOrderChargeList();
   paintOrderTotals();
   setSide("order-new", true);
@@ -8031,16 +8080,27 @@ function addOrderCharge() {
     if (error) error.textContent = "Choose a charge.";
     return;
   }
+  let compensation = "0";
+  if (law.compensate) {
+    const raw = String($("order-comp-amount")?.value || "").trim();
+    compensation = raw === "0" ? "0" : parseAmount(raw);
+    if (compensation == null) {
+      if (error) error.textContent = "Enter the compensation for this charge.";
+      return;
+    }
+  }
   orderCharges.push({
     lawId: law.id,
     name: law.name,
     note: law.note || "",
     fine: law.fine,
-    days: law.days,
-    compensation: law.compensation || "0",
+    minutes: law.minutes,
+    compensation,
   });
   if ($("order-charge")) $("order-charge").dataset.value = "";
+  if ($("order-comp-amount")) $("order-comp-amount").value = "";
   fillOrderChargePicker();
+  paintOrderCompField();
   renderOrderChargeList();
   paintOrderTotals();
 }
@@ -8066,7 +8126,7 @@ function confirmOrder() {
     note: String($("order-note")?.value || "").trim().slice(0, 160),
     charges: orderCharges.map((row) => ({ ...row })),
     fine: totals.fine.toString(),
-    days: totals.days,
+    minutes: totals.minutes,
     compensation: totals.compensation.toString(),
     ts: Date.now(),
     session: currentSessionLabel(),
@@ -8081,12 +8141,12 @@ function renderJudicial() {
   const count = $("order-count");
   if (count) count.textContent = String(orders.length);
   const fines = orders.reduce((sum, item) => sum + BigInt(item.fine || "0"), 0n);
-  const days = orders.reduce((sum, item) => sum + (Number(item.days) || 0), 0);
+  const minutes = orders.reduce((sum, item) => sum + (Number(item.minutes) || 0), 0);
   const compensation = orders.reduce((sum, item) => sum + BigInt(item.compensation || "0"), 0n);
   fillFacts($("order-stats"), [
     ["Crimes in the Judicial Order", String(laws.length)],
     ["Total fines", `${formatAmount(fines.toString())} ₲`],
-    ["Total time served", formatDays(days)],
+    ["Total time served", formatServed(minutes)],
     ["Total compensation", `${formatAmount(compensation.toString())} ₲`],
   ]);
 }
@@ -8145,7 +8205,7 @@ function openOrder(id) {
     ["Account", item.accountName],
     ["Description", item.note || "—"],
     ["Charges", item.charges.map((row) => row.name).join(", ")],
-    ["Time served", formatDays(item.days)],
+    ["Time served", formatServed(item.minutes)],
     ["Fine", `${formatAmount(item.fine)} ₲`],
     ["Compensation", `${formatAmount(item.compensation || "0")} ₲`],
     ["Date", sessionDateLong(item.ts)],
@@ -8176,8 +8236,8 @@ function clearLawForm() {
   if ($("law-name")) $("law-name").value = "";
   if ($("law-note")) $("law-note").value = "";
   if ($("law-fine")) $("law-fine").value = "";
-  if ($("law-days")) $("law-days").value = "";
-  if ($("law-comp")) $("law-comp").value = "";
+  if ($("law-minutes")) $("law-minutes").value = "";
+  if ($("law-comp")) $("law-comp").checked = false;
   if ($("law-error")) $("law-error").textContent = "";
 }
 
@@ -8188,8 +8248,8 @@ function editLaw(id) {
   if ($("law-name")) $("law-name").value = law.name;
   if ($("law-note")) $("law-note").value = law.note || "";
   if ($("law-fine")) $("law-fine").value = law.fine === "0" ? "0" : formatFull(law.fine);
-  if ($("law-days")) $("law-days").value = String(law.days);
-  if ($("law-comp")) $("law-comp").value = !law.compensation || law.compensation === "0" ? "0" : formatFull(law.compensation);
+  if ($("law-minutes")) $("law-minutes").value = String(law.minutes);
+  if ($("law-comp")) $("law-comp").checked = Boolean(law.compensate);
   if ($("law-error")) $("law-error").textContent = "";
 }
 
@@ -8200,8 +8260,8 @@ function saveLaw() {
   const name = String($("law-name")?.value || "").trim().slice(0, 40);
   const note = String($("law-note")?.value || "").trim().slice(0, 160);
   const fineRaw = String($("law-fine")?.value || "").trim();
-  const daysRaw = String($("law-days")?.value || "").trim();
-  const compRaw = String($("law-comp")?.value || "").trim();
+  const minutesRaw = String($("law-minutes")?.value || "").trim();
+  const compensate = Boolean($("law-comp")?.checked);
   if (!name) {
     error.textContent = "Enter the crime.";
     return;
@@ -8211,17 +8271,12 @@ function saveLaw() {
     error.textContent = "Enter the fine, or 0 if there is no fine.";
     return;
   }
-  if (daysRaw && !/^\d+$/.test(daysRaw)) {
-    error.textContent = "Enter the time served in whole days, or 0 if there is no time.";
+  if (minutesRaw && !/^\d+$/.test(minutesRaw)) {
+    error.textContent = "Enter the time served in whole minutes, or 0 if there is no time.";
     return;
   }
-  const days = daysRaw ? Math.min(3650, Number(daysRaw)) : 0;
-  const compensation = compRaw === "" || compRaw === "0" ? "0" : parseAmount(compRaw);
-  if (compensation == null) {
-    error.textContent = "Enter the compensation, or 0 if there is no compensation.";
-    return;
-  }
-  if (fine === "0" && days <= 0 && compensation === "0") {
+  const minutes = minutesRaw ? Math.min(MAX_SERVED_MINUTES, Number(minutesRaw)) : 0;
+  if (fine === "0" && minutes <= 0 && !compensate) {
     error.textContent = "Enter a fine, time served, compensation, or a combination.";
     return;
   }
@@ -8230,10 +8285,11 @@ function saveLaw() {
     existing.name = name;
     existing.note = note;
     existing.fine = fine;
-    existing.days = days;
-    existing.compensation = compensation;
+    existing.minutes = minutes;
+    existing.compensate = compensate;
+    delete existing.compensation;
   } else {
-    laws.push({ id: uid(), name, note, fine, days, compensation });
+    laws.push({ id: uid(), name, note, fine, minutes, compensate });
   }
   laws.splice(80);
   saveLaws();
@@ -11610,7 +11666,7 @@ if ($("order-law-bin")) $("order-law-bin").addEventListener("click", () => {
 if ($("law-save")) $("law-save").addEventListener("click", saveLaw);
 if ($("law-clear")) $("law-clear").addEventListener("click", clearLawForm);
 if ($("law-fine")) $("law-fine").addEventListener("input", () => placeGroupedCaret($("law-fine")));
-if ($("law-comp")) $("law-comp").addEventListener("input", () => placeGroupedCaret($("law-comp")));
+if ($("order-comp-amount")) $("order-comp-amount").addEventListener("input", () => placeGroupedCaret($("order-comp-amount")));
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
   if (taxReviewStep) {

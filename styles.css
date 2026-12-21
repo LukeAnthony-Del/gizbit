@@ -1697,6 +1697,19 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
   line-height: 1;
 }
 #order-time, #order-fine, #order-comp { display: block; margin-top: 4px; font-size: 22px; }
+#order-law .law-tick { display: flex; align-items: center; gap: 10px; }
+#order-law input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: #fff;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
 #order-archive-list.is-bin .spend-row { animation: none; transform: translateX(56px); }
 #order-archive-list.is-bin .swipe-actions { display: flex; }
 #order-archive-list .swipe-actions { display: none; }
