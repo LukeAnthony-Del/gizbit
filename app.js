@@ -56,7 +56,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.68.000";
+const VERSION = "2.68.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5756,6 +5756,10 @@ function accountTaxPaid(account) {
   }, 0n);
 }
 
+function isTaxSink(account) {
+  return Boolean(account && state.settings.taxAccountId && account.id === state.settings.taxAccountId);
+}
+
 function fitFlowAmount(node) {
   if (!node) return;
   let size = 20;
@@ -5892,19 +5896,24 @@ function fillAccountStatement(account) {
   const facts = document.createElement("table");
   facts.className = "exchange-print-table statement-facts";
   const factHead = document.createElement("tr");
-  ["Balance", "Euro", "Money received", "Money spent", "Tax paid"].forEach((label) => {
+  const factLabels = ["Balance", "Euro", "Money received", "Money spent"];
+  const factValues = [
+    `${formatFull(account.bal)} GZBT`,
+    euroOf(BigInt(account.bal || "0")),
+    `${formatFull(flow.received.toString())} GZBT`,
+    `${formatFull(flow.spent.toString())} GZBT`,
+  ];
+  if (!isTaxSink(account)) {
+    factLabels.push("Tax paid");
+    factValues.push(`${formatFull(accountTaxPaid(account).toString())} GZBT`);
+  }
+  factLabels.forEach((label) => {
     const cell = document.createElement("th");
     cell.textContent = withColon(label);
     factHead.append(cell);
   });
   const factRow = document.createElement("tr");
-  [
-    `${formatFull(account.bal)} GZBT`,
-    euroOf(BigInt(account.bal || "0")),
-    `${formatFull(flow.received.toString())} GZBT`,
-    `${formatFull(flow.spent.toString())} GZBT`,
-    `${formatFull(accountTaxPaid(account).toString())} GZBT`,
-  ].forEach((value) => {
+  factValues.forEach((value) => {
     const cell = document.createElement("td");
     cell.textContent = value;
     factRow.append(cell);
@@ -6007,9 +6016,18 @@ function fillAssetCertificate(item) {
   box.append(foot);
 }
 
+function assetSignAspect() {
+  const pad = document.querySelector(".sign-view");
+  if (pad && pad.clientWidth > 2 && pad.clientHeight > 2) return pad.clientWidth / pad.clientHeight;
+  return 2;
+}
+
 function paintAssetPrintSigns(box) {
   if (!box) return;
+  const aspect = assetSignAspect();
   box.querySelectorAll("canvas.asset-print-sign").forEach((canvas) => {
+    const width = Math.max(canvas.clientWidth || canvas.offsetWidth || 320, 1);
+    canvas.style.height = `${Math.max(72, Math.round(width / aspect))}px`;
     paintSignature(canvas, assetPrintInk.get(canvas) || [], 0.8);
   });
 }
@@ -6411,7 +6429,7 @@ function fillAccountPage(id) {
     facts.push(["Attendance rate", attend.rate]);
     facts.push(["Average session length", attend.avg]);
   }
-  facts.push(["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`]);
+  if (!isTaxSink(account)) facts.push(["Tax paid", `${formatAmount(accountTaxPaid(account).toString())} ₲`]);
   fillFacts($("account-page-facts"), facts);
   const growthBlock = $("account-growth-block");
   const last = lastSessionBooks().find((item) => item.id === account.id);
