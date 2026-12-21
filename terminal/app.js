@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.61.000";
+const VERSION = "2.61.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5415,7 +5415,7 @@ function shrinkShot(canvas) {
     quality -= 0.08;
     img = canvas.toDataURL("image/jpeg", quality);
   }
-  return img.length <= 140000 ? img : "";
+  return img.length <= 140000 && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) ? img : "";
 }
 
 function paintCameraLive(on) {
@@ -5435,32 +5435,36 @@ function stopFrontCamera() {
 
 async function startFrontCamera() {
   if (cameraStream && cameraStream.active) {
-    paintCameraLive(true);
-    return true;
+    const ready = await waitForCameraFrame(800);
+    paintCameraLive(ready);
+    return ready;
   }
   if (cameraStarting) return cameraStarting;
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
     paintCameraLive(false);
     return false;
   }
-  cameraStarting = navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } },
-  }).then(async (stream) => {
+  const ask = (video) => navigator.mediaDevices.getUserMedia({ audio: false, video });
+  cameraStarting = ask({ facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } })
+    .catch(() => ask(true))
+    .then(async (stream) => {
     cameraStream = stream;
     const video = $("camera-feed");
     if (!video) {
       stopFrontCamera();
       return false;
     }
+    video.setAttribute("playsinline", "true");
+    video.muted = true;
     video.srcObject = stream;
     try {
       await video.play();
     } catch {
       /* The next tap can start playback after the permission prompt. */
     }
-    paintCameraLive(true);
-    return true;
+    const ready = await waitForCameraFrame(1600);
+    paintCameraLive(ready);
+    return ready;
   }).catch(() => {
     stopFrontCamera();
     return false;
@@ -5468,6 +5472,23 @@ async function startFrontCamera() {
     cameraStarting = null;
   });
   return cameraStarting;
+}
+
+async function waitForCameraFrame(ms) {
+  const video = $("camera-feed");
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    if (video && video.videoWidth && video.videoHeight) return true;
+    if (video) {
+      try {
+        await video.play();
+      } catch {
+        /* A tap can start playback if the first play was blocked. */
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  return Boolean(video && video.videoWidth && video.videoHeight);
 }
 
 function cameraFrame() {
@@ -5488,9 +5509,7 @@ async function takeTerminalShot(label) {
   try {
     const ready = await startFrontCamera();
     if (!ready) return;
-    if (!$("camera-feed").videoWidth) {
-      await new Promise((resolve) => setTimeout(resolve, 180));
-    }
+    if (!(await waitForCameraFrame(1200))) return;
     const img = cameraFrame();
     if (!img) return;
     const shot = {
@@ -5515,19 +5534,39 @@ async function takeTerminalShot(label) {
   }
 }
 
+async function sendShot(shot) {
+  if (cloudOn() && typeof cloud.saveShot === "function") {
+    try {
+      if (await cloud.saveShot(shot)) return true;
+    } catch {
+      /* The message path below still carries the picture to Network. */
+    }
+  }
+  try {
+    await publish("Terminal picture", {
+      v: 1,
+      kind: "shot",
+      id: shot.id,
+      t: shot.t,
+      d: shot.d,
+      a: shot.a,
+      img: shot.img,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function flushShots() {
-  if (!cloudOn() || typeof cloud.saveShot !== "function") return;
+  if (!cloudOn() && typeof publish !== "function") return;
   const wait = loadShotWait();
   const left = [];
   for (const id of wait) {
     const shot = await shotTx("readonly", (store) => store.get(id)).catch(() => null);
     if (!shot) continue;
-    try {
-      const ok = await cloud.saveShot(shot);
-      if (!ok) left.push(id);
-    } catch {
-      left.push(id);
-    }
+    const ok = await sendShot(shot);
+    if (!ok) left.push(id);
   }
   saveShotWait(left);
   const keep = new Set(wait.concat(left));
@@ -5554,6 +5593,7 @@ document.addEventListener("submit", (event) => {
 setInterval(() => {
   if (document.visibilityState !== "visible") return;
   publishPing().catch(() => {});
+  flushShots().catch(() => {});
   refreshStatus();
 }, 20000);
 setInterval(() => {

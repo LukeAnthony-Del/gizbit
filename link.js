@@ -530,7 +530,7 @@
     if (!value || typeof value !== "object") return null;
     const id = typeof value.id === "string" ? value.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) : "";
     const img = typeof value.img === "string" ? value.img : "";
-    if (!id || !img.startsWith("data:image/jpeg;base64,") || img.length > SHOT_MAX) return null;
+    if (!id || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) || img.length > SHOT_MAX) return null;
     return {
       id,
       t: Number(value.t) || 0,
@@ -570,7 +570,7 @@
         a: row.a,
         img: row.img,
         f: device,
-      }), 12000, "timeout"))
+      }), 20000, "timeout"))
       .then(() => pruneShots())
       .then(() => true);
   }
