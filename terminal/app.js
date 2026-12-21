@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.61.001";
+const VERSION = "2.62.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2483,6 +2483,7 @@ async function sendGizbits() {
   const id = uid();
   unlockSound();
   const strokes = sendPad.strokes();
+  await captureMovePhoto(id, "Transfer");
   const sentence = `${from.name} transferred gizbits to ${to.name}`;
   const payload = {
     v: 1,
@@ -2660,6 +2661,7 @@ async function exchange() {
   const id = uid();
   unlockSound();
   const strokes = pad.strokes();
+  await captureMovePhoto(id, chosenOp === "deposit" ? "Deposit" : "Withdrawal");
   const sentence = `Exchange pending from ${latest.name}`;
   const payload = {
     v: 1,
@@ -5491,29 +5493,92 @@ async function waitForCameraFrame(ms) {
   return Boolean(video && video.videoWidth && video.videoHeight);
 }
 
-function cameraFrame() {
-  const video = $("camera-feed");
-  if (!cameraStream || !video || !video.videoWidth || !video.videoHeight) return "";
+function frameIsBlank(canvas) {
+  try {
+    const ctx = canvas.getContext("2d");
+    const sample = ctx.getImageData(0, 0, Math.min(canvas.width, 48), Math.min(canvas.height, 48)).data;
+    let lit = 0;
+    for (let i = 0; i < sample.length; i += 16) {
+      if (sample[i] > 12 || sample[i + 1] > 12 || sample[i + 2] > 12) lit += 1;
+    }
+    return lit < 4;
+  } catch {
+    return false;
+  }
+}
+
+function drawVideoFrame(video) {
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, 360 / video.videoWidth);
   canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
   canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
   const ctx = canvas.getContext("2d");
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return shrinkShot(canvas);
+  return canvas;
 }
 
-async function takeTerminalShot(label) {
+function photoTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
+async function photoFromTrack() {
+  const track = cameraStream && cameraStream.getVideoTracks()[0];
+  if (!track || typeof ImageCapture === "undefined") return null;
+  try {
+    const blob = await photoTimeout(new ImageCapture(track).takePhoto().catch(() => null), 1200);
+    if (!blob) return null;
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 360 / bitmap.width);
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return frameIsBlank(canvas) ? null : canvas;
+  } catch {
+    return null;
+  }
+}
+
+async function cameraFrame() {
+  const fromTrack = await photoFromTrack();
+  if (fromTrack) return shrinkShot(fromTrack);
+  const video = $("camera-feed");
+  if (!cameraStream || !video) return "";
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    if (!(await waitForCameraFrame(400))) continue;
+    if (typeof video.requestVideoFrameCallback === "function") {
+      await new Promise((resolve) => video.requestVideoFrameCallback(() => resolve()));
+    }
+    const canvas = drawVideoFrame(video);
+    if (!frameIsBlank(canvas)) return shrinkShot(canvas);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  return "";
+}
+
+async function captureMovePhoto(id, label) {
+  try {
+    await takeTerminalShot(label, id);
+  } catch {
+    /* The transfer or exchange still goes through if the camera misses. */
+  }
+}
+
+async function takeTerminalShot(label, moveId) {
   if (shotBusy || document.visibilityState !== "visible") return;
   shotBusy = true;
   try {
     const ready = await startFrontCamera();
     if (!ready) return;
     if (!(await waitForCameraFrame(1200))) return;
-    const img = cameraFrame();
+    const img = await cameraFrame();
     if (!img) return;
     const shot = {
-      id: uid().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
+      id: String(moveId || uid()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
       t: Date.now(),
       d: (localStorage.getItem(CLOUD_DEVICE) || "").slice(0, 24),
       a: String(label || "Action").slice(0, 60),
@@ -5584,10 +5649,6 @@ async function flushShots() {
 document.addEventListener("click", (event) => {
   if (!event.target || event.target.closest("#toast")) return;
   startFrontCamera().catch(() => {});
-  noteTerminalAction(actionLabel(event.target));
-}, true);
-document.addEventListener("submit", (event) => {
-  noteTerminalAction(actionLabel(event.target) || "Submit");
 }, true);
 
 setInterval(() => {

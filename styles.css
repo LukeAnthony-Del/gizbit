@@ -841,6 +841,32 @@ body.gov-theme #gov-centre-tabs {
   background: #1f4d76;
   display: block;
 }
+.shot-card { position: relative; }
+.shot-trash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: #a33b3b;
+  color: #fff;
+  display: none;
+  place-items: center;
+  padding: 0;
+}
+#shots-page.is-bin .shot-trash { display: grid; }
+.shot-trash svg { width: 16px; height: 16px; }
+#shots-page .archive-head,
+#shot-view .archive-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#shots-page .archive-head h1,
+#shot-view .archive-head h1 { flex: 1; }
 .shot-card span {
   display: block;
   padding: 0 8px 8px;
@@ -1291,6 +1317,29 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   min-height: 100%;
 }
 .log-swipe { border-bottom: 0; }
+.swipe-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+}
+.swipe-sign,
+.swipe-photo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #1f4d76;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.swipe-photo { background: #163a5c; border-top: 1px solid rgba(255,255,255,0.18); }
+.swipe-photo svg { width: 22px; height: 22px; }
 .swipe-sign {
   position: absolute;
   top: 0;
@@ -1302,6 +1351,11 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   color: #fff;
   display: grid;
   place-items: center;
+}
+.swipe-tools .swipe-sign {
+  position: relative;
+  width: 100%;
+  bottom: auto;
 }
 .swipe-sign.is-empty { opacity: 0.45; }
 .swipe-sign.is-empty::after {
@@ -2502,6 +2556,18 @@ body.print-statement .exchange-print-sign {
     border-bottom: 1px solid #173a5a;
     margin: 4px 0;
   }
+  body.print-statement .statement-photos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  body.print-statement .statement-photos img {
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    border: 1px solid #d5dde5;
+  }
   body.print-statement .exchange-print-day,
   body.print-exchanges .exchange-print-day { margin: 0 0 8px; }
   body.print-statement .exchange-print-table,
@@ -3172,7 +3238,8 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 .interest-stack:not(.is-split) .log-swipe:nth-child(2) { z-index: 2; transform: translate(8px, 8px); }
 .interest-stack:not(.is-split) .log-swipe:nth-child(3) { z-index: 1; transform: translate(16px, 16px); }
 .interest-stack:not(.is-split) .swipe-actions,
-.interest-stack:not(.is-split) .swipe-sign { display: none; }
+.interest-stack:not(.is-split) .swipe-sign,
+.interest-stack:not(.is-split) .swipe-tools { display: none; }
 .interest-stack.is-split {
   display: grid;
   gap: 8px;

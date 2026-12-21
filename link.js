@@ -593,6 +593,12 @@
     return ready().then(() => db.ref(path("shots")).remove()).then(() => true).catch(() => false);
   }
 
+  function deleteShot(id) {
+    const key = String(id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+    if (!paired() || !key) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("shots") + "/" + key).remove()).then(() => true).catch(() => false);
+  }
+
   function publish(text) {
     if (!paired()) return Promise.reject(fail("not-paired"));
     return withTimeout(ready(), 9000, "offline")
@@ -725,6 +731,7 @@
     publish,
     saveShot,
     loadShots,
+    deleteShot,
     clearShots,
     saveLedger,
     invite,

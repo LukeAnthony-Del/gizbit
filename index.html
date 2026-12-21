@@ -618,10 +618,15 @@
             Back
           </button>
           <h1>Terminal gallery</h1>
+          <button type="button" id="shots-bin" class="head-bin" aria-label="Delete pictures">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
         <div class="archive-body">
-          <p class="settings-tip">Each Terminal tap saves a front-camera picture here while Camera Live is showing. The last 40 pictures are kept.</p>
-          <p id="shots-empty" class="empty">No pictures yet. On Terminal, allow the camera, wait for Camera Live, then tap a button.</p>
+          <p class="settings-tip">A transfer or exchange saves a front-camera picture here. The last 40 pictures are kept.</p>
+          <p id="shots-empty" class="empty">No pictures yet. On Terminal, allow the camera, wait for Camera Live, then make a transfer or exchange.</p>
           <div id="shots-list" class="shot-grid"></div>
         </div>
       </section>
@@ -634,6 +639,11 @@
             Back
           </button>
           <h1 id="shot-view-title">Picture</h1>
+          <button type="button" id="shot-delete" class="head-bin" aria-label="Delete picture">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
         <div class="archive-body">
           <p id="shot-view-meta" class="settings-tip"></p>

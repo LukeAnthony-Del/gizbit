@@ -81,10 +81,12 @@ button:focus-visible, input:focus-visible {
   letter-spacing: 0.04em;
 }
 #camera-feed {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
+  position: fixed;
+  left: -240px;
+  top: 0;
+  width: 160px;
+  height: 120px;
+  opacity: 0.01;
   pointer-events: none;
 }
 .kiosk-btn {

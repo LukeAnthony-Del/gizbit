@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.78.002";
+const VERSION = "2.80.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1675,6 +1675,18 @@ function signMarkup() {
   return `<img class="sign-mark" src="sign-pen.png" alt="" />`;
 }
 
+function photoMarkup() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4V8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+}
+
+function shotFor(id) {
+  return shots.find((item) => item.id === id) || null;
+}
+
+function isMoveRow(item) {
+  return item && (item.op === "deposit" || item.op === "withdraw" || isTransfer(item));
+}
+
 function cleanSign(value) {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 24).map((stroke) => {
@@ -1927,6 +1939,8 @@ function exchangeCard(item) {
   trash.innerHTML = trashMarkup();
   trash.addEventListener("click", () => deleteLog(item.id));
   actions.append(trash);
+  const tools = document.createElement("div");
+  tools.className = "swipe-tools";
   const signBtn = document.createElement("button");
   signBtn.type = "button";
   signBtn.className = "swipe-sign";
@@ -1942,6 +1956,23 @@ function exchangeCard(item) {
     signBtn.disabled = true;
     signBtn.setAttribute("aria-label", "No signature");
   }
+  const photoBtn = document.createElement("button");
+  photoBtn.type = "button";
+  photoBtn.className = "swipe-photo";
+  photoBtn.innerHTML = photoMarkup();
+  const photo = shotFor(item.id);
+  if (photo) {
+    photoBtn.setAttribute("aria-label", "Show photo");
+    photoBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openShot(photo.id);
+    });
+  } else {
+    photoBtn.classList.add("is-empty");
+    photoBtn.disabled = true;
+    photoBtn.setAttribute("aria-label", "No photo");
+  }
+  tools.append(signBtn, photoBtn);
   const row = document.createElement("div");
   row.className = "log-row";
   const time = document.createElement("time");
@@ -1990,10 +2021,10 @@ function exchangeCard(item) {
     row.append(tag);
   }
   if (showExchangeTrash) row.classList.add("is-trash");
-  const signed = cleanSign(item.sign).length > 0;
-  if (signed) swipe.append(actions, signBtn, row);
+  const toolsOn = cleanSign(item.sign).length > 0 || Boolean(photo) || isMoveRow(item);
+  if (toolsOn) swipe.append(actions, tools, row);
   else swipe.append(actions, row);
-  if (signed) bindReveal(row, 0, 56);
+  if (toolsOn) bindReveal(row, 0, 56);
   return swipe;
 }
 
@@ -6136,6 +6167,7 @@ const SHOT_DB = "gizbit-shots";
 const SHOT_KEEP = 40;
 let shots = [];
 let shotViewId = "";
+let shotsBin = false;
 
 function openShotDb() {
   return new Promise((resolve, reject) => {
@@ -6185,6 +6217,8 @@ function rememberShot(row) {
     store.put(shot);
     shots.slice(SHOT_KEEP).forEach((item) => store.delete(item.id));
   }).catch(() => {});
+  const match = requests.find((item) => item.id === shot.id);
+  if (match) match.photo = true;
   return true;
 }
 
@@ -6199,13 +6233,29 @@ function takeShot(row, change) {
   if (change === "remove") dropShot(row && row.id);
   else rememberShot(row);
   if ($("shots-page") && $("shots-page").classList.contains("is-open")) renderShots();
+  renderActivity();
 }
 
 function loadLocalShots() {
   return shotTx("readonly", (store) => store.getAll()).then((rows) => {
     (Array.isArray(rows) ? rows : []).forEach((row) => rememberShot(row));
     renderShots();
+    renderActivity();
   }).catch(() => {});
+}
+
+function deleteShot(id) {
+  if (!id) return;
+  dropShot(id);
+  const row = requests.find((item) => item.id === id);
+  if (row) row.photo = false;
+  if (cloudOn() && typeof cloud.deleteShot === "function") cloud.deleteShot(id).catch(() => {});
+  if (shotViewId === id) {
+    shotViewId = "";
+    setSide("shot-view", false);
+  }
+  renderShots();
+  renderActivity();
 }
 
 function shotWhen(ts) {
@@ -6216,7 +6266,11 @@ function shotWhen(ts) {
 function renderShots() {
   const list = $("shots-list");
   const empty = $("shots-empty");
+  const page = $("shots-page");
+  const bin = $("shots-bin");
   if (!list || !empty) return;
+  if (page) page.classList.toggle("is-bin", shotsBin);
+  if (bin) bin.classList.toggle("is-on", shotsBin);
   list.replaceChildren();
   empty.hidden = shots.length > 0;
   shots.forEach((shot) => {
@@ -6228,8 +6282,20 @@ function renderShots() {
     img.alt = "";
     const label = document.createElement("span");
     label.textContent = `${shot.a} · ${shotWhen(shot.t)}`;
-    button.append(img, label);
-    button.addEventListener("click", () => openShot(shot.id));
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "shot-trash";
+    trash.setAttribute("aria-label", "Delete picture");
+    trash.innerHTML = trashMarkup();
+    trash.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteShot(shot.id);
+    });
+    button.append(img, label, trash);
+    button.addEventListener("click", () => {
+      if (shotsBin) deleteShot(shot.id);
+      else openShot(shot.id);
+    });
     list.append(button);
   });
 }
@@ -6239,6 +6305,7 @@ function pullShots() {
   return cloud.loadShots().then((rows) => {
     rows.forEach((row) => rememberShot(row));
     if ($("shots-page") && $("shots-page").classList.contains("is-open")) renderShots();
+    renderActivity();
   }).catch(() => {});
 }
 
@@ -6594,9 +6661,31 @@ function fillAccountStatement(account) {
     const empty = document.createElement("p");
     empty.textContent = "No transfers or exchanges yet.";
     box.append(empty);
-    return;
+  } else {
+    appendPrintDays(box, lines);
   }
-  appendPrintDays(box, lines);
+  appendStatementPhotos(box, account);
+}
+
+function statementPhotos(account) {
+  const ids = new Set(accountStatementLines(account).map((item) => item.id));
+  return shots.filter((shot) => ids.has(shot.id)).sort((a, b) => Number(b.t) - Number(a.t)).slice(0, 4);
+}
+
+function appendStatementPhotos(box, account) {
+  const photos = statementPhotos(account);
+  if (!photos.length) return;
+  const head = document.createElement("h2");
+  head.textContent = "Exchange photos";
+  const grid = document.createElement("div");
+  grid.className = "statement-photos";
+  photos.forEach((shot) => {
+    const img = document.createElement("img");
+    img.src = shot.img;
+    img.alt = shot.a || "Exchange photo";
+    grid.append(img);
+  });
+  box.append(head, grid);
 }
 
 function printAccountStatement() {
@@ -9952,6 +10041,7 @@ function takeTransfer(body) {
     toName: to.name,
     ts: Date.now(),
     sign: cleanSign(body.sign),
+    photo: Boolean(shotFor(body.id)),
   });
   requests.splice(80);
   saveRequests();
@@ -9984,6 +10074,7 @@ function takeRequest(req) {
     applied: "",
     ts: Date.now(),
     sign: cleanSign(req.sign),
+    photo: Boolean(shotFor(req.id)),
   });
   requests.splice(40);
   saveRequests();
@@ -13082,6 +13173,11 @@ if ($("home-notes")) $("home-notes").addEventListener("click", openNotes);
 if ($("notes-back")) $("notes-back").addEventListener("click", () => setSide("notes-page", false));
 if ($("open-shots")) $("open-shots").addEventListener("click", openShots);
 if ($("shots-back")) $("shots-back").addEventListener("click", () => setSide("shots-page", false));
+if ($("shots-bin")) $("shots-bin").addEventListener("click", () => {
+  shotsBin = !shotsBin;
+  renderShots();
+});
+if ($("shot-delete")) $("shot-delete").addEventListener("click", () => deleteShot(shotViewId));
 if ($("shot-view-back")) $("shot-view-back").addEventListener("click", () => {
   shotViewId = "";
   setSide("shot-view", false);
