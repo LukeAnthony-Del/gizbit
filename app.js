@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.74.000";
+const VERSION = "2.74.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -902,12 +902,23 @@ function defaultLawBook() {
 
 function oldStarterLawBook(list) {
   if (!Array.isArray(list) || !list.length) return false;
-  return list.every((item) => item && OLD_STARTER_LAW_IDS.includes(item.id));
+  const names = new Set(list.map((item) => String(item && item.name || "")));
+  const hasNewLaws = ["Tax Evasion", "Assault", "Trespassing", "Criminal Damage", "Breaching Court Orders", "Environmental Offences"].every((name) => names.has(name));
+  if (hasNewLaws) return false;
+  return list.some((item) => item && (
+    OLD_STARTER_LAW_IDS.includes(item.id) ||
+    ["False signature", "Unpaid tax", "Disturbing the peace", "Theft", "Fraud"].includes(item.name)
+  ));
 }
 
 function upgradedLaws(list) {
   const cleaned = (Array.isArray(list) ? list : []).map(cleanLaw).filter(Boolean);
-  return oldStarterLawBook(cleaned) ? defaultLawBook() : cleaned;
+  if (!oldStarterLawBook(cleaned)) return cleaned;
+  const custom = cleaned.filter((item) => !(
+    OLD_STARTER_LAW_IDS.includes(item.id) ||
+    ["Theft", "Fraud", "False signature", "Unpaid tax", "Disturbing the peace"].includes(item.name)
+  ));
+  return defaultLawBook().concat(custom).slice(0, 80);
 }
 
 function loadLaws() {
@@ -918,7 +929,9 @@ function loadLaws() {
   }
   const raw = loadList(LAWS);
   const cleaned = upgradedLaws(raw);
-  if (storedNeedsLawSave(raw) || oldStarterLawBook(raw)) localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
+  if (storedNeedsLawSave(raw) || oldStarterLawBook(raw) || JSON.stringify(cleaned) !== JSON.stringify(raw.map(cleanLaw).filter(Boolean))) {
+    localStorage.setItem(LAWS, JSON.stringify(cleaned.slice(0, 80)));
+  }
   return cleaned;
 }
 
