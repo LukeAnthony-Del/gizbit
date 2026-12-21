@@ -297,6 +297,13 @@
             <table id="asset-stats" class="facts-table"></table>
             <button type="button" id="view-assets" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all assets</button>
           </div>
+          <div id="gov-order" hidden>
+            <p class="gov-kicker">Orders issued</p>
+            <p id="order-count" class="gov-figure">0</p>
+            <table id="order-stats" class="facts-table"></table>
+            <button type="button" id="view-charges" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all charges</button>
+            <button type="button" id="edit-order-law" class="btn"><span class="doc-icon" aria-hidden="true"></span>Edit The Judicial Order</button>
+          </div>
         </section>
       </main>
 
@@ -304,6 +311,7 @@
       <button type="button" id="start-session" class="btn fab" aria-label="Start session" hidden>+</button>
       <button type="button" id="spend-add" class="btn fab" aria-label="New government expense" hidden>+</button>
       <button type="button" id="list-asset" class="btn fab" aria-label="List asset" hidden>+</button>
+      <button type="button" id="order-add" class="btn fab" aria-label="New judicial order" hidden>+</button>
       <button type="button" id="add-account" class="btn fab" aria-label="Add account">+</button>
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
@@ -315,6 +323,9 @@
         </button>
         <button type="button" id="gov-tab-assets" role="tab" aria-selected="false" aria-label="Assets">
           <span class="gov-mark gov-safe" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="gov-tab-order" role="tab" aria-selected="false" aria-label="Judicial Order">
+          <span class="gov-mark gov-law" aria-hidden="true"></span>
         </button>
       </div>
       <nav class="tabs" role="tablist" aria-label="Sections">
@@ -928,6 +939,91 @@
         <canvas id="spend-view-sign-pad" class="sign-view" hidden></canvas>
       </div>
     </section>
+    <section id="order-new" class="archive above" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="order-new-back" class="archive-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1>New judicial order</h1>
+      </div>
+      <div class="archive-body">
+        <div class="field"><span>Account</span><div id="order-account" class="picker" data-value=""></div></div>
+        <div class="field"><span>Charge</span><div id="order-charge" class="picker" data-value=""></div></div>
+        <button type="button" id="order-add-charge" class="btn">Add charge</button>
+        <div id="order-charge-list" class="order-charge-list"></div>
+        <p class="field"><span>Time served</span><strong id="order-time">0 days</strong></p>
+        <p class="field"><span>Fine</span><strong id="order-fine">0 ₲</strong></p>
+        <p id="order-error" class="error" role="status"></p>
+        <button type="button" id="order-confirm" class="btn">Confirm</button>
+      </div>
+    </section>
+    <section id="order-archive" class="archive" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="order-archive-back" class="archive-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <div class="archive-title-row">
+          <h1>Charges</h1>
+          <button type="button" id="order-archive-bin" class="head-bin" aria-label="Delete charges">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="archive-body">
+        <p id="order-archive-empty" class="empty">No judicial orders yet.</p>
+        <div id="order-archive-list" class="tax-files"></div>
+      </div>
+    </section>
+    <section id="order-view" class="archive above" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="order-view-back" class="archive-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <h1 id="order-view-name">Judicial order</h1>
+      </div>
+      <div class="archive-body">
+        <table class="facts-table play-table" id="order-view-table"></table>
+      </div>
+    </section>
+    <section id="order-law" class="archive" aria-hidden="true">
+      <div class="archive-head">
+        <button type="button" id="order-law-back" class="archive-back">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Back
+        </button>
+        <div class="archive-title-row">
+          <h1>The Judicial Order</h1>
+          <button type="button" id="order-law-bin" class="head-bin" aria-label="Delete crimes">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="archive-body">
+        <p id="order-law-empty" class="empty">No crimes are written in the Judicial Order yet.</p>
+        <div id="order-law-list" class="tax-files"></div>
+        <label class="field"><span>Crime</span><input id="law-name" maxlength="40" autocomplete="off" /></label>
+        <label class="field"><span>Fine</span><input id="law-fine" inputmode="numeric" autocomplete="off" placeholder="0 if there is no fine" /></label>
+        <label class="field"><span>Time served (days)</span><input id="law-days" inputmode="numeric" autocomplete="off" placeholder="0 if there is no time" /></label>
+        <p id="law-error" class="error" role="status"></p>
+        <button type="button" id="law-save" class="btn">Save crime</button>
+        <button type="button" id="law-clear" class="btn ghost">New crime</button>
+      </div>
+    </section>
     </div>
 
     <div id="sheet" class="sheet" hidden>
@@ -1324,9 +1420,11 @@
           var start = document.getElementById("start-session");
           var spend = document.getElementById("spend-add");
           var listAsset = document.getElementById("list-asset");
+          var orderAdd = document.getElementById("order-add");
           if (start) start.hidden = name !== "sessions";
           if (spend) spend.hidden = name !== "government";
           if (listAsset) listAsset.hidden = true;
+          if (orderAdd) orderAdd.hidden = true;
           var wantGov = name === "government";
           if (document.body.classList.contains("gov-theme") !== wantGov) {
             document.body.classList.add("theme-fading");

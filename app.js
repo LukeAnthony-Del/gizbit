@@ -19,6 +19,8 @@ const ASSET_BUYS = "gizbit-asset-buys";
 const PLAYS = "gizbit-gaming";
 const SPENDS = "gizbit-spends";
 const SPEND_CATS_KEY = "gizbit-spend-cats";
+const LAWS = "gizbit-laws";
+const ORDERS = "gizbit-orders";
 const DEFAULT_SPEND_CATS = [];
 const SEEN_DEBTS = "gizbit-seen-debts";
 const LOANS = "gizbit-loans";
@@ -33,7 +35,7 @@ const MAX = 10n ** 18n;
 const BILLION = 1000000000n;
 const MIRROR_KEYS = [
   STORAGE, ACTIVITY, REQUESTS, PASSNOTES, TAXES, USUAL, SESSIONS, SESSION, SESSION_GONE,
-  INTEREST, NOTES, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, SEEN_DEBTS,
+  INTEREST, NOTES, LISTED, ASSET_BUYS, PLAYS, SPENDS, SPEND_CATS_KEY, LAWS, ORDERS, SEEN_DEBTS,
   LOANS, CONTRACTS, TERM_LOCK, SEEN, CURSOR, PAIR_KEY,
 ];
 // The Firebase pair. It goes into backups, but "Delete everything" keeps it so the Terminal still hears the reset.
@@ -56,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.69.000";
+const VERSION = "2.70.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -349,7 +351,21 @@ const assets = loadList(LISTED);
 const assetBuys = loadList(ASSET_BUYS);
 const plays = loadList(PLAYS);
 const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
+const DEFAULT_LAWS = [
+  { id: "law-theft", name: "Theft", fine: "100000000000", days: 7 },
+  { id: "law-fraud", name: "Fraud", fine: "250000000000", days: 14 },
+  { id: "law-signature", name: "False signature", fine: "50000000000", days: 3 },
+  { id: "law-tax", name: "Unpaid tax", fine: "100000000000", days: 0 },
+  { id: "law-peace", name: "Disturbing the peace", fine: "25000000000", days: 1 },
+];
+const laws = loadLaws();
+const orders = loadOrders();
 let govPane = "dash";
+let orderBin = false;
+let lawBin = false;
+let lawEditId = "";
+let orderOpenId = "";
+let orderCharges = [];
 let spendBin = false;
 let assetBin = false;
 let assetEdit = false;
@@ -697,6 +713,57 @@ function cleanReasons(value) {
     if (text) reasons[id] = text;
   });
   return reasons;
+}
+
+function cleanLaw(item) {
+  if (!item || typeof item.id !== "string" || !item.id) return null;
+  const name = String(item.name || "").trim().slice(0, 40);
+  if (!name) return null;
+  const fine = moneyText(item.fine, false) || "0";
+  const days = Math.max(0, Math.min(3650, Math.round(Number(item.days) || 0)));
+  return { id: item.id.slice(0, 40), name, fine, days };
+}
+
+function loadLaws() {
+  if (localStorage.getItem(LAWS) == null) {
+    const seeded = DEFAULT_LAWS.map((item) => ({ ...item }));
+    localStorage.setItem(LAWS, JSON.stringify(seeded));
+    return seeded;
+  }
+  return loadList(LAWS).map(cleanLaw).filter(Boolean);
+}
+
+function cleanOrder(item) {
+  if (!item || typeof item.id !== "string" || !/^[\w-]{8,}$/.test(item.id)) return null;
+  const accountId = typeof item.accountId === "string" ? item.accountId : "";
+  const accountName = String(item.accountName || "").trim().slice(0, 40);
+  const charges = Array.isArray(item.charges) ? item.charges.map((row) => {
+    const name = String(row?.name || "").trim().slice(0, 40);
+    if (!name) return null;
+    return {
+      lawId: typeof row.lawId === "string" ? row.lawId.slice(0, 40) : "",
+      name,
+      fine: moneyText(row.fine, false) || "0",
+      days: Math.max(0, Math.min(3650, Math.round(Number(row.days) || 0))),
+    };
+  }).filter(Boolean) : [];
+  if (!accountId || !accountName || !charges.length) return null;
+  const fine = charges.reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n).toString();
+  const days = charges.reduce((sum, row) => sum + row.days, 0);
+  return {
+    id: item.id,
+    accountId,
+    accountName,
+    charges,
+    fine,
+    days,
+    ts: Number(item.ts) || Date.now(),
+    session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
+  };
+}
+
+function loadOrders() {
+  return loadList(ORDERS).map(cleanOrder).filter(Boolean);
 }
 
 function loadList(key) {
@@ -2610,6 +2677,8 @@ function paintFabs() {
   if (spend) spend.hidden = !govOn || govPane !== "dash";
   const listAsset = $("list-asset");
   if (listAsset) listAsset.hidden = !govOn || govPane !== "assets";
+  const orderAdd = $("order-add");
+  if (orderAdd) orderAdd.hidden = !govOn || govPane !== "order";
   const add = $("add-account");
   if (add) add.hidden = !Boolean($("balances")?.classList.contains("is-active"));
 }
@@ -4626,6 +4695,21 @@ function saveSpends() {
   mirrorData();
 }
 
+function saveLaws() {
+  localStorage.setItem(LAWS, JSON.stringify(laws.slice(0, 80)));
+  mirrorData();
+}
+
+function saveOrders() {
+  localStorage.setItem(ORDERS, JSON.stringify(orders.slice(0, 80)));
+  mirrorData();
+}
+
+function formatDays(days) {
+  const count = Math.max(0, Math.round(Number(days) || 0));
+  return `${count} day${count === 1 ? "" : "s"}`;
+}
+
 function saleAmount(value) {
   try {
     const amount = BigInt(value || "0");
@@ -4675,7 +4759,7 @@ function formatFunds(amount) {
 }
 
 function paintGovPane() {
-  const names = { dash: "Funds", taxes: "Taxes", assets: "Assets" };
+  const names = { dash: "Funds", taxes: "Taxes", assets: "Assets", order: "Judicial Order" };
   const pane = names[govPane] ? govPane : "dash";
   govPane = pane;
   const head = $("gov-subhead");
@@ -4686,6 +4770,7 @@ function paintGovPane() {
     ["dash", "gov-dash", "gov-tab-dash"],
     ["taxes", "gov-taxes", "gov-tab-taxes"],
     ["assets", "gov-assets", "gov-tab-assets"],
+    ["order", "gov-order", "gov-tab-order"],
   ].forEach(([key, pageId, tabId]) => {
     const page = $(pageId);
     const tab = $(tabId);
@@ -7848,10 +7933,328 @@ function fillTaxSheet() {
   paintReviewChrome();
 }
 
+function orderTotals(charges) {
+  const fine = (charges || []).reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n);
+  const days = (charges || []).reduce((sum, row) => sum + (Number(row.days) || 0), 0);
+  return { fine, days };
+}
+
+function paintOrderTotals() {
+  const totals = orderTotals(orderCharges);
+  if ($("order-time")) $("order-time").textContent = formatDays(totals.days);
+  if ($("order-fine")) $("order-fine").textContent = `${formatAmount(totals.fine.toString())} ₲`;
+}
+
+function fillOrderAccountPicker() {
+  const root = $("order-account");
+  if (!root) return;
+  const options = [{ value: "", label: "Choose an account" }];
+  state.accounts.forEach((account) => options.push({ value: account.id, label: account.name }));
+  const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
+  mountPicker(root, options, value, (picked) => {
+    root.dataset.value = picked;
+  });
+}
+
+function fillOrderChargePicker() {
+  const root = $("order-charge");
+  if (!root) return;
+  const options = [{ value: "", label: laws.length ? "Choose a charge" : "No crimes in the Judicial Order" }];
+  laws.forEach((law) => {
+    options.push({
+      value: law.id,
+      label: `${law.name} · ${formatAmount(law.fine)} ₲ · ${formatDays(law.days)}`,
+    });
+  });
+  const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
+  mountPicker(root, options, value, (picked) => {
+    root.dataset.value = picked;
+  });
+}
+
+function renderOrderChargeList() {
+  const list = $("order-charge-list");
+  if (!list) return;
+  list.replaceChildren();
+  orderCharges.forEach((charge, index) => {
+    const row = document.createElement("div");
+    row.className = "order-charge";
+    const text = document.createElement("span");
+    text.textContent = `${charge.name} · ${formatAmount(charge.fine)} ₲ · ${formatDays(charge.days)}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${charge.name}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      orderCharges.splice(index, 1);
+      renderOrderChargeList();
+      paintOrderTotals();
+    });
+    row.append(text, remove);
+    list.append(row);
+  });
+}
+
+function openOrderForm() {
+  orderCharges = [];
+  if ($("order-account")) $("order-account").dataset.value = "";
+  if ($("order-charge")) $("order-charge").dataset.value = "";
+  if ($("order-error")) $("order-error").textContent = "";
+  fillOrderAccountPicker();
+  fillOrderChargePicker();
+  renderOrderChargeList();
+  paintOrderTotals();
+  setSide("order-new", true);
+}
+
+function addOrderCharge() {
+  const error = $("order-error");
+  if (error) error.textContent = "";
+  const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
+  if (!law) {
+    if (error) error.textContent = "Choose a charge.";
+    return;
+  }
+  orderCharges.push({ lawId: law.id, name: law.name, fine: law.fine, days: law.days });
+  if ($("order-charge")) $("order-charge").dataset.value = "";
+  fillOrderChargePicker();
+  renderOrderChargeList();
+  paintOrderTotals();
+}
+
+function confirmOrder() {
+  const error = $("order-error");
+  if (!error) return;
+  error.textContent = "";
+  const account = state.accounts.find((item) => item.id === ($("order-account")?.dataset.value || ""));
+  if (!account) {
+    error.textContent = "Choose an account.";
+    return;
+  }
+  if (!orderCharges.length) {
+    error.textContent = "Add at least one charge.";
+    return;
+  }
+  const totals = orderTotals(orderCharges);
+  orders.unshift({
+    id: uid(),
+    accountId: account.id,
+    accountName: account.name,
+    charges: orderCharges.map((row) => ({ ...row })),
+    fine: totals.fine.toString(),
+    days: totals.days,
+    ts: Date.now(),
+    session: currentSessionLabel(),
+  });
+  orders.splice(80);
+  saveOrders();
+  setSide("order-new", false);
+  renderGovernment();
+}
+
+function renderJudicial() {
+  const count = $("order-count");
+  if (count) count.textContent = String(orders.length);
+  const fines = orders.reduce((sum, item) => sum + BigInt(item.fine || "0"), 0n);
+  const days = orders.reduce((sum, item) => sum + (Number(item.days) || 0), 0);
+  fillFacts($("order-stats"), [
+    ["Crimes in the Judicial Order", String(laws.length)],
+    ["Total fines", `${formatAmount(fines.toString())} ₲`],
+    ["Total time served", formatDays(days)],
+  ]);
+}
+
+function renderOrderArchive() {
+  const list = $("order-archive-list");
+  const empty = $("order-archive-empty");
+  if (!list || !empty) return;
+  list.classList.toggle("is-bin", orderBin);
+  const bin = $("order-archive-bin");
+  if (bin) bin.classList.toggle("is-on", orderBin);
+  list.replaceChildren();
+  const ordered = orders.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  empty.hidden = ordered.length > 0;
+  ordered.forEach((item) => {
+    const swipe = document.createElement("div");
+    swipe.className = "swipe tax-swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "swipe-trash";
+    trash.setAttribute("aria-label", `Delete ${item.accountName}`);
+    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    trash.addEventListener("click", () => deleteOrder(item.id));
+    actions.append(trash);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "spend-row";
+    const who = document.createElement("span");
+    who.textContent = item.accountName;
+    const when = document.createElement("span");
+    when.textContent = `${item.charges.map((row) => row.name).join(", ")} · ${sessionDateLong(item.ts || Date.now())}`;
+    const money = document.createElement("strong");
+    money.textContent = `${formatAmount(item.fine)} ₲`;
+    open.append(who, when, money);
+    open.addEventListener("click", () => {
+      if (orderBin) return;
+      openOrder(item.id);
+    });
+    swipe.append(actions, open);
+    list.append(swipe);
+  });
+}
+
+function openOrder(id) {
+  const item = orders.find((entry) => entry.id === id);
+  const table = $("order-view-table");
+  const title = $("order-view-name");
+  if (!item || !table) return;
+  orderOpenId = id;
+  if (title) title.textContent = item.accountName;
+  table.classList.add("facts-table");
+  table.replaceChildren();
+  const rows = [
+    ["Account", item.accountName],
+    ["Charges", item.charges.map((row) => row.name).join(", ")],
+    ["Time served", formatDays(item.days)],
+    ["Fine", `${formatAmount(item.fine)} ₲`],
+    ["Date", sessionDateLong(item.ts)],
+    ["Time", sessionClockTime(item.ts)],
+    ["Session", item.session],
+  ];
+  item.charges.forEach((charge, index) => {
+    rows.splice(2 + index, 0, [`Charge ${index + 1}`, `${charge.name} · ${formatAmount(charge.fine)} ₲ · ${formatDays(charge.days)}`]);
+  });
+  rows.forEach(([label, value]) => table.append(factsRow(label, value)));
+  setSide("order-view", true);
+}
+
+function deleteOrder(id) {
+  const index = orders.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  orders.splice(index, 1);
+  saveOrders();
+  if (orderOpenId === id) {
+    orderOpenId = "";
+    setSide("order-view", false);
+  }
+  renderGovernment();
+}
+
+function clearLawForm() {
+  lawEditId = "";
+  if ($("law-name")) $("law-name").value = "";
+  if ($("law-fine")) $("law-fine").value = "";
+  if ($("law-days")) $("law-days").value = "";
+  if ($("law-error")) $("law-error").textContent = "";
+}
+
+function editLaw(id) {
+  const law = laws.find((item) => item.id === id);
+  if (!law) return;
+  lawEditId = id;
+  if ($("law-name")) $("law-name").value = law.name;
+  if ($("law-fine")) $("law-fine").value = law.fine === "0" ? "0" : formatFull(law.fine);
+  if ($("law-days")) $("law-days").value = String(law.days);
+  if ($("law-error")) $("law-error").textContent = "";
+}
+
+function saveLaw() {
+  const error = $("law-error");
+  if (!error) return;
+  error.textContent = "";
+  const name = String($("law-name")?.value || "").trim().slice(0, 40);
+  const fineRaw = String($("law-fine")?.value || "").trim();
+  const daysRaw = String($("law-days")?.value || "").trim();
+  if (!name) {
+    error.textContent = "Enter the crime.";
+    return;
+  }
+  const fine = fineRaw === "" || fineRaw === "0" ? "0" : parseAmount(fineRaw);
+  if (fine == null) {
+    error.textContent = "Enter the fine, or 0 if there is no fine.";
+    return;
+  }
+  if (daysRaw && !/^\d+$/.test(daysRaw)) {
+    error.textContent = "Enter the time served in whole days, or 0 if there is no time.";
+    return;
+  }
+  const days = daysRaw ? Math.min(3650, Number(daysRaw)) : 0;
+  if (fine === "0" && days <= 0) {
+    error.textContent = "Enter a fine, time served, or both.";
+    return;
+  }
+  const existing = laws.find((item) => item.id === lawEditId);
+  if (existing) {
+    existing.name = name;
+    existing.fine = fine;
+    existing.days = days;
+  } else {
+    laws.push({ id: uid(), name, fine, days });
+  }
+  laws.splice(80);
+  saveLaws();
+  clearLawForm();
+  renderGovernment();
+}
+
+function deleteLaw(id) {
+  const index = laws.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  laws.splice(index, 1);
+  saveLaws();
+  if (lawEditId === id) clearLawForm();
+  renderGovernment();
+}
+
+function renderLawBook() {
+  const list = $("order-law-list");
+  const empty = $("order-law-empty");
+  if (!list || !empty) return;
+  list.classList.toggle("is-bin", lawBin);
+  const bin = $("order-law-bin");
+  if (bin) bin.classList.toggle("is-on", lawBin);
+  list.replaceChildren();
+  empty.hidden = laws.length > 0;
+  laws.forEach((law) => {
+    const swipe = document.createElement("div");
+    swipe.className = "swipe tax-swipe";
+    const actions = document.createElement("div");
+    actions.className = "swipe-actions one";
+    const trash = document.createElement("button");
+    trash.type = "button";
+    trash.className = "swipe-trash";
+    trash.setAttribute("aria-label", `Delete ${law.name}`);
+    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    trash.addEventListener("click", () => deleteLaw(law.id));
+    actions.append(trash);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "spend-row";
+    const who = document.createElement("span");
+    who.textContent = law.name;
+    const when = document.createElement("span");
+    when.textContent = `${formatAmount(law.fine)} ₲ · ${formatDays(law.days)}`;
+    const money = document.createElement("strong");
+    money.textContent = "Edit";
+    open.append(who, when, money);
+    open.addEventListener("click", () => {
+      if (lawBin) return;
+      editLaw(law.id);
+    });
+    swipe.append(actions, open);
+    list.append(swipe);
+  });
+}
+
 function renderGovernment() {
   renderFunds();
   renderGovAssets();
   renderAssetsArchive();
+  renderJudicial();
+  renderOrderArchive();
+  renderLawBook();
   const collected = $("tax-collected");
   if (collected) collected.textContent = `${formatAmount(taxCollected().toString())} ₲`;
   const sessionLabel = sessionLive || sessions.length ? currentSessionLabel() : "";
@@ -8592,6 +8995,8 @@ function syncListsFromStorage() {
     [taxes, TAXES],
     [sessions, SESSIONS],
     [spends, SPENDS],
+    [laws, LAWS],
+    [orders, ORDERS],
     [activity, ACTIVITY],
     [loans, LOANS],
     [contracts, CONTRACTS],
@@ -8624,6 +9029,8 @@ function archivePayload() {
     plays: plays.slice(0, 40),
     taxes: taxes.slice(0, 80),
     spends: spends.slice(0, 80),
+    laws: laws.slice(0, 80),
+    orders: orders.slice(0, 80),
     requests: requests.slice(0, 40),
     activity: activity.slice(0, 80),
     loans: loans.slice(0, 40),
@@ -8635,7 +9042,7 @@ function archivePayload() {
 
 function archiveListCount(bag) {
   if (!bag || typeof bag !== "object") return 0;
-  return ["sessions", "plays", "taxes", "spends", "requests", "activity", "loans", "contracts", "assets", "assetBuys"]
+  return ["sessions", "plays", "taxes", "spends", "laws", "orders", "requests", "activity", "loans", "contracts", "assets", "assetBuys"]
     .reduce((sum, key) => sum + (Array.isArray(bag[key]) ? bag[key].length : 0), 0)
     + (bag.sessionLive ? 1 : 0);
 }
@@ -8645,6 +9052,8 @@ const LIST_STORE = {
   plays: PLAYS,
   taxes: TAXES,
   spends: SPENDS,
+  laws: LAWS,
+  orders: ORDERS,
   requests: REQUESTS,
   activity: ACTIVITY,
   loans: LOANS,
@@ -8663,7 +9072,7 @@ function keepArchiveList(previous, next, key) {
 
 function mergeArchive(previous, next) {
   const bag = { v: 1, kind: "archive", ts: Date.now() };
-  ["sessions", "plays", "taxes", "spends", "requests", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
+  ["sessions", "plays", "taxes", "spends", "laws", "orders", "requests", "activity", "loans", "contracts", "assets", "assetBuys"].forEach((key) => {
     bag[key] = keepArchiveList(previous, next, key);
   });
   const nextLive = liveSessionAllowed(next && next.sessionLive) ? next.sessionLive : null;
@@ -8684,6 +9093,8 @@ function applyArchive(bag) {
   if (fillEmptyList(plays, bag.plays, PLAYS, 40)) changed = true;
   if (fillEmptyList(taxes, bag.taxes, TAXES, 80)) changed = true;
   if (fillEmptyList(spends, bag.spends, SPENDS, 80)) changed = true;
+  if (fillEmptyList(laws, (bag.laws || []).map(cleanLaw).filter(Boolean), LAWS, 80)) changed = true;
+  if (fillEmptyList(orders, (bag.orders || []).map(cleanOrder).filter(Boolean), ORDERS, 80)) changed = true;
   if (fillEmptyList(requests, bag.requests, REQUESTS, 40)) changed = true;
   if (fillEmptyList(activity, bag.activity, ACTIVITY, 40)) changed = true;
   if (fillEmptyList(loans, bag.loans, LOANS, 40)) changed = true;
@@ -8806,6 +9217,8 @@ function bankPayload() {
     sessions: withoutGoneSessions(sessions).slice(0, 40),
     sessionLive: liveSessionAllowed(sessionLive) ? sessionLive : null,
     spends: spends.slice(0, 80),
+    laws: laws.slice(0, 80),
+    orders: orders.slice(0, 80),
     activity: activity.slice(0, 40),
     loans: loans.slice(0, 40),
     contracts: contracts.slice(0, 40),
@@ -8863,6 +9276,10 @@ function mergeMissingBankLists(bag) {
     takeBankList(spends, bag.spends, SPENDS, 80);
     changed = true;
   }
+  if (!orders.length && Array.isArray(bag.orders) && bag.orders.length) {
+    takeBankList(orders, bag.orders.map(cleanOrder).filter(Boolean), ORDERS, 80);
+    changed = true;
+  }
   return changed;
 }
 
@@ -8887,6 +9304,12 @@ function applyServerBank(text, rev, ts) {
     if (Array.isArray(bag.taxes) && bag.taxes.length) takeBankList(taxes, bag.taxes, TAXES, 80);
     if (localStorage.getItem(SESSIONS) !== "[]" && Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40);
     if (Array.isArray(bag.spends) && bag.spends.length) takeBankList(spends, bag.spends, SPENDS, 80);
+    if (Array.isArray(bag.laws) && bag.laws.length) {
+      takeBankList(laws, bag.laws.map(cleanLaw).filter(Boolean), LAWS, 80);
+    }
+    if (Array.isArray(bag.orders) && bag.orders.length) {
+      takeBankList(orders, bag.orders.map(cleanOrder).filter(Boolean), ORDERS, 80);
+    }
     if (Array.isArray(bag.activity) && bag.activity.length) takeBankList(activity, bag.activity, ACTIVITY, 40);
     if (Array.isArray(bag.loans) && bag.loans.length) takeBankList(loans, bag.loans, LOANS, 40);
     if (Array.isArray(bag.contracts) && bag.contracts.length) takeBankList(contracts, bag.contracts, CONTRACTS, 40);
@@ -10548,7 +10971,7 @@ try {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "account-page", "notes-page"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "order-archive", "order-new", "order-view", "order-law", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "account-page", "notes-page"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -10731,6 +11154,8 @@ function deleteEverything() {
   plays.splice(0, plays.length);
   spends.splice(0, spends.length);
   localStorage.removeItem(SPENDS);
+  laws.splice(0, laws.length, ...DEFAULT_LAWS.map((item) => ({ ...item })));
+  orders.splice(0, orders.length);
   loans.splice(0, loans.length);
   notes.splice(0, notes.length);
   localStorage.removeItem(NOTES);
@@ -10747,6 +11172,8 @@ function deleteEverything() {
   MIRROR_KEYS.forEach((key) => localStorage.removeItem(key));
   localStorage.removeItem(MIRROR);
   clearVaultSnapshot();
+  saveLaws();
+  saveOrders();
   saveAccounts();
   allowEmptyAccounts = false;
   saveRequests();
@@ -11012,7 +11439,7 @@ function openArchive(id) {
   setSide("play-sheet", false);
   // Use setSide so opening clears inert. Leaving inert on made Tax returns
   // look open while Back and every return card ignored taps.
-  ["tax-archive", "earnings", "assets-archive", "gaming-archive", "spend-archive"].forEach((name) => {
+  ["tax-archive", "earnings", "assets-archive", "gaming-archive", "spend-archive", "order-archive", "order-law"].forEach((name) => {
     setSide(name, name === id);
   });
 }
@@ -11031,7 +11458,7 @@ $("view-taxes").addEventListener("click", () => {
 function closeGovSheets() {
   spendOpenId = "";
   closeAssetSides();
-  ["spend-new", "spend-view", "asset-sheet"].forEach((id) => setSide(id, false));
+  ["spend-new", "spend-view", "order-new", "order-view", "asset-sheet"].forEach((id) => setSide(id, false));
 }
 if ($("gov-tab-dash")) $("gov-tab-dash").addEventListener("click", () => {
   buzz(12);
@@ -11104,6 +11531,43 @@ if ($("gov-tab-assets")) $("gov-tab-assets").addEventListener("click", () => {
   renderGovernment();
   $("main").scrollTop = 0;
 });
+if ($("gov-tab-order")) $("gov-tab-order").addEventListener("click", () => {
+  buzz(12);
+  govPane = "order";
+  closeGovSheets();
+  renderGovernment();
+  $("main").scrollTop = 0;
+});
+if ($("order-add")) $("order-add").addEventListener("click", openOrderForm);
+if ($("order-new-back")) $("order-new-back").addEventListener("click", () => setSide("order-new", false));
+if ($("order-add-charge")) $("order-add-charge").addEventListener("click", addOrderCharge);
+if ($("order-confirm")) $("order-confirm").addEventListener("click", confirmOrder);
+if ($("view-charges")) $("view-charges").addEventListener("click", () => {
+  renderGovernment();
+  openArchive("order-archive");
+});
+if ($("edit-order-law")) $("edit-order-law").addEventListener("click", () => {
+  clearLawForm();
+  renderGovernment();
+  openArchive("order-law");
+});
+if ($("order-archive-back")) $("order-archive-back").addEventListener("click", () => openArchive(""));
+if ($("order-law-back")) $("order-law-back").addEventListener("click", () => openArchive(""));
+if ($("order-view-back")) $("order-view-back").addEventListener("click", () => {
+  orderOpenId = "";
+  setSide("order-view", false);
+});
+if ($("order-archive-bin")) $("order-archive-bin").addEventListener("click", () => {
+  orderBin = !orderBin;
+  renderOrderArchive();
+});
+if ($("order-law-bin")) $("order-law-bin").addEventListener("click", () => {
+  lawBin = !lawBin;
+  renderLawBook();
+});
+if ($("law-save")) $("law-save").addEventListener("click", saveLaw);
+if ($("law-clear")) $("law-clear").addEventListener("click", clearLawForm);
+if ($("law-fine")) $("law-fine").addEventListener("input", () => placeGroupedCaret($("law-fine")));
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
   if (taxReviewStep) {

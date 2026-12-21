@@ -530,7 +530,7 @@ input, select {
 #gov-centre-tabs { display: none; }
 body.gov-theme #gov-centre-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   padding: 8px 12px;
   background: #2a2a2a;
@@ -571,6 +571,10 @@ body.gov-theme #gov-centre-tabs {
 .gov-safe {
   -webkit-mask-image: url("gov-safe.png");
   mask-image: url("gov-safe.png");
+}
+.gov-law {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M11 3h2v3.1A7 7 0 0 1 19 13v1h-2v-1a5 5 0 0 0-4-4.9V20h3v2H8v-2h3V8.1A5 5 0 0 0 7 13v1H5v-1a7 7 0 0 1 6-6.9V3zm-7 12 3 5H1l3-5zm16 0 3 5h-6l3-5z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M11 3h2v3.1A7 7 0 0 1 19 13v1h-2v-1a5 5 0 0 0-4-4.9V20h3v2H8v-2h3V8.1A5 5 0 0 0 7 13v1H5v-1a7 7 0 0 1 6-6.9V3zm-7 12 3 5H1l3-5zm16 0 3 5h-6l3-5z'/%3E%3C/svg%3E");
 }
 .gov-subhead-row {
   display: flex;
@@ -646,6 +650,7 @@ body.gov-theme #gov-centre-tabs {
 #gov-funds-key .tax-key tr { cursor: default; }
 #spend-add,
 #list-asset,
+#order-add,
 #add-account {
   position: fixed;
   z-index: 6;
@@ -665,6 +670,7 @@ body.gov-theme #gov-centre-tabs {
 }
 #spend-add:active,
 #list-asset:active,
+#order-add:active,
 #add-account:active {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
@@ -677,21 +683,38 @@ body.gov-theme #gov-centre-tabs {
 #spend-pad { touch-action: none; }
 #spend-new,
 #spend-view,
+#order-new,
+#order-view,
+#order-law,
 #asset-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
 #spend-new .archive-head,
 #spend-view .archive-head,
+#order-new .archive-head,
+#order-view .archive-head,
+#order-law .archive-head,
 #asset-sheet .archive-head { background: #2a2a2a; }
 #spend-new h1,
 #spend-view h1,
+#order-new h1,
+#order-view h1,
+#order-law h1,
 #asset-sheet h1,
 #spend-new .side-back,
 #spend-view .side-back,
+#order-new .side-back,
+#order-view .side-back,
+#order-law .side-back,
 #asset-sheet .side-back { color: #fff; }
 #spend-new .field,
 #spend-view .field,
+#order-new .field,
+#order-view .field,
+#order-law .field,
 #asset-sheet .field { color: #f4f4f4; }
 #spend-new input,
 #spend-new textarea,
+#order-new input,
+#order-law input,
 #asset-sheet input,
 #asset-sheet textarea {
   background: #161616;
@@ -700,9 +723,13 @@ body.gov-theme #gov-centre-tabs {
 }
 #spend-new .btn,
 #spend-view .btn,
+#order-new .btn,
+#order-law .btn,
 #asset-sheet .btn { background: #111; color: #fff; }
 #spend-new .btn.ghost,
 #spend-view .btn.ghost,
+#order-new .btn.ghost,
+#order-law .btn.ghost,
 #asset-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
 #spend-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
 .sign-block { display: grid; gap: 8px; margin-top: 8px; }
@@ -1643,9 +1670,37 @@ textarea {
 #gaming-tax-list .swipe-actions { display: none; }
 .tax-swipe { position: relative; overflow: hidden; border-radius: 14px; }
 #view-expenses,
-#view-assets { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+#view-assets,
+#view-charges,
+#edit-order-law { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
 body.gov-theme #view-expenses,
-body.gov-theme #view-assets { background: #111; color: #fff; }
+body.gov-theme #view-assets,
+body.gov-theme #view-charges,
+body.gov-theme #edit-order-law { background: #111; color: #fff; }
+#order-charge-list { display: grid; gap: 8px; margin: 12px 0; }
+.order-charge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #161616;
+}
+.order-charge button {
+  border: 0;
+  background: transparent;
+  color: #f4f4f4;
+  font-size: 22px;
+  line-height: 1;
+}
+#order-time, #order-fine { display: block; margin-top: 4px; font-size: 22px; }
+#order-archive-list.is-bin .spend-row { animation: none; transform: translateX(56px); }
+#order-archive-list.is-bin .swipe-actions { display: flex; }
+#order-archive-list .swipe-actions { display: none; }
+#order-law-list.is-bin .spend-row { animation: none; transform: translateX(56px); }
+#order-law-list.is-bin .swipe-actions { display: flex; }
+#order-law-list .swipe-actions { display: none; }
 #gov-funds-stats { margin-top: 8px; }
 .auction-picks { display: grid; gap: 8px; margin-bottom: 12px; }
 .auction-pick {
@@ -3034,41 +3089,66 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #asset-sheet.archive,
 #spend-new.archive,
 #spend-view.archive,
+#order-new.archive,
+#order-view.archive,
+#order-law.archive,
 #asset-sheet .archive-head,
 #spend-new .archive-head,
 #spend-view .archive-head,
+#order-new .archive-head,
+#order-view .archive-head,
+#order-law .archive-head,
 #asset-sheet .archive-body,
 #spend-new .archive-body,
-#spend-view .archive-body {
+#spend-view .archive-body,
+#order-new .archive-body,
+#order-view .archive-body,
+#order-law .archive-body {
   background: #2a2a2a;
   color: #f4f4f4;
 }
 #asset-sheet h1,
 #spend-new h1,
 #spend-view h1,
+#order-new h1,
+#order-view h1,
+#order-law h1,
 #asset-sheet .archive-back,
 #spend-new .archive-back,
 #spend-view .archive-back,
+#order-new .archive-back,
+#order-view .archive-back,
+#order-law .archive-back,
 #asset-sheet .field,
 #spend-new .field,
-#spend-view .field { color: #f4f4f4; }
+#spend-view .field,
+#order-new .field,
+#order-view .field,
+#order-law .field { color: #f4f4f4; }
 #asset-sheet input,
 #asset-sheet textarea,
 #spend-new input,
 #spend-new textarea,
 #spend-view input,
-#spend-view textarea {
+#spend-view textarea,
+#order-new input,
+#order-law input {
   background: #161616;
   color: #fff;
   border-color: #555;
 }
 #asset-sheet .btn,
 #spend-new .btn,
-#spend-view .btn { background: #111; color: #fff; }
+#spend-view .btn,
+#order-new .btn,
+#order-law .btn { background: #111; color: #fff; }
 #asset-sheet .btn.ghost,
 #spend-new .btn.ghost,
-#spend-view .btn.ghost { background: #3d3d3d; color: #fff; }
-#spend-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
+#spend-view .btn.ghost,
+#order-new .btn.ghost,
+#order-law .btn.ghost { background: #3d3d3d; color: #fff; }
+#spend-view .play-table td,
+#order-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
 
 /* Theme + motion polish */
 body,
