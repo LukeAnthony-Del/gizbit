@@ -651,6 +651,7 @@ body.gov-theme #gov-centre-tabs {
 #spend-add,
 #list-asset,
 #order-add,
+#law-add,
 #add-account {
   position: fixed;
   z-index: 6;
@@ -671,6 +672,7 @@ body.gov-theme #gov-centre-tabs {
 #spend-add:active,
 #list-asset:active,
 #order-add:active,
+#law-add:active,
 #add-account:active {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
@@ -686,30 +688,40 @@ body.gov-theme #gov-centre-tabs {
 #order-new,
 #order-view,
 #order-law,
+#law-view,
+#law-edit,
 #asset-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
 #spend-new .archive-head,
 #spend-view .archive-head,
 #order-new .archive-head,
 #order-view .archive-head,
 #order-law .archive-head,
+#law-view .archive-head,
+#law-edit .archive-head,
 #asset-sheet .archive-head { background: #2a2a2a; }
 #spend-new h1,
 #spend-view h1,
 #order-new h1,
 #order-view h1,
 #order-law h1,
+#law-view h1,
+#law-edit h1,
 #asset-sheet h1,
 #spend-new .side-back,
 #spend-view .side-back,
 #order-new .side-back,
 #order-view .side-back,
 #order-law .side-back,
+#law-view .side-back,
+#law-edit .side-back,
 #asset-sheet .side-back { color: #fff; }
 #spend-new .field,
 #spend-view .field,
 #order-new .field,
 #order-view .field,
 #order-law .field,
+#law-view .field,
+#law-edit .field,
 #asset-sheet .field { color: #f4f4f4; }
 #spend-new input,
 #spend-new textarea,
@@ -717,6 +729,8 @@ body.gov-theme #gov-centre-tabs {
 #order-new textarea,
 #order-law input,
 #order-law textarea,
+#law-edit input,
+#law-edit textarea,
 #asset-sheet input,
 #asset-sheet textarea {
   background: #161616;
@@ -727,11 +741,13 @@ body.gov-theme #gov-centre-tabs {
 #spend-view .btn,
 #order-new .btn,
 #order-law .btn,
+#law-edit .btn,
 #asset-sheet .btn { background: #111; color: #fff; }
 #spend-new .btn.ghost,
 #spend-view .btn.ghost,
 #order-new .btn.ghost,
 #order-law .btn.ghost,
+#law-edit .btn.ghost,
 #asset-sheet .btn.ghost { background: #3d3d3d; color: #fff; }
 #spend-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
 .sign-block { display: grid; gap: 8px; margin-top: 8px; }
@@ -1697,9 +1713,20 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
   line-height: 1;
 }
 #order-time, #order-fine, #order-comp { display: block; margin-top: 4px; font-size: 22px; }
-#order-note, #law-note { min-height: 160px; line-height: 1.4; }
-#order-law .law-tick { display: flex; align-items: center; gap: 10px; }
-#order-law input[type="checkbox"] {
+#order-note, .law-degree-note { min-height: 160px; line-height: 1.4; }
+#edit-order-law .btn-pen { flex: none; }
+.order-charge-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.order-charge .session-pen { width: 36px; height: 36px; color: #fff; }
+#law-view .session-pen,
+#order-view .session-pen { color: #fff; }
+.law-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.law-row span { min-width: 0; }
+.law-row strong { display: grid; justify-items: end; gap: 2px; text-align: right; font-size: 13px; line-height: 1.25; }
+.law-degree { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 14px; background: #161616; }
+.law-degree-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.law-degree-view { display: grid; gap: 10px; }
+#law-edit .law-tick { display: flex; align-items: center; gap: 10px; }
+#law-edit input[type="checkbox"] {
   width: 22px;
   height: 22px;
   min-height: 0;
@@ -3108,18 +3135,24 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #order-new.archive,
 #order-view.archive,
 #order-law.archive,
+#law-view.archive,
+#law-edit.archive,
 #asset-sheet .archive-head,
 #spend-new .archive-head,
 #spend-view .archive-head,
 #order-new .archive-head,
 #order-view .archive-head,
 #order-law .archive-head,
+#law-view .archive-head,
+#law-edit .archive-head,
 #asset-sheet .archive-body,
 #spend-new .archive-body,
 #spend-view .archive-body,
 #order-new .archive-body,
 #order-view .archive-body,
-#order-law .archive-body {
+#order-law .archive-body,
+#law-view .archive-body,
+#law-edit .archive-body {
   background: #2a2a2a;
   color: #f4f4f4;
 }
@@ -3129,18 +3162,24 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #order-new h1,
 #order-view h1,
 #order-law h1,
+#law-view h1,
+#law-edit h1,
 #asset-sheet .archive-back,
 #spend-new .archive-back,
 #spend-view .archive-back,
 #order-new .archive-back,
 #order-view .archive-back,
 #order-law .archive-back,
+#law-view .archive-back,
+#law-edit .archive-back,
 #asset-sheet .field,
 #spend-new .field,
 #spend-view .field,
 #order-new .field,
 #order-view .field,
-#order-law .field { color: #f4f4f4; }
+#order-law .field,
+#law-view .field,
+#law-edit .field { color: #f4f4f4; }
 #asset-sheet input,
 #asset-sheet textarea,
 #spend-new input,
@@ -3150,7 +3189,9 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #order-new input,
 #order-new textarea,
 #order-law input,
-#order-law textarea {
+#order-law textarea,
+#law-edit input,
+#law-edit textarea {
   background: #161616;
   color: #fff;
   border-color: #555;
@@ -3159,14 +3200,17 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #spend-new .btn,
 #spend-view .btn,
 #order-new .btn,
-#order-law .btn { background: #111; color: #fff; }
+#order-law .btn,
+#law-edit .btn { background: #111; color: #fff; }
 #asset-sheet .btn.ghost,
 #spend-new .btn.ghost,
 #spend-view .btn.ghost,
 #order-new .btn.ghost,
-#order-law .btn.ghost { background: #3d3d3d; color: #fff; }
+#order-law .btn.ghost,
+#law-edit .btn.ghost { background: #3d3d3d; color: #fff; }
 #spend-view .play-table td,
-#order-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
+#order-view .play-table td,
+#law-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
 
 /* Theme + motion polish */
 body,

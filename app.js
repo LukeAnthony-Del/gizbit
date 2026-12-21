@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.72.001";
+const VERSION = "2.73.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -354,11 +354,11 @@ const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
 const MAX_SERVED_DAYS = 3650;
 const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const DEFAULT_LAWS = [
-  { id: "law-theft", name: "Theft", fine: "100000000000", minutes: 10080, compensate: false },
-  { id: "law-fraud", name: "Fraud", fine: "250000000000", minutes: 20160, compensate: false },
-  { id: "law-signature", name: "False signature", fine: "50000000000", minutes: 4320, compensate: false },
-  { id: "law-tax", name: "Unpaid tax", fine: "100000000000", minutes: 0, compensate: false },
-  { id: "law-peace", name: "Disturbing the peace", fine: "25000000000", minutes: 1440, compensate: false },
+  { id: "law-theft", name: "Theft", compensate: false, updated: 0, degrees: [{ id: "law-theft-d1", name: "Degree 1", note: "", fine: "100000000000", minutes: 10080 }] },
+  { id: "law-fraud", name: "Fraud", compensate: false, updated: 0, degrees: [{ id: "law-fraud-d1", name: "Degree 1", note: "", fine: "250000000000", minutes: 20160 }] },
+  { id: "law-signature", name: "False signature", compensate: false, updated: 0, degrees: [{ id: "law-signature-d1", name: "Degree 1", note: "", fine: "50000000000", minutes: 4320 }] },
+  { id: "law-tax", name: "Unpaid tax", compensate: false, updated: 0, degrees: [{ id: "law-tax-d1", name: "Degree 1", note: "", fine: "100000000000", minutes: 0 }] },
+  { id: "law-peace", name: "Disturbing the peace", compensate: false, updated: 0, degrees: [{ id: "law-peace-d1", name: "Degree 1", note: "", fine: "25000000000", minutes: 1440 }] },
 ];
 const laws = loadLaws();
 const orders = loadOrders();
@@ -366,8 +366,12 @@ let govPane = "dash";
 let orderBin = false;
 let lawBin = false;
 let lawEditId = "";
+let lawOpenId = "";
 let orderOpenId = "";
+let orderEditId = "";
+let orderChargeEdit = -1;
 let orderCharges = [];
+let lawDraftDegrees = [];
 let spendBin = false;
 let assetBin = false;
 let assetEdit = false;
@@ -730,10 +734,45 @@ function lawCompensates(item) {
   return (moneyText(item && item.compensation, false) || "0") !== "0";
 }
 
+function degreeName(index) {
+  return `Degree ${index + 1}`;
+}
+
+function cleanDegree(row, index) {
+  if (!row || typeof row !== "object") return null;
+  return {
+    id: typeof row.id === "string" && row.id ? row.id.slice(0, 40) : `degree-${index + 1}`,
+    name: String(row.name || degreeName(index)).trim().slice(0, 40) || degreeName(index),
+    note: String(row.note || "").trim().slice(0, 400),
+    fine: moneyText(row.fine, false) || "0",
+    minutes: servedMinutes(row),
+  };
+}
+
+function lawDegrees(law) {
+  return Array.isArray(law?.degrees) ? law.degrees : [];
+}
+
+function lawMaxFine(law) {
+  return lawDegrees(law).reduce((max, row) => {
+    const fine = BigInt(row.fine || "0");
+    return fine > max ? fine : max;
+  }, 0n).toString();
+}
+
+function lawMaxMinutes(law) {
+  return lawDegrees(law).reduce((max, row) => Math.max(max, Number(row.minutes) || 0), 0);
+}
+
+function findLawDegree(law, degreeId) {
+  const degrees = lawDegrees(law);
+  return degrees.find((row) => row.id === degreeId) || degrees[0] || null;
+}
+
 function storedNeedsLawSave(list) {
   return Array.isArray(list) && list.some((item) => {
     if (!item || typeof item !== "object") return false;
-    return item.days != null || item.minutes == null || typeof item.compensate !== "boolean" || item.compensation != null;
+    return !Array.isArray(item.degrees) || !item.degrees.length || item.days != null || item.fine != null || item.minutes != null || item.note != null || typeof item.compensate !== "boolean" || item.compensation != null;
   });
 }
 
@@ -749,11 +788,25 @@ function cleanLaw(item) {
   if (!item || typeof item.id !== "string" || !item.id) return null;
   const name = String(item.name || "").trim().slice(0, 40);
   if (!name) return null;
-  const fine = moneyText(item.fine, false) || "0";
-  const minutes = servedMinutes(item);
-  const note = String(item.note || "").trim().slice(0, 400);
-  const compensate = lawCompensates(item);
-  return { id: item.id.slice(0, 40), name, note, fine, minutes, compensate };
+  let degrees = Array.isArray(item.degrees) ? item.degrees.map((row, index) => cleanDegree(row, index)).filter(Boolean) : [];
+  if (!degrees.length) {
+    degrees = [cleanDegree({
+      id: `${item.id.slice(0, 36)}-d1`,
+      name: "Degree 1",
+      note: item.note,
+      fine: item.fine,
+      minutes: item.minutes,
+      days: item.days,
+    }, 0)].filter(Boolean);
+  }
+  if (!degrees.length) return null;
+  return {
+    id: item.id.slice(0, 40),
+    name,
+    compensate: lawCompensates(item),
+    updated: Number(item.updated) || 0,
+    degrees,
+  };
 }
 
 function loadLaws() {
@@ -777,7 +830,9 @@ function cleanOrder(item) {
     if (!name) return null;
     return {
       lawId: typeof row.lawId === "string" ? row.lawId.slice(0, 40) : "",
+      degreeId: typeof row.degreeId === "string" ? row.degreeId.slice(0, 40) : "",
       name,
+      degree: String(row.degree || "").trim().slice(0, 40),
       note: String(row.note || "").trim().slice(0, 400),
       fine: moneyText(row.fine, false) || "0",
       minutes: servedMinutes(row),
@@ -2721,7 +2776,11 @@ function paintFabs() {
   const listAsset = $("list-asset");
   if (listAsset) listAsset.hidden = !govOn || govPane !== "assets";
   const orderAdd = $("order-add");
-  if (orderAdd) orderAdd.hidden = !govOn || govPane !== "order";
+  const lawBookOpen = Boolean($("order-law")?.classList.contains("is-open"));
+  const lawEditOpen = Boolean($("law-edit")?.classList.contains("is-open") || $("law-view")?.classList.contains("is-open"));
+  if (orderAdd) orderAdd.hidden = !govOn || govPane !== "order" || lawBookOpen || lawEditOpen;
+  const lawAdd = $("law-add");
+  if (lawAdd) lawAdd.hidden = !lawBookOpen || lawEditOpen;
   const add = $("add-account");
   if (add) add.hidden = !Boolean($("balances")?.classList.contains("is-active"));
 }
@@ -7984,10 +8043,24 @@ function orderTotals(charges) {
 }
 
 function chargeLine(charge) {
-  const bits = [charge.name, `${formatAmount(charge.fine || "0")} ₲`, formatServed(charge.minutes)];
+  const bits = [charge.name];
+  if (charge.degree) bits.push(charge.degree);
+  bits.push(`${formatAmount(charge.fine || "0")} ₲`, formatServed(charge.minutes));
   if (charge.compensate) bits.push("Compensation");
   else if (BigInt(charge.compensation || "0") > 0n) bits.push(`Compensation ${formatAmount(charge.compensation)} ₲`);
   return bits.join(" · ");
+}
+
+function lawUpdatedText(law) {
+  if (!law?.updated) return "—";
+  return `${sessionDateLong(law.updated)} · ${sessionClockTime(law.updated)}`;
+}
+
+function lawDescriptionText(law) {
+  const degrees = lawDegrees(law);
+  if (!degrees.length) return "—";
+  if (degrees.length === 1) return degrees[0].note || "—";
+  return degrees.map((row) => `${row.name}: ${row.note || "—"}`).join(" · ");
 }
 
 function paintOrderTotals() {
@@ -8011,11 +8084,31 @@ function fillOrderAccountPicker() {
 function fillOrderChargePicker() {
   const root = $("order-charge");
   if (!root) return;
-  const options = [{ value: "", label: laws.length ? "Choose a charge" : "No crimes in the Judicial Order" }];
+  const options = [{ value: "", label: laws.length ? "Choose a crime" : "No crimes in the Judicial Order" }];
   laws.forEach((law) => {
     options.push({
       value: law.id,
-      label: chargeLine(law),
+      label: law.name,
+    });
+  });
+  const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
+  mountPicker(root, options, value, (picked) => {
+    root.dataset.value = picked;
+    if ($("order-degree")) $("order-degree").dataset.value = "";
+    fillOrderDegreePicker();
+    paintOrderCompField();
+  });
+}
+
+function fillOrderDegreePicker() {
+  const root = $("order-degree");
+  if (!root) return;
+  const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
+  const options = [{ value: "", label: law ? "Choose a degree" : "Choose a crime first" }];
+  lawDegrees(law).forEach((degree) => {
+    options.push({
+      value: degree.id,
+      label: `${degree.name} · ${formatAmount(degree.fine || "0")} ₲ · ${formatServed(degree.minutes)}`,
     });
   });
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
@@ -8034,6 +8127,24 @@ function paintOrderCompField() {
   if (input && !on) input.value = "";
 }
 
+function paintOrderChargeButtons() {
+  const adding = $("order-add-charge");
+  const saving = $("order-save-charge");
+  if (adding) adding.hidden = orderChargeEdit >= 0;
+  if (saving) saving.hidden = orderChargeEdit < 0;
+}
+
+function resetOrderChargeEditor() {
+  orderChargeEdit = -1;
+  if ($("order-charge")) $("order-charge").dataset.value = "";
+  if ($("order-degree")) $("order-degree").dataset.value = "";
+  if ($("order-comp-amount")) $("order-comp-amount").value = "";
+  fillOrderChargePicker();
+  fillOrderDegreePicker();
+  paintOrderCompField();
+  paintOrderChargeButtons();
+}
+
 function renderOrderChargeList() {
   const list = $("order-charge-list");
   if (!list) return;
@@ -8043,64 +8154,103 @@ function renderOrderChargeList() {
     row.className = "order-charge";
     const text = document.createElement("span");
     text.textContent = chargeLine(charge);
+    const tools = document.createElement("div");
+    tools.className = "order-charge-tools";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "session-pen";
+    edit.setAttribute("aria-label", `Edit ${charge.name}`);
+    edit.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+    edit.addEventListener("click", () => editOrderCharge(index));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${charge.name}`);
     remove.textContent = "×";
     remove.addEventListener("click", () => {
       orderCharges.splice(index, 1);
+      if (orderChargeEdit === index) resetOrderChargeEditor();
+      else if (orderChargeEdit > index) orderChargeEdit -= 1;
       renderOrderChargeList();
       paintOrderTotals();
     });
-    row.append(text, remove);
+    tools.append(edit, remove);
+    row.append(text, tools);
     list.append(row);
   });
 }
 
-function openOrderForm() {
-  orderCharges = [];
-  if ($("order-account")) $("order-account").dataset.value = "";
-  if ($("order-charge")) $("order-charge").dataset.value = "";
-  if ($("order-note")) $("order-note").value = "";
-  if ($("order-comp-amount")) $("order-comp-amount").value = "";
-  if ($("order-error")) $("order-error").textContent = "";
-  fillOrderAccountPicker();
-  fillOrderChargePicker();
-  paintOrderCompField();
-  renderOrderChargeList();
-  paintOrderTotals();
-  setSide("order-new", true);
-}
-
-function addOrderCharge() {
+function readOrderCharge() {
   const error = $("order-error");
-  if (error) error.textContent = "";
   const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
   if (!law) {
-    if (error) error.textContent = "Choose a charge.";
-    return;
+    if (error) error.textContent = "Choose a crime.";
+    return null;
+  }
+  const degree = findLawDegree(law, $("order-degree")?.dataset.value || "");
+  if (!degree || !($("order-degree")?.dataset.value)) {
+    if (error) error.textContent = "Choose a degree.";
+    return null;
   }
   let compensation = "0";
   if (law.compensate) {
     const raw = String($("order-comp-amount")?.value || "").trim();
     compensation = raw === "0" ? "0" : parseAmount(raw);
     if (compensation == null) {
-      if (error) error.textContent = "Enter the compensation for this charge.";
-      return;
+      if (error) error.textContent = "Enter the compensation owed.";
+      return null;
     }
   }
-  orderCharges.push({
+  return {
     lawId: law.id,
+    degreeId: degree.id,
     name: law.name,
-    note: law.note || "",
-    fine: law.fine,
-    minutes: law.minutes,
+    degree: degree.name,
+    note: degree.note || "",
+    fine: degree.fine,
+    minutes: degree.minutes,
     compensation,
-  });
-  if ($("order-charge")) $("order-charge").dataset.value = "";
-  if ($("order-comp-amount")) $("order-comp-amount").value = "";
+  };
+}
+
+function openOrderForm(id) {
+  const existing = id ? orders.find((item) => item.id === id) : null;
+  orderEditId = existing ? existing.id : "";
+  orderCharges = existing ? existing.charges.map((row) => ({ ...row })) : [];
+  orderChargeEdit = -1;
+  if ($("order-new-title")) $("order-new-title").textContent = existing ? "Edit judicial order" : "New judicial order";
+  if ($("order-account")) $("order-account").dataset.value = existing ? existing.accountId : "";
+  if ($("order-note")) $("order-note").value = existing ? existing.note || "" : "";
+  if ($("order-error")) $("order-error").textContent = "";
+  fillOrderAccountPicker();
+  resetOrderChargeEditor();
+  renderOrderChargeList();
+  paintOrderTotals();
+  setSide("order-view", false);
+  setSide("order-new", true);
+}
+
+function editOrderCharge(index) {
+  const charge = orderCharges[index];
+  if (!charge) return;
+  orderChargeEdit = index;
+  if ($("order-charge")) $("order-charge").dataset.value = charge.lawId || "";
   fillOrderChargePicker();
+  if ($("order-degree")) $("order-degree").dataset.value = charge.degreeId || "";
+  fillOrderDegreePicker();
+  if ($("order-comp-amount")) $("order-comp-amount").value = !charge.compensation || charge.compensation === "0" ? "" : formatFull(charge.compensation);
   paintOrderCompField();
+  paintOrderChargeButtons();
+  if ($("order-error")) $("order-error").textContent = "";
+}
+
+function addOrderCharge() {
+  const error = $("order-error");
+  if (error) error.textContent = "";
+  const charge = readOrderCharge();
+  if (!charge) return;
+  if (orderChargeEdit >= 0) orderCharges[orderChargeEdit] = charge;
+  else orderCharges.push(charge);
+  resetOrderChargeEditor();
   renderOrderChargeList();
   paintOrderTotals();
 }
@@ -8119,8 +8269,7 @@ function confirmOrder() {
     return;
   }
   const totals = orderTotals(orderCharges);
-  orders.unshift({
-    id: uid(),
+  const payload = {
     accountId: account.id,
     accountName: account.name,
     note: String($("order-note")?.value || "").trim().slice(0, 400),
@@ -8128,11 +8277,21 @@ function confirmOrder() {
     fine: totals.fine.toString(),
     minutes: totals.minutes,
     compensation: totals.compensation.toString(),
-    ts: Date.now(),
-    session: currentSessionLabel(),
-  });
-  orders.splice(80);
+  };
+  const existing = orders.find((item) => item.id === orderEditId);
+  if (existing) {
+    Object.assign(existing, payload);
+  } else {
+    orders.unshift({
+      id: uid(),
+      ...payload,
+      ts: Date.now(),
+      session: currentSessionLabel(),
+    });
+    orders.splice(80);
+  }
   saveOrders();
+  orderEditId = "";
   setSide("order-new", false);
   renderGovernment();
 }
@@ -8231,26 +8390,134 @@ function deleteOrder(id) {
   renderGovernment();
 }
 
-function clearLawForm() {
-  lawEditId = "";
-  if ($("law-name")) $("law-name").value = "";
-  if ($("law-note")) $("law-note").value = "";
-  if ($("law-fine")) $("law-fine").value = "";
-  if ($("law-minutes")) $("law-minutes").value = "";
-  if ($("law-comp")) $("law-comp").checked = false;
-  if ($("law-error")) $("law-error").textContent = "";
+function blankLawDegree() {
+  return { id: uid(), name: "", note: "", fine: "0", minutes: 0 };
 }
 
-function editLaw(id) {
-  const law = laws.find((item) => item.id === id);
-  if (!law) return;
-  lawEditId = id;
-  if ($("law-name")) $("law-name").value = law.name;
-  if ($("law-note")) $("law-note").value = law.note || "";
-  if ($("law-fine")) $("law-fine").value = law.fine === "0" ? "0" : formatFull(law.fine);
-  if ($("law-minutes")) $("law-minutes").value = String(law.minutes);
-  if ($("law-comp")) $("law-comp").checked = Boolean(law.compensate);
+function readLawDegreeDraft() {
+  return [...document.querySelectorAll("#law-degree-list .law-degree")].map((card, index) => ({
+    id: card.dataset.id || uid(),
+    name: degreeName(index),
+    note: String(card.querySelector(".law-degree-note")?.value || "").trim().slice(0, 400),
+    fineRaw: String(card.querySelector(".law-degree-fine")?.value || "").trim(),
+    minutesRaw: String(card.querySelector(".law-degree-minutes")?.value || "").trim(),
+  }));
+}
+
+function renderLawDegreeForm() {
+  const list = $("law-degree-list");
+  if (!list) return;
+  list.replaceChildren();
+  lawDraftDegrees.forEach((degree, index) => {
+    const card = document.createElement("div");
+    card.className = "law-degree";
+    card.dataset.id = degree.id;
+    const head = document.createElement("div");
+    head.className = "law-degree-head";
+    const title = document.createElement("strong");
+    title.textContent = degreeName(index);
+    head.append(title);
+    if (lawDraftDegrees.length > 1) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "pad-clear";
+      remove.setAttribute("aria-label", `Remove ${degreeName(index)}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", () => {
+        lawDraftDegrees = readLawDegreeDraft().filter((_, row) => row !== index).map((row) => ({
+          id: row.id,
+          name: row.name,
+          note: row.note,
+          fine: row.fineRaw === "" || row.fineRaw === "0" ? "0" : row.fineRaw,
+          minutes: /^\d+$/.test(row.minutesRaw) ? Number(row.minutesRaw) : 0,
+        }));
+        renderLawDegreeForm();
+      });
+      head.append(remove);
+    }
+    const note = document.createElement("label");
+    note.className = "field";
+    note.innerHTML = `<span>Description</span>`;
+    const noteBox = document.createElement("textarea");
+    noteBox.className = "law-degree-note";
+    noteBox.maxLength = 400;
+    noteBox.rows = 6;
+    noteBox.value = degree.note || "";
+    note.append(noteBox);
+    const fine = document.createElement("label");
+    fine.className = "field";
+    fine.innerHTML = `<span>Maximum fine</span>`;
+    const fineBox = document.createElement("input");
+    fineBox.className = "law-degree-fine";
+    fineBox.inputMode = "numeric";
+    fineBox.autocomplete = "off";
+    fineBox.placeholder = "0 if there is no fine";
+    fineBox.value = !degree.fine || degree.fine === "0" ? "0" : formatFull(degree.fine);
+    fineBox.addEventListener("input", () => placeGroupedCaret(fineBox));
+    fine.append(fineBox);
+    const minutes = document.createElement("label");
+    minutes.className = "field";
+    minutes.innerHTML = `<span>Time served (minutes)</span>`;
+    const minutesBox = document.createElement("input");
+    minutesBox.className = "law-degree-minutes";
+    minutesBox.inputMode = "numeric";
+    minutesBox.autocomplete = "off";
+    minutesBox.placeholder = "0 if there is no time";
+    minutesBox.value = String(degree.minutes || 0);
+    minutes.append(minutesBox);
+    card.append(head, note, fine, minutes);
+    list.append(card);
+  });
+}
+
+function openLawEdit(id) {
+  const law = id ? laws.find((item) => item.id === id) : null;
+  lawEditId = law ? law.id : "";
+  if ($("law-edit-title")) $("law-edit-title").textContent = law ? law.name : "New crime";
+  if ($("law-name")) $("law-name").value = law ? law.name : "";
+  if ($("law-comp")) $("law-comp").checked = Boolean(law && law.compensate);
   if ($("law-error")) $("law-error").textContent = "";
+  lawDraftDegrees = law
+    ? lawDegrees(law).map((row) => ({ ...row }))
+    : [blankLawDegree()];
+  renderLawDegreeForm();
+  setSide("law-edit", true);
+  paintFabs();
+}
+
+function openLawView(id) {
+  const law = laws.find((item) => item.id === id);
+  const table = $("law-view-table");
+  const title = $("law-view-name");
+  const degrees = $("law-view-degrees");
+  if (!law || !table || !degrees) return;
+  lawOpenId = id;
+  if (title) title.textContent = law.name;
+  table.classList.add("facts-table");
+  table.replaceChildren();
+  [
+    ["Name", law.name],
+    ["Description", lawDescriptionText(law)],
+    ["Last updated", lawUpdatedText(law)],
+    ["Max fine", `${formatAmount(lawMaxFine(law))} ₲`],
+    ["Time served", formatServed(lawMaxMinutes(law))],
+    ["Degrees", String(lawDegrees(law).length)],
+    ["Compensation", law.compensate ? "Yes" : "No"],
+  ].forEach(([label, value]) => table.append(factsRow(label, value)));
+  degrees.replaceChildren();
+  lawDegrees(law).forEach((degree) => {
+    const card = document.createElement("table");
+    card.className = "facts-table play-table";
+    [
+      ["Degree", degree.name],
+      ["Description", degree.note || "—"],
+      ["Maximum fine", `${formatAmount(degree.fine || "0")} ₲`],
+      ["Time served", formatServed(degree.minutes)],
+    ].forEach(([label, value]) => card.append(factsRow(label, value)));
+    degrees.append(card);
+  });
+  setSide("law-view", true);
+  paintFabs();
 }
 
 function saveLaw() {
@@ -8258,43 +8525,57 @@ function saveLaw() {
   if (!error) return;
   error.textContent = "";
   const name = String($("law-name")?.value || "").trim().slice(0, 40);
-  const note = String($("law-note")?.value || "").trim().slice(0, 400);
-  const fineRaw = String($("law-fine")?.value || "").trim();
-  const minutesRaw = String($("law-minutes")?.value || "").trim();
   const compensate = Boolean($("law-comp")?.checked);
   if (!name) {
-    error.textContent = "Enter the crime.";
+    error.textContent = "Enter the crime name.";
     return;
   }
-  const fine = fineRaw === "" || fineRaw === "0" ? "0" : parseAmount(fineRaw);
-  if (fine == null) {
-    error.textContent = "Enter the fine, or 0 if there is no fine.";
+  const draft = readLawDegreeDraft();
+  if (!draft.length) {
+    error.textContent = "Add at least one degree.";
     return;
   }
-  if (minutesRaw && !/^\d+$/.test(minutesRaw)) {
-    error.textContent = "Enter the time served in whole minutes, or 0 if there is no time.";
-    return;
-  }
-  const minutes = minutesRaw ? Math.min(MAX_SERVED_MINUTES, Number(minutesRaw)) : 0;
-  if (fine === "0" && minutes <= 0 && !compensate) {
-    error.textContent = "Enter a fine, time served, compensation, or a combination.";
-    return;
+  const degrees = [];
+  for (let index = 0; index < draft.length; index += 1) {
+    const row = draft[index];
+    const fine = row.fineRaw === "" || row.fineRaw === "0" ? "0" : parseAmount(row.fineRaw);
+    if (fine == null) {
+      error.textContent = `Enter the fine for ${degreeName(index)}, or 0 if there is no fine.`;
+      return;
+    }
+    if (row.minutesRaw && !/^\d+$/.test(row.minutesRaw)) {
+      error.textContent = `Enter the time served for ${degreeName(index)} in whole minutes.`;
+      return;
+    }
+    const minutes = row.minutesRaw ? Math.min(MAX_SERVED_MINUTES, Number(row.minutesRaw)) : 0;
+    if (fine === "0" && minutes <= 0 && !compensate) {
+      error.textContent = `Enter a fine or time served for ${degreeName(index)}.`;
+      return;
+    }
+    degrees.push({
+      id: row.id,
+      name: degreeName(index),
+      note: row.note,
+      fine,
+      minutes,
+    });
   }
   const existing = laws.find((item) => item.id === lawEditId);
-  if (existing) {
-    existing.name = name;
-    existing.note = note;
-    existing.fine = fine;
-    existing.minutes = minutes;
-    existing.compensate = compensate;
-    delete existing.compensation;
-  } else {
-    laws.push({ id: uid(), name, note, fine, minutes, compensate });
-  }
+  const saved = {
+    id: existing ? existing.id : uid(),
+    name,
+    compensate,
+    updated: Date.now(),
+    degrees,
+  };
+  if (existing) Object.assign(existing, saved);
+  else laws.push(saved);
   laws.splice(80);
   saveLaws();
-  clearLawForm();
+  lawOpenId = saved.id;
+  setSide("law-edit", false);
   renderGovernment();
+  openLawView(saved.id);
 }
 
 function deleteLaw(id) {
@@ -8302,8 +8583,16 @@ function deleteLaw(id) {
   if (index < 0) return;
   laws.splice(index, 1);
   saveLaws();
-  if (lawEditId === id) clearLawForm();
+  if (lawEditId === id) {
+    lawEditId = "";
+    setSide("law-edit", false);
+  }
+  if (lawOpenId === id) {
+    lawOpenId = "";
+    setSide("law-view", false);
+  }
   renderGovernment();
+  paintFabs();
 }
 
 function renderLawBook() {
@@ -8329,17 +8618,19 @@ function renderLawBook() {
     actions.append(trash);
     const open = document.createElement("button");
     open.type = "button";
-    open.className = "spend-row";
+    open.className = "spend-row law-row";
     const who = document.createElement("span");
     who.textContent = law.name;
-    const when = document.createElement("span");
-    when.textContent = law.note ? `${chargeLine(law)} · ${law.note}` : chargeLine(law);
-    const money = document.createElement("strong");
-    money.textContent = "Edit";
-    open.append(who, when, money);
+    const meta = document.createElement("strong");
+    const time = document.createElement("span");
+    time.textContent = formatServed(lawMaxMinutes(law));
+    const fine = document.createElement("span");
+    fine.textContent = `${formatAmount(lawMaxFine(law))} ₲`;
+    meta.append(time, fine);
+    open.append(who, meta);
     open.addEventListener("click", () => {
       if (lawBin) return;
-      editLaw(law.id);
+      openLawView(law.id);
     });
     swipe.append(actions, open);
     list.append(swipe);
@@ -11069,7 +11360,7 @@ try {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "order-archive", "order-new", "order-view", "order-law", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "account-page", "notes-page"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "order-archive", "order-new", "order-view", "order-law", "law-view", "law-edit", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "account-page", "notes-page"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -11252,7 +11543,7 @@ function deleteEverything() {
   plays.splice(0, plays.length);
   spends.splice(0, spends.length);
   localStorage.removeItem(SPENDS);
-  laws.splice(0, laws.length, ...DEFAULT_LAWS.map((item) => ({ ...item })));
+  laws.splice(0, laws.length, ...DEFAULT_LAWS.map((item) => cleanLaw(item)).filter(Boolean));
   orders.splice(0, orders.length);
   loans.splice(0, loans.length);
   notes.splice(0, notes.length);
@@ -11540,6 +11831,9 @@ function openArchive(id) {
   ["tax-archive", "earnings", "assets-archive", "gaming-archive", "spend-archive", "order-archive", "order-law"].forEach((name) => {
     setSide(name, name === id);
   });
+  setSide("law-view", false);
+  setSide("law-edit", false);
+  paintFabs();
 }
 if ($("view-expenses")) $("view-expenses").addEventListener("click", () => {
   renderGovernment();
@@ -11556,7 +11850,8 @@ $("view-taxes").addEventListener("click", () => {
 function closeGovSheets() {
   spendOpenId = "";
   closeAssetSides();
-  ["spend-new", "spend-view", "order-new", "order-view", "asset-sheet"].forEach((id) => setSide(id, false));
+  ["spend-new", "spend-view", "order-new", "order-view", "order-law", "law-view", "law-edit", "asset-sheet"].forEach((id) => setSide(id, false));
+  paintFabs();
 }
 if ($("gov-tab-dash")) $("gov-tab-dash").addEventListener("click", () => {
   buzz(12);
@@ -11645,7 +11940,6 @@ if ($("view-charges")) $("view-charges").addEventListener("click", () => {
   openArchive("order-archive");
 });
 if ($("edit-order-law")) $("edit-order-law").addEventListener("click", () => {
-  clearLawForm();
   renderGovernment();
   openArchive("order-law");
 });
@@ -11654,6 +11948,33 @@ if ($("order-law-back")) $("order-law-back").addEventListener("click", () => ope
 if ($("order-view-back")) $("order-view-back").addEventListener("click", () => {
   orderOpenId = "";
   setSide("order-view", false);
+});
+if ($("order-view-edit")) $("order-view-edit").addEventListener("click", () => openOrderForm(orderOpenId));
+if ($("order-save-charge")) $("order-save-charge").addEventListener("click", addOrderCharge);
+if ($("law-add")) $("law-add").addEventListener("click", () => openLawEdit(""));
+if ($("law-add-degree")) $("law-add-degree").addEventListener("click", () => {
+  lawDraftDegrees = readLawDegreeDraft().map((row) => ({
+    id: row.id,
+    name: row.name,
+    note: row.note,
+    fine: row.fineRaw === "" || row.fineRaw === "0" ? "0" : (parseAmount(row.fineRaw) || "0"),
+    minutes: /^\d+$/.test(row.minutesRaw) ? Number(row.minutesRaw) : 0,
+  }));
+  if (lawDraftDegrees.length >= 12) return;
+  lawDraftDegrees.push(blankLawDegree());
+  renderLawDegreeForm();
+});
+if ($("law-view-back")) $("law-view-back").addEventListener("click", () => {
+  lawOpenId = "";
+  setSide("law-view", false);
+  paintFabs();
+});
+if ($("law-view-edit")) $("law-view-edit").addEventListener("click", () => openLawEdit(lawOpenId));
+if ($("law-edit-back")) $("law-edit-back").addEventListener("click", () => {
+  const reopen = lawOpenId;
+  setSide("law-edit", false);
+  if (reopen) openLawView(reopen);
+  else paintFabs();
 });
 if ($("order-archive-bin")) $("order-archive-bin").addEventListener("click", () => {
   orderBin = !orderBin;
@@ -11664,8 +11985,6 @@ if ($("order-law-bin")) $("order-law-bin").addEventListener("click", () => {
   renderLawBook();
 });
 if ($("law-save")) $("law-save").addEventListener("click", saveLaw);
-if ($("law-clear")) $("law-clear").addEventListener("click", clearLawForm);
-if ($("law-fine")) $("law-fine").addEventListener("input", () => placeGroupedCaret($("law-fine")));
 if ($("order-comp-amount")) $("order-comp-amount").addEventListener("input", () => placeGroupedCaret($("order-comp-amount")));
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
