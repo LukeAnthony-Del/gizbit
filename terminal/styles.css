@@ -74,38 +74,6 @@ button:focus-visible, input:focus-visible {
 }
 .mark { width: 44px; height: 44px; border-radius: 12px; flex: none; }
 .brand-block { flex: 1; min-width: 0; }
-.camera-live {
-  margin: 2px 0 0;
-  color: #ffb4b4;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-.camera-live.is-off { color: #f3d27a; }
-.camera-live.is-blocked { color: #ffd0d0; }
-.camera-on {
-  margin-top: 6px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: #fff;
-  color: #173a5a;
-  font-weight: 800;
-  font-size: 13px;
-}
-.camera-on[hidden] { display: none; }
-#camera-feed {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 4;
-  width: 160px;
-  height: 120px;
-  opacity: 0.01;
-  object-fit: cover;
-  pointer-events: none;
-}
 .kiosk-btn {
   flex: none;
   min-height: 36px;

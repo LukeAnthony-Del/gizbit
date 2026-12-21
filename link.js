@@ -34,10 +34,7 @@
   let chain = Promise.resolve();
   let ledgerRef = null;
   let bankRef = null;
-  let shotsRef = null;
   let joinRef = null;
-  const SHOT_KEEP = 40;
-  const SHOT_MAX = 140000;
   let retryTimer = 0;
   let pruneTimer = 0;
   let savedStamp = "";
@@ -320,29 +317,6 @@
         retrySoon();
       });
     }
-    if (opts.onShot && !shotsRef) {
-      shotsRef = db.ref(path("shots"));
-      const ref = shotsRef;
-      ref.on("child_added", (snap) => {
-        const row = cleanShot(snap.val());
-        if (!row) return;
-        try {
-          opts.onShot(row, "add");
-        } catch {
-          /* A bad picture must not stop the gallery. */
-        }
-      }, () => {
-        if (shotsRef === ref) shotsRef = null;
-        retrySoon();
-      });
-      ref.on("child_removed", (snap) => {
-        try {
-          opts.onShot({ id: snap.key }, "remove");
-        } catch {
-          /* The gallery can drop a missing picture on the next open. */
-        }
-      });
-    }
     if (opts.prune && !pruneTimer) {
       setTimeout(prune, 20000);
       pruneTimer = setInterval(prune, 60 * 60 * 1000);
@@ -361,10 +335,6 @@
     if (bankRef) {
       bankRef.off();
       bankRef = null;
-    }
-    if (shotsRef) {
-      shotsRef.off();
-      shotsRef = null;
     }
     if (joinRef) {
       joinRef.off();
@@ -526,79 +496,6 @@
     return ready().then(() => db.ref(path("archive")).remove()).then(() => true).catch(() => false);
   }
 
-  function cleanShot(value) {
-    if (!value || typeof value !== "object") return null;
-    const id = typeof value.id === "string" ? value.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) : "";
-    const img = typeof value.img === "string" ? value.img : "";
-    if (!id || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) || img.length > SHOT_MAX) return null;
-    return {
-      id,
-      t: Number(value.t) || 0,
-      d: String(value.d || "").slice(0, 24),
-      a: String(value.a || "Action").slice(0, 60),
-      img,
-    };
-  }
-
-  function pruneShots() {
-    if (!paired() || !db) return Promise.resolve();
-    return db.ref(path("shots")).once("value").then((snap) => {
-      const rows = [];
-      snap.forEach((child) => {
-        const value = child.val() || {};
-        rows.push({ key: child.key, t: Number(value.t) || 0 });
-      });
-      rows.sort((a, b) => b.t - a.t);
-      const gone = {};
-      rows.slice(SHOT_KEEP).forEach((row) => {
-        gone[row.key] = null;
-      });
-      if (Object.keys(gone).length) return db.ref(path("shots")).update(gone);
-      return null;
-    }).catch(() => null);
-  }
-
-  function saveShot(shot) {
-    const row = cleanShot(shot);
-    if (!paired() || !row) return Promise.resolve(false);
-    return withTimeout(ready(), 9000, "offline")
-      .then(() => waitOnline(5000))
-      .then(() => withTimeout(db.ref(path("shots") + "/" + row.id).set({
-        id: row.id,
-        t: stamp(),
-        d: row.d,
-        a: row.a,
-        img: row.img,
-        f: device,
-      }), 20000, "timeout"))
-      .then(() => pruneShots())
-      .then(() => true);
-  }
-
-  function loadShots() {
-    if (!paired()) return Promise.resolve([]);
-    return ready().then(() => db.ref(path("shots")).once("value")).then((snap) => {
-      const rows = [];
-      snap.forEach((child) => {
-        const row = cleanShot(child.val());
-        if (row) rows.push(row);
-      });
-      rows.sort((a, b) => b.t - a.t);
-      return rows.slice(0, SHOT_KEEP);
-    }).catch(() => []);
-  }
-
-  function clearShots() {
-    if (!paired()) return Promise.resolve(false);
-    return ready().then(() => db.ref(path("shots")).remove()).then(() => true).catch(() => false);
-  }
-
-  function deleteShot(id) {
-    const key = String(id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
-    if (!paired() || !key) return Promise.resolve(false);
-    return ready().then(() => db.ref(path("shots") + "/" + key).remove()).then(() => true).catch(() => false);
-  }
-
   function publish(text) {
     if (!paired()) return Promise.reject(fail("not-paired"));
     return withTimeout(ready(), 9000, "offline")
@@ -729,10 +626,6 @@
     saveBank,
     loadBank,
     publish,
-    saveShot,
-    loadShots,
-    deleteShot,
-    clearShots,
     saveLedger,
     invite,
     join,

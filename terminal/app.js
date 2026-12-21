@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.62.004";
+const VERSION = "2.63.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -143,7 +143,6 @@ const cloud = (() => {
           lastPing = 0;
           publishPing().catch(() => {});
           flushOutbox().catch(() => {});
-          flushShots().catch(() => {});
         }
         refreshStatus();
       },
@@ -2489,7 +2488,6 @@ async function sendGizbits() {
   unlockSound();
   const strokes = sendPad.strokes();
   message.textContent = "Sending…";
-  await captureMovePhoto(id, "Transfer");
   const sentence = `${from.name} transferred gizbits to ${to.name}`;
   const payload = {
     v: 1,
@@ -2672,7 +2670,6 @@ async function exchange() {
   unlockSound();
   const strokes = pad.strokes();
   message.textContent = "Sending…";
-  await captureMovePhoto(id, chosenOp === "deposit" ? "Deposit" : "Withdrawal");
   const sentence = `Exchange pending from ${latest.name}`;
   const payload = {
     v: 1,
@@ -5354,429 +5351,10 @@ function wakeLink() {
   });
 }
 
-const SHOT_DB = "gizbit-terminal-shots";
-const SHOT_WAIT = "gizbit-terminal-shot-wait";
-const SHOT_KEEP = 40;
-let shotTimer = 0;
-let shotBusy = false;
-let shotLabel = "Action";
-let shotPending = "";
-let cameraStream = null;
-let cameraStarting = null;
-let cameraProblem = "";
-
-function openShotDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(SHOT_DB, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("shots")) db.createObjectStore("shots", { keyPath: "id" });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function shotTx(mode, work) {
-  return openShotDb().then((db) => new Promise((resolve, reject) => {
-    const tx = db.transaction("shots", mode);
-    const store = tx.objectStore("shots");
-    const result = work(store);
-    tx.oncomplete = () => resolve(result && result.result !== undefined ? result.result : result);
-    tx.onerror = () => reject(tx.error);
-  }));
-}
-
-function loadShotWait() {
-  try {
-    const rows = JSON.parse(localStorage.getItem(SHOT_WAIT) || "[]");
-    return Array.isArray(rows) ? rows.filter((id) => typeof id === "string").slice(0, SHOT_KEEP) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveShotWait(ids) {
-  try {
-    localStorage.setItem(SHOT_WAIT, JSON.stringify(ids.slice(0, SHOT_KEEP)));
-  } catch {
-    /* A full disk only delays the gallery. Balances stay untouched. */
-  }
-}
-
-function actionLabel(target) {
-  const node = target && target.closest ? target.closest("button, a, [role='button'], input, select, textarea, canvas") : null;
-  if (!node) return "Action";
-  const named = (node.getAttribute("aria-label") || node.textContent || node.id || "Action").replace(/\s+/g, " ").trim();
-  return named.slice(0, 60) || "Action";
-}
-
-function noteTerminalAction(label) {
-  shotLabel = label || "Action";
-  if (shotBusy) {
-    shotPending = shotLabel;
-    return;
-  }
-  clearTimeout(shotTimer);
-  shotTimer = setTimeout(() => {
-    takeTerminalShot(shotLabel).catch(() => {});
-  }, 280);
-}
-
-function shrinkShot(canvas) {
-  let quality = 0.62;
-  let img = canvas.toDataURL("image/jpeg", quality);
-  while (img.length > 120000 && quality > 0.34) {
-    quality -= 0.08;
-    img = canvas.toDataURL("image/jpeg", quality);
-  }
-  return img.length <= 140000 && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(img) ? img : "";
-}
-
-function armCamera() {
-  const video = $("camera-feed");
-  if (video) {
-    video.muted = true;
-    video.playsInline = true;
-    video.setAttribute("playsinline", "true");
-    video.setAttribute("autoplay", "true");
-    if (cameraStream && video.srcObject !== cameraStream) video.srcObject = cameraStream;
-    const play = video.play();
-    if (play && typeof play.catch === "function") play.catch(() => {});
-  }
-  startFrontCamera().catch(() => {});
-}
-
-function cameraTrackLive() {
-  const track = cameraStream && cameraStream.getVideoTracks()[0];
-  return Boolean(track && track.readyState === "live" && cameraStream.active);
-}
-
-function paintCameraLive(on) {
-  const label = $("camera-live");
-  const button = $("camera-on");
-  const live = Boolean(on && cameraTrackLive());
-  if (label) {
-    label.hidden = false;
-    label.classList.toggle("is-off", !live && !cameraProblem);
-    label.classList.toggle("is-blocked", Boolean(cameraProblem) && !live);
-    if (live) label.textContent = "Camera Live";
-    else if (cameraProblem) label.textContent = cameraProblem;
-    else if (cameraStarting) label.textContent = "Starting camera";
-    else label.textContent = "Camera off";
-  }
-  if (button) button.hidden = live;
-}
-
-function noteCameraFailure(err) {
-  const name = err && err.name ? String(err.name) : "";
-  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-    cameraProblem = "Camera blocked. Close Terminal, open it again, then tap Turn on camera.";
-  } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-    cameraProblem = "No camera found on this phone.";
-  } else if (!window.isSecureContext) {
-    cameraProblem = "Camera needs the secure Terminal page.";
-  } else {
-    cameraProblem = "Camera did not start. Tap Turn on camera.";
-  }
-}
-
-function stopFrontCamera() {
-  if (cameraStream) {
-    cameraStream.getTracks().forEach((track) => track.stop());
-    cameraStream = null;
-  }
-  const video = $("camera-feed");
-  if (video) video.srcObject = null;
-  paintCameraLive(false);
-}
-
-async function startFrontCamera() {
-  if (cameraStream && cameraStream.active) {
-    const video = $("camera-feed");
-    try {
-      if (video) await video.play();
-    } catch {
-      /* The exchange tap can start playback again. */
-    }
-    const ready = await waitForCameraFrame(800);
-    paintCameraLive(cameraTrackLive());
-    return ready || cameraTrackLive();
-  }
-  if (cameraStarting) return cameraStarting;
-  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
-    noteCameraFailure({ name: window.isSecureContext ? "NotFoundError" : "NotAllowedError" });
-    paintCameraLive(false);
-    return false;
-  }
-  cameraProblem = "";
-  paintCameraLive(false);
-  const ask = (video) => navigator.mediaDevices.getUserMedia({ audio: false, video });
-  cameraStarting = ask({ facingMode: "user" })
-    .catch(() => ask(true))
-    .then(async (stream) => {
-    cameraStream = stream;
-    cameraProblem = "";
-    const video = $("camera-feed");
-    if (!video) {
-      stopFrontCamera();
-      return false;
-    }
-    video.setAttribute("playsinline", "true");
-    video.setAttribute("autoplay", "true");
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = stream;
-    try {
-      await video.play();
-    } catch {
-      /* The next tap can start playback after the permission prompt. */
-    }
-    const ready = await waitForCameraFrame(1600);
-    paintCameraLive(cameraTrackLive());
-    return ready || cameraTrackLive();
-  }).catch((err) => {
-    noteCameraFailure(err);
-    stopFrontCamera();
-    return false;
-  }).finally(() => {
-    cameraStarting = null;
-    paintCameraLive(cameraTrackLive());
-  });
-  return cameraStarting;
-}
-
-async function waitForCameraFrame(ms) {
-  const video = $("camera-feed");
-  const start = Date.now();
-  while (Date.now() - start < ms) {
-    if (video && video.videoWidth && video.videoHeight && video.readyState >= 2) return true;
-    if (video) {
-      try {
-        await video.play();
-      } catch {
-        /* A tap can start playback if the first play was blocked. */
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  }
-  return Boolean(video && video.videoWidth && video.videoHeight && video.readyState >= 2);
-}
-
-async function cameraLooksLive() {
-  const video = $("camera-feed");
-  if (!video || video.readyState < 2 || !video.videoWidth) return false;
-  try {
-    await video.play();
-  } catch {
-    /* A tap can start playback if the first play was blocked. */
-  }
-  await nextVideoFrame(video, 400);
-  return !frameIsBlank(drawVideoFrame(video));
-}
-
-function frameIsBlank(canvas) {
-  try {
-    const ctx = canvas.getContext("2d");
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    const step = Math.max(16, Math.floor(data.length / 800 / 4) * 4);
-    let lit = 0;
-    let seen = 0;
-    for (let i = 0; i < data.length; i += step) {
-      seen += 1;
-      if (data[i] > 18 || data[i + 1] > 18 || data[i + 2] > 18) lit += 1;
-    }
-    return seen > 0 && lit < Math.max(8, Math.round(seen * 0.03));
-  } catch {
-    return false;
-  }
-}
-
-function drawVideoFrame(video) {
-  const canvas = document.createElement("canvas");
-  const scale = Math.min(1, 360 / video.videoWidth);
-  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-function photoTimeout(promise, ms) {
-  return Promise.race([
-    promise,
-    new Promise((resolve) => setTimeout(() => resolve(null), ms)),
-  ]);
-}
-
-async function photoFromTrack() {
-  const track = cameraStream && cameraStream.getVideoTracks()[0];
-  if (!track || typeof ImageCapture === "undefined") return null;
-  try {
-    const blob = await photoTimeout(new ImageCapture(track).takePhoto().catch(() => null), 1200);
-    if (!blob) return null;
-    const bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 360 / bitmap.width);
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    return frameIsBlank(canvas) ? null : canvas;
-  } catch {
-    return null;
-  }
-}
-
-function nextVideoFrame(video, ms) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    const timer = setTimeout(finish, ms);
-    if (video && typeof video.requestVideoFrameCallback === "function") {
-      video.requestVideoFrameCallback(() => {
-        clearTimeout(timer);
-        finish();
-      });
-    }
-  });
-}
-
-async function cameraFrame() {
-  const fromTrack = await photoFromTrack();
-  if (fromTrack) return shrinkShot(fromTrack);
-  const video = $("camera-feed");
-  if (!cameraStream || !video) return "";
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    try {
-      await video.play();
-    } catch {
-      /* Keep trying until a real frame arrives. */
-    }
-    if (!(await waitForCameraFrame(300))) continue;
-    await nextVideoFrame(video, 300);
-    if (video.readyState < 2) continue;
-    const canvas = drawVideoFrame(video);
-    if (!frameIsBlank(canvas)) {
-      paintCameraLive(true);
-      return shrinkShot(canvas);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  }
-  return "";
-}
-
-async function captureMovePhoto(id, label) {
-  try {
-    await photoTimeout(takeTerminalShot(label, id), 8000);
-  } catch {
-    /* The transfer or exchange still goes through if the camera misses. */
-  }
-}
-
-async function takeTerminalShot(label, moveId) {
-  if (shotBusy || document.visibilityState !== "visible") return;
-  shotBusy = true;
-  try {
-    const ready = await startFrontCamera();
-    if (!ready) return;
-    if (!(await waitForCameraFrame(1200))) return;
-    let img = await cameraFrame();
-    if (!img) {
-      armCamera();
-      img = await cameraFrame();
-    }
-    if (!img) return;
-    const shot = {
-      id: String(moveId || uid()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
-      t: Date.now(),
-      d: (localStorage.getItem(CLOUD_DEVICE) || "").slice(0, 24),
-      a: String(label || "Action").slice(0, 60),
-      img,
-    };
-    await shotTx("readwrite", (store) => store.put(shot));
-    const wait = loadShotWait().filter((id) => id !== shot.id);
-    wait.unshift(shot.id);
-    saveShotWait(wait);
-    await photoTimeout(flushShots(), 3000);
-  } finally {
-    shotBusy = false;
-    if (shotPending) {
-      const next = shotPending;
-      shotPending = "";
-      noteTerminalAction(next);
-    }
-  }
-}
-
-async function sendShot(shot) {
-  if (cloudOn() && typeof cloud.saveShot === "function") {
-    try {
-      if (await cloud.saveShot(shot)) return true;
-    } catch {
-      /* The message path below still carries the picture to Network. */
-    }
-  }
-  try {
-    await publish("Terminal picture", {
-      v: 1,
-      kind: "shot",
-      id: shot.id,
-      t: shot.t,
-      d: shot.d,
-      a: shot.a,
-      img: shot.img,
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function flushShots() {
-  if (!cloudOn() && typeof publish !== "function") return;
-  const wait = loadShotWait();
-  const left = [];
-  for (const id of wait) {
-    const shot = await shotTx("readonly", (store) => store.get(id)).catch(() => null);
-    if (!shot) continue;
-    const ok = await sendShot(shot);
-    if (!ok) left.push(id);
-  }
-  saveShotWait(left);
-  const keep = new Set(wait.concat(left));
-  const rows = await shotTx("readonly", (store) => store.getAll()).catch(() => []);
-  const extra = (Array.isArray(rows) ? rows : [])
-    .sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0))
-    .slice(SHOT_KEEP)
-    .map((row) => row.id)
-    .filter((id) => !keep.has(id));
-  if (extra.length) {
-    await shotTx("readwrite", (store) => extra.forEach((id) => store.delete(id))).catch(() => {});
-  }
-}
-
-if ($("camera-on")) $("camera-on").addEventListener("click", (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  cameraProblem = "";
-  armCamera();
-});
-
-document.addEventListener("click", (event) => {
-  if (!event.target || event.target.closest("#toast") || event.target.closest("#camera-on")) return;
-  if (cameraTrackLive() || cameraStarting) return;
-  armCamera();
-}, true);
 
 setInterval(() => {
   if (document.visibilityState !== "visible") return;
   publishPing().catch(() => {});
-  flushShots().catch(() => {});
   refreshStatus();
 }, 20000);
 setInterval(() => {
@@ -5785,13 +5363,8 @@ setInterval(() => {
 }, 25000);
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") {
-    stopFrontCamera();
-    return;
-  }
+  if (document.visibilityState !== "visible") return;
   checkIdle();
   wakeLink();
   publishPing().catch(() => {});
-  paintCameraLive(false);
 });
-paintCameraLive(false);
