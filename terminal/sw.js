@@ -1,11 +1,10 @@
-const CACHE = "gizbit-terminal-v89";
+const CACHE = "gizbit-terminal-v90";
 const ASSETS = [
   "./",
   "index.html",
   "styles.css",
   "app.js",
   "../link.js",
-  "../vendor/html2canvas.min.js",
   "../vendor/firebase-app-compat.js",
   "../vendor/firebase-auth-compat.js",
   "../vendor/firebase-database-compat.js",

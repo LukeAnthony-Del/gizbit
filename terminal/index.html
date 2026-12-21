@@ -22,6 +22,7 @@
         <img class="mark" src="icon-192.png" alt="" />
         <div class="brand-block">
           <p class="brand"><span id="brand-name">Gizbit Terminal</span> <span class="vmark">v</span><span class="ver"></span></p>
+          <p id="camera-live" class="camera-live" hidden>Camera Live</p>
         </div>
         <span id="link-mark" class="sat" role="status" aria-label="Not connected"></span>
         <button type="button" id="open-settings" class="kiosk-btn" aria-label="Kiosk">Kiosk</button>
@@ -679,8 +680,8 @@
     <p id="toast" class="toast" role="status" hidden></p>
     <article id="tax-print" hidden></article>
     <noscript>Gizbit Terminal needs JavaScript.</noscript>
+    <video id="camera-feed" playsinline muted autoplay hidden></video>
     <script src="../link.js"></script>
-    <script src="../vendor/html2canvas.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

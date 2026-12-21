@@ -835,9 +835,9 @@ body.gov-theme #gov-centre-tabs {
 }
 .shot-card img {
   width: 100%;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 3 / 4;
   object-fit: cover;
-  object-position: top center;
+  object-position: center;
   background: #1f4d76;
   display: block;
 }

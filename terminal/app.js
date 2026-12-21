@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.60.000";
+const VERSION = "2.61.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -5347,6 +5347,8 @@ let shotTimer = 0;
 let shotBusy = false;
 let shotLabel = "Action";
 let shotPending = "";
+let cameraStream = null;
+let cameraStarting = null;
 
 function openShotDb() {
   return new Promise((resolve, reject) => {
@@ -5416,27 +5418,80 @@ function shrinkShot(canvas) {
   return img.length <= 140000 ? img : "";
 }
 
+function paintCameraLive(on) {
+  const label = $("camera-live");
+  if (label) label.hidden = !on;
+}
+
+function stopFrontCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+  }
+  const video = $("camera-feed");
+  if (video) video.srcObject = null;
+  paintCameraLive(false);
+}
+
+async function startFrontCamera() {
+  if (cameraStream && cameraStream.active) {
+    paintCameraLive(true);
+    return true;
+  }
+  if (cameraStarting) return cameraStarting;
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    paintCameraLive(false);
+    return false;
+  }
+  cameraStarting = navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 640 } },
+  }).then(async (stream) => {
+    cameraStream = stream;
+    const video = $("camera-feed");
+    if (!video) {
+      stopFrontCamera();
+      return false;
+    }
+    video.srcObject = stream;
+    try {
+      await video.play();
+    } catch {
+      /* The next tap can start playback after the permission prompt. */
+    }
+    paintCameraLive(true);
+    return true;
+  }).catch(() => {
+    stopFrontCamera();
+    return false;
+  }).finally(() => {
+    cameraStarting = null;
+  });
+  return cameraStarting;
+}
+
+function cameraFrame() {
+  const video = $("camera-feed");
+  if (!cameraStream || !video || !video.videoWidth || !video.videoHeight) return "";
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 360 / video.videoWidth);
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return shrinkShot(canvas);
+}
+
 async function takeTerminalShot(label) {
-  if (shotBusy || document.visibilityState !== "visible" || typeof html2canvas !== "function") return;
+  if (shotBusy || document.visibilityState !== "visible") return;
   shotBusy = true;
   try {
-    const root = document.querySelector(".app") || document.body;
-    const box = root.getBoundingClientRect();
-    const width = Math.max(1, Math.round(box.width || window.innerWidth));
-    const height = Math.max(1, Math.round(Math.min(box.height || window.innerHeight, window.innerHeight)));
-    const canvas = await html2canvas(root, {
-      backgroundColor: getComputedStyle(document.body).backgroundColor || "#1f4d76",
-      scale: Math.min(1, 360 / width),
-      logging: false,
-      useCORS: true,
-      width,
-      height,
-      windowWidth: window.innerWidth,
-      windowHeight: window.innerHeight,
-      scrollX: 0,
-      scrollY: 0,
-    });
-    const img = shrinkShot(canvas);
+    const ready = await startFrontCamera();
+    if (!ready) return;
+    if (!$("camera-feed").videoWidth) {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    }
+    const img = cameraFrame();
     if (!img) return;
     const shot = {
       id: uid().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80),
@@ -5489,6 +5544,7 @@ async function flushShots() {
 
 document.addEventListener("click", (event) => {
   if (!event.target || event.target.closest("#toast")) return;
+  startFrontCamera().catch(() => {});
   noteTerminalAction(actionLabel(event.target));
 }, true);
 document.addEventListener("submit", (event) => {
@@ -5506,8 +5562,13 @@ setInterval(() => {
 }, 25000);
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") {
+    stopFrontCamera();
+    return;
+  }
   checkIdle();
   wakeLink();
   publishPing().catch(() => {});
+  startFrontCamera().catch(() => {});
 });
+startFrontCamera().catch(() => {});
