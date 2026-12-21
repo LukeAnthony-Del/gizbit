@@ -1697,6 +1697,7 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
   line-height: 1;
 }
 #order-time, #order-fine, #order-comp { display: block; margin-top: 4px; font-size: 22px; }
+#order-note, #law-note { min-height: 160px; line-height: 1.4; }
 #order-law .law-tick { display: flex; align-items: center; gap: 10px; }
 #order-law input[type="checkbox"] {
   width: 22px;

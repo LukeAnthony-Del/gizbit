@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.72.000";
+const VERSION = "2.72.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -751,7 +751,7 @@ function cleanLaw(item) {
   if (!name) return null;
   const fine = moneyText(item.fine, false) || "0";
   const minutes = servedMinutes(item);
-  const note = String(item.note || "").trim().slice(0, 160);
+  const note = String(item.note || "").trim().slice(0, 400);
   const compensate = lawCompensates(item);
   return { id: item.id.slice(0, 40), name, note, fine, minutes, compensate };
 }
@@ -778,7 +778,7 @@ function cleanOrder(item) {
     return {
       lawId: typeof row.lawId === "string" ? row.lawId.slice(0, 40) : "",
       name,
-      note: String(row.note || "").trim().slice(0, 160),
+      note: String(row.note || "").trim().slice(0, 400),
       fine: moneyText(row.fine, false) || "0",
       minutes: servedMinutes(row),
       compensation: moneyText(row.compensation, false) || "0",
@@ -792,7 +792,7 @@ function cleanOrder(item) {
     id: item.id,
     accountId,
     accountName,
-    note: String(item.note || "").trim().slice(0, 160),
+    note: String(item.note || "").trim().slice(0, 400),
     charges,
     fine,
     minutes,
@@ -8123,7 +8123,7 @@ function confirmOrder() {
     id: uid(),
     accountId: account.id,
     accountName: account.name,
-    note: String($("order-note")?.value || "").trim().slice(0, 160),
+    note: String($("order-note")?.value || "").trim().slice(0, 400),
     charges: orderCharges.map((row) => ({ ...row })),
     fine: totals.fine.toString(),
     minutes: totals.minutes,
@@ -8258,7 +8258,7 @@ function saveLaw() {
   if (!error) return;
   error.textContent = "";
   const name = String($("law-name")?.value || "").trim().slice(0, 40);
-  const note = String($("law-note")?.value || "").trim().slice(0, 160);
+  const note = String($("law-note")?.value || "").trim().slice(0, 400);
   const fineRaw = String($("law-fine")?.value || "").trim();
   const minutesRaw = String($("law-minutes")?.value || "").trim();
   const compensate = Boolean($("law-comp")?.checked);
