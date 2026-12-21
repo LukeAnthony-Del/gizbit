@@ -58,7 +58,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.70.001";
+const VERSION = "2.71.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -721,7 +721,9 @@ function cleanLaw(item) {
   if (!name) return null;
   const fine = moneyText(item.fine, false) || "0";
   const days = Math.max(0, Math.min(3650, Math.round(Number(item.days) || 0)));
-  return { id: item.id.slice(0, 40), name, fine, days };
+  const note = String(item.note || "").trim().slice(0, 160);
+  const compensation = moneyText(item.compensation, false) || "0";
+  return { id: item.id.slice(0, 40), name, note, fine, days, compensation };
 }
 
 function loadLaws() {
@@ -743,20 +745,25 @@ function cleanOrder(item) {
     return {
       lawId: typeof row.lawId === "string" ? row.lawId.slice(0, 40) : "",
       name,
+      note: String(row.note || "").trim().slice(0, 160),
       fine: moneyText(row.fine, false) || "0",
       days: Math.max(0, Math.min(3650, Math.round(Number(row.days) || 0))),
+      compensation: moneyText(row.compensation, false) || "0",
     };
   }).filter(Boolean) : [];
   if (!accountId || !accountName || !charges.length) return null;
   const fine = charges.reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n).toString();
   const days = charges.reduce((sum, row) => sum + row.days, 0);
+  const compensation = charges.reduce((sum, row) => sum + BigInt(row.compensation || "0"), 0n).toString();
   return {
     id: item.id,
     accountId,
     accountName,
+    note: String(item.note || "").trim().slice(0, 160),
     charges,
     fine,
     days,
+    compensation,
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
   };
@@ -7936,13 +7943,21 @@ function fillTaxSheet() {
 function orderTotals(charges) {
   const fine = (charges || []).reduce((sum, row) => sum + BigInt(row.fine || "0"), 0n);
   const days = (charges || []).reduce((sum, row) => sum + (Number(row.days) || 0), 0);
-  return { fine, days };
+  const compensation = (charges || []).reduce((sum, row) => sum + BigInt(row.compensation || "0"), 0n);
+  return { fine, days, compensation };
+}
+
+function chargeLine(charge) {
+  const bits = [charge.name, `${formatAmount(charge.fine || "0")} ₲`, formatDays(charge.days)];
+  if (BigInt(charge.compensation || "0") > 0n) bits.push(`Compensation ${formatAmount(charge.compensation)} ₲`);
+  return bits.join(" · ");
 }
 
 function paintOrderTotals() {
   const totals = orderTotals(orderCharges);
   if ($("order-time")) $("order-time").textContent = formatDays(totals.days);
   if ($("order-fine")) $("order-fine").textContent = `${formatAmount(totals.fine.toString())} ₲`;
+  if ($("order-comp")) $("order-comp").textContent = `${formatAmount(totals.compensation.toString())} ₲`;
 }
 
 function fillOrderAccountPicker() {
@@ -7963,7 +7978,7 @@ function fillOrderChargePicker() {
   laws.forEach((law) => {
     options.push({
       value: law.id,
-      label: `${law.name} · ${formatAmount(law.fine)} ₲ · ${formatDays(law.days)}`,
+      label: chargeLine(law),
     });
   });
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
@@ -7980,7 +7995,7 @@ function renderOrderChargeList() {
     const row = document.createElement("div");
     row.className = "order-charge";
     const text = document.createElement("span");
-    text.textContent = `${charge.name} · ${formatAmount(charge.fine)} ₲ · ${formatDays(charge.days)}`;
+    text.textContent = chargeLine(charge);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${charge.name}`);
@@ -7999,6 +8014,7 @@ function openOrderForm() {
   orderCharges = [];
   if ($("order-account")) $("order-account").dataset.value = "";
   if ($("order-charge")) $("order-charge").dataset.value = "";
+  if ($("order-note")) $("order-note").value = "";
   if ($("order-error")) $("order-error").textContent = "";
   fillOrderAccountPicker();
   fillOrderChargePicker();
@@ -8015,7 +8031,14 @@ function addOrderCharge() {
     if (error) error.textContent = "Choose a charge.";
     return;
   }
-  orderCharges.push({ lawId: law.id, name: law.name, fine: law.fine, days: law.days });
+  orderCharges.push({
+    lawId: law.id,
+    name: law.name,
+    note: law.note || "",
+    fine: law.fine,
+    days: law.days,
+    compensation: law.compensation || "0",
+  });
   if ($("order-charge")) $("order-charge").dataset.value = "";
   fillOrderChargePicker();
   renderOrderChargeList();
@@ -8040,9 +8063,11 @@ function confirmOrder() {
     id: uid(),
     accountId: account.id,
     accountName: account.name,
+    note: String($("order-note")?.value || "").trim().slice(0, 160),
     charges: orderCharges.map((row) => ({ ...row })),
     fine: totals.fine.toString(),
     days: totals.days,
+    compensation: totals.compensation.toString(),
     ts: Date.now(),
     session: currentSessionLabel(),
   });
@@ -8057,10 +8082,12 @@ function renderJudicial() {
   if (count) count.textContent = String(orders.length);
   const fines = orders.reduce((sum, item) => sum + BigInt(item.fine || "0"), 0n);
   const days = orders.reduce((sum, item) => sum + (Number(item.days) || 0), 0);
+  const compensation = orders.reduce((sum, item) => sum + BigInt(item.compensation || "0"), 0n);
   fillFacts($("order-stats"), [
     ["Crimes in the Judicial Order", String(laws.length)],
     ["Total fines", `${formatAmount(fines.toString())} ₲`],
     ["Total time served", formatDays(days)],
+    ["Total compensation", `${formatAmount(compensation.toString())} ₲`],
   ]);
 }
 
@@ -8116,15 +8143,17 @@ function openOrder(id) {
   table.replaceChildren();
   const rows = [
     ["Account", item.accountName],
+    ["Description", item.note || "—"],
     ["Charges", item.charges.map((row) => row.name).join(", ")],
     ["Time served", formatDays(item.days)],
     ["Fine", `${formatAmount(item.fine)} ₲`],
+    ["Compensation", `${formatAmount(item.compensation || "0")} ₲`],
     ["Date", sessionDateLong(item.ts)],
     ["Time", sessionClockTime(item.ts)],
     ["Session", item.session],
   ];
   item.charges.forEach((charge, index) => {
-    rows.splice(2 + index, 0, [`Charge ${index + 1}`, `${charge.name} · ${formatAmount(charge.fine)} ₲ · ${formatDays(charge.days)}`]);
+    rows.splice(3 + index, 0, [`Charge ${index + 1}`, charge.note ? `${chargeLine(charge)} · ${charge.note}` : chargeLine(charge)]);
   });
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
   setSide("order-view", true);
@@ -8145,8 +8174,10 @@ function deleteOrder(id) {
 function clearLawForm() {
   lawEditId = "";
   if ($("law-name")) $("law-name").value = "";
+  if ($("law-note")) $("law-note").value = "";
   if ($("law-fine")) $("law-fine").value = "";
   if ($("law-days")) $("law-days").value = "";
+  if ($("law-comp")) $("law-comp").value = "";
   if ($("law-error")) $("law-error").textContent = "";
 }
 
@@ -8155,8 +8186,10 @@ function editLaw(id) {
   if (!law) return;
   lawEditId = id;
   if ($("law-name")) $("law-name").value = law.name;
+  if ($("law-note")) $("law-note").value = law.note || "";
   if ($("law-fine")) $("law-fine").value = law.fine === "0" ? "0" : formatFull(law.fine);
   if ($("law-days")) $("law-days").value = String(law.days);
+  if ($("law-comp")) $("law-comp").value = !law.compensation || law.compensation === "0" ? "0" : formatFull(law.compensation);
   if ($("law-error")) $("law-error").textContent = "";
 }
 
@@ -8165,8 +8198,10 @@ function saveLaw() {
   if (!error) return;
   error.textContent = "";
   const name = String($("law-name")?.value || "").trim().slice(0, 40);
+  const note = String($("law-note")?.value || "").trim().slice(0, 160);
   const fineRaw = String($("law-fine")?.value || "").trim();
   const daysRaw = String($("law-days")?.value || "").trim();
+  const compRaw = String($("law-comp")?.value || "").trim();
   if (!name) {
     error.textContent = "Enter the crime.";
     return;
@@ -8181,17 +8216,24 @@ function saveLaw() {
     return;
   }
   const days = daysRaw ? Math.min(3650, Number(daysRaw)) : 0;
-  if (fine === "0" && days <= 0) {
-    error.textContent = "Enter a fine, time served, or both.";
+  const compensation = compRaw === "" || compRaw === "0" ? "0" : parseAmount(compRaw);
+  if (compensation == null) {
+    error.textContent = "Enter the compensation, or 0 if there is no compensation.";
+    return;
+  }
+  if (fine === "0" && days <= 0 && compensation === "0") {
+    error.textContent = "Enter a fine, time served, compensation, or a combination.";
     return;
   }
   const existing = laws.find((item) => item.id === lawEditId);
   if (existing) {
     existing.name = name;
+    existing.note = note;
     existing.fine = fine;
     existing.days = days;
+    existing.compensation = compensation;
   } else {
-    laws.push({ id: uid(), name, fine, days });
+    laws.push({ id: uid(), name, note, fine, days, compensation });
   }
   laws.splice(80);
   saveLaws();
@@ -8235,7 +8277,7 @@ function renderLawBook() {
     const who = document.createElement("span");
     who.textContent = law.name;
     const when = document.createElement("span");
-    when.textContent = `${formatAmount(law.fine)} ₲ · ${formatDays(law.days)}`;
+    when.textContent = law.note ? `${chargeLine(law)} · ${law.note}` : chargeLine(law);
     const money = document.createElement("strong");
     money.textContent = "Edit";
     open.append(who, when, money);
@@ -11568,6 +11610,7 @@ if ($("order-law-bin")) $("order-law-bin").addEventListener("click", () => {
 if ($("law-save")) $("law-save").addEventListener("click", saveLaw);
 if ($("law-clear")) $("law-clear").addEventListener("click", clearLawForm);
 if ($("law-fine")) $("law-fine").addEventListener("input", () => placeGroupedCaret($("law-fine")));
+if ($("law-comp")) $("law-comp").addEventListener("input", () => placeGroupedCaret($("law-comp")));
 $("tax-archive-back").addEventListener("click", () => openArchive(""));
 $("tax-sheet-back").addEventListener("click", () => {
   if (taxReviewStep) {

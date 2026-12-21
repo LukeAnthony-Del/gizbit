@@ -952,11 +952,13 @@
       </div>
       <div class="archive-body">
         <div class="field"><span>Account</span><div id="order-account" class="picker" data-value=""></div></div>
+        <label class="field"><span>Description</span><textarea id="order-note" maxlength="160" rows="3"></textarea></label>
         <div class="field"><span>Charge</span><div id="order-charge" class="picker" data-value=""></div></div>
         <button type="button" id="order-add-charge" class="btn">Add charge</button>
         <div id="order-charge-list" class="order-charge-list"></div>
         <p class="field"><span>Time served</span><strong id="order-time">0 days</strong></p>
         <p class="field"><span>Fine</span><strong id="order-fine">0 ₲</strong></p>
+        <p class="field"><span>Compensation</span><strong id="order-comp">0 ₲</strong></p>
         <p id="order-error" class="error" role="status"></p>
         <button type="button" id="order-confirm" class="btn">Confirm</button>
       </div>
@@ -1018,8 +1020,10 @@
         <p id="order-law-empty" class="empty">No crimes are written in the Judicial Order yet.</p>
         <div id="order-law-list" class="tax-files"></div>
         <label class="field"><span>Crime</span><input id="law-name" maxlength="40" autocomplete="off" /></label>
+        <label class="field"><span>Description</span><textarea id="law-note" maxlength="160" rows="3"></textarea></label>
         <label class="field"><span>Fine</span><input id="law-fine" inputmode="numeric" autocomplete="off" placeholder="0 if there is no fine" /></label>
         <label class="field"><span>Time served (days)</span><input id="law-days" inputmode="numeric" autocomplete="off" placeholder="0 if there is no time" /></label>
+        <label class="field"><span>Compensation</span><input id="law-comp" inputmode="numeric" autocomplete="off" placeholder="0 if there is no compensation" /></label>
         <p id="law-error" class="error" role="status"></p>
         <button type="button" id="law-save" class="btn">Save crime</button>
         <button type="button" id="law-clear" class="btn ghost">New crime</button>

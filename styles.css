@@ -714,7 +714,9 @@ body.gov-theme #gov-centre-tabs {
 #spend-new input,
 #spend-new textarea,
 #order-new input,
+#order-new textarea,
 #order-law input,
+#order-law textarea,
 #asset-sheet input,
 #asset-sheet textarea {
   background: #161616;
@@ -1694,7 +1696,7 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
   font-size: 22px;
   line-height: 1;
 }
-#order-time, #order-fine { display: block; margin-top: 4px; font-size: 22px; }
+#order-time, #order-fine, #order-comp { display: block; margin-top: 4px; font-size: 22px; }
 #order-archive-list.is-bin .spend-row { animation: none; transform: translateX(56px); }
 #order-archive-list.is-bin .swipe-actions { display: flex; }
 #order-archive-list .swipe-actions { display: none; }
@@ -3132,7 +3134,9 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #spend-view input,
 #spend-view textarea,
 #order-new input,
-#order-law input {
+#order-new textarea,
+#order-law input,
+#order-law textarea {
   background: #161616;
   color: #fff;
   border-color: #555;
