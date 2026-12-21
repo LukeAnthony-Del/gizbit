@@ -2267,6 +2267,29 @@ body.gov-theme .gov-detail td,
   border-radius: 8px 8px 4px 4px;
   background: #1f4d76;
 }
+.flow-chart.has-negative { align-items: end; min-height: 168px; }
+.flow-plot {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 56px 2px 56px;
+  justify-items: center;
+}
+.flow-up,
+.flow-down {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.flow-up { align-items: flex-end; }
+.flow-down { align-items: flex-start; }
+.flow-zero {
+  width: 100%;
+  max-width: 56px;
+  height: 2px;
+  background: #c5ced6;
+}
+.flow-bar.is-negative { border-radius: 4px 4px 8px 8px; }
+body.gov-theme .flow-zero { background: #8a8a8a; }
 .flow-col p { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
 .flow-col strong { font-size: 12px; color: var(--navy); text-align: center; }
 body.gov-theme .flow-col p { color: #c8c8c8; }

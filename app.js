@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.82.000";
+const VERSION = "2.82.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -7030,26 +7030,46 @@ function taxForSession(label) {
 function paintFundsFlow(incoming, spent, left) {
   const box = $("funds-flow");
   if (!box) return;
-  const leftSize = left < 0n ? -left : left;
-  const max = [incoming, spent, leftSize].reduce((top, value) => (value > top ? value : top), 1n);
-  box.replaceChildren();
-  [
+  const rows = [
     ["Funds in", incoming, "#1f4d76"],
     ["Funds spent", spent, "#a33b3b"],
     ["Funds left", left, left < 0n ? "#a33b3b" : "#1f8a4c"],
-  ].forEach(([label, amount, color]) => {
+  ];
+  const max = rows.reduce((top, [, amount]) => {
+    const size = amount < 0n ? -amount : amount;
+    return size > top ? size : top;
+  }, 1n);
+  const hasNeg = rows.some(([, amount]) => amount < 0n);
+  box.classList.toggle("has-negative", hasNeg);
+  box.replaceChildren();
+  rows.forEach(([label, amount, color]) => {
     const col = document.createElement("div");
     col.className = "flow-col";
-    const bar = document.createElement("div");
-    bar.className = "flow-bar";
     const size = amount < 0n ? -amount : amount;
-    bar.style.height = `${Math.max(8, Number((size * 96n) / max))}px`;
+    const bar = document.createElement("div");
+    bar.className = amount < 0n ? "flow-bar is-negative" : "flow-bar";
+    bar.style.height = `${Math.max(8, Number((size * (hasNeg ? 48n : 96n)) / max))}px`;
     bar.style.background = color;
     const name = document.createElement("p");
     name.textContent = withColon(label);
     const value = document.createElement("strong");
     value.textContent = `${formatFunds(amount)} ₲`;
-    col.append(bar, name, value);
+    if (hasNeg) {
+      const plot = document.createElement("div");
+      plot.className = "flow-plot";
+      const up = document.createElement("div");
+      up.className = "flow-up";
+      const zero = document.createElement("div");
+      zero.className = "flow-zero";
+      const down = document.createElement("div");
+      down.className = "flow-down";
+      if (amount < 0n) down.append(bar);
+      else up.append(bar);
+      plot.append(up, zero, down);
+      col.append(plot, name, value);
+    } else {
+      col.append(bar, name, value);
+    }
     box.append(col);
   });
 }
