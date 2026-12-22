@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Gizbit Home",
+  "short_name": "Gizbit Home",
+  "description": "Sign in once, unlock with a PIN, and use the same actions as Terminal",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a3f66",
+  "theme_color": "#1a3f66",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
