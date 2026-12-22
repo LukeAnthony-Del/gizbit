@@ -613,6 +613,13 @@ body.gov-theme #gov-centre-tabs {
 #gaming-tax-sheet.archive { background: #2a2a2a; color: #f4f4f4; }
 #tax-sheet .archive-head,
 #gaming-tax-sheet .archive-head { background: #2a2a2a; }
+#tax-sheet .archive-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#tax-sheet .tax-sheet-title { flex: 1; }
+#tax-sheet-print { margin-left: auto; color: #fff; }
 #tax-sheet h1,
 #tax-sheet .archive-back,
 #tax-sheet .tax-sheet-title p,
