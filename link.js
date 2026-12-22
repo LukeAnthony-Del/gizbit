@@ -263,7 +263,7 @@
         // The old cursor is for the old relay, so no time is passed and it stays untouched.
         // The age lets the app tell a message sent just now from one replayed after being away.
         const age = Number.isFinite(t) && t > 0 ? Math.max(0, serverNow() - t) : 0;
-        const work = Promise.resolve(opts.onMessage({ event: "message", id: key, message: value.b, age }));
+        const work = Promise.resolve(opts.onMessage({ event: "message", id: key, message: value.b, age, from: typeof value.f === "string" ? value.f : "" }));
         await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 30000))]);
       } catch {
         /* One bad message must not stop the ones behind it. */
@@ -569,6 +569,38 @@
     return true;
   }
 
+  function deviceId() {
+    return device;
+  }
+
+  function touchDevice(appName) {
+    if (!paired() || !device) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("devices/" + device)).set({
+      t: stamp(),
+      app: String(appName || "phone").slice(0, 24),
+    })).then(() => true).catch(() => false);
+  }
+
+  function watchDevices(handler) {
+    if (!paired() || typeof handler !== "function") return;
+    ready().then(() => {
+      db.ref(path("devices")).on("value", (snap) => {
+        const rows = [];
+        snap.forEach((row) => {
+          const value = row.val() || {};
+          if (!/^[a-z0-9]{16}$/.test(row.key)) return;
+          rows.push({ id: row.key, t: Number(value.t) || 0, app: String(value.app || "phone") });
+        });
+        handler(rows);
+      });
+    }).catch(() => {});
+  }
+
+  function dropDevice(id) {
+    if (!paired() || !/^[a-z0-9]{16}$/.test(id || "")) return Promise.resolve(false);
+    return ready().then(() => db.ref(path("devices/" + id)).remove()).then(() => true).catch(() => false);
+  }
+
   function unpair() {
     try {
       detach();
@@ -632,6 +664,10 @@
     unpair,
     wake,
     cleanCode,
+    deviceId,
+    touchDevice,
+    watchDevices,
+    dropDevice,
   };
 
   window.GizbitLink = api;

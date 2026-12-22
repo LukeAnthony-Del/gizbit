@@ -3399,3 +3399,96 @@ body.theme-fading .app::after {
     transition: none !important;
   }
 }
+
+.acct.is-closed { cursor: default; }
+.acct-name { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#account-page .archive-body > h1,
+#notes-page .archive-body > h1,
+#set-connections .archive-body > h1,
+#set-backups .archive-body > h1,
+#set-blocks .archive-body > h1 { margin: 4px 0 12px; }
+.asset-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  margin: 0 0 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #e7eef4;
+}
+.asset-switch-pill {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(33.333% - 4px);
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: var(--navy);
+  transition: transform 0.22s ease;
+  pointer-events: none;
+}
+.asset-switch[data-pane="unclaimed"] .asset-switch-pill { transform: translateX(100%); }
+.asset-switch[data-pane="claimed"] .asset-switch-pill { transform: translateX(200%); }
+.asset-switch button {
+  position: relative;
+  z-index: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--navy);
+  font-weight: 700;
+}
+.asset-switch button[aria-selected="true"] { color: #fff; }
+.device-rows { display: grid; gap: 8px; margin: 12px 0; }
+.device-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.device-name {
+  border: 0;
+  background: transparent;
+  color: var(--navy);
+  font-weight: 800;
+  text-align: left;
+  padding: 0;
+}
+.device-status { color: var(--muted); font-size: 12px; font-weight: 700; }
+.device-status.is-on { color: #1f7a3a; }
+.device-row button:not(.device-name) {
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: #e7eef4;
+  color: var(--navy);
+  font-weight: 700;
+  padding: 0 10px;
+}
+.device-drop { color: #8e3a3a !important; font-size: 20px; }
+#pair-add,
+#backup-export,
+#backup-import {
+  position: fixed;
+  z-index: 6;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  padding: 0;
+  font-size: 32px;
+  line-height: 1;
+  background: var(--navy);
+  color: #fff;
+  right: max(16px, calc((100% - 480px) / 2 + 16px));
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  box-shadow: 0 10px 24px rgba(23, 58, 90, 0.28);
+}
+#backup-import {
+  right: max(86px, calc((100% - 480px) / 2 + 86px));
+  font-size: 26px;
+}

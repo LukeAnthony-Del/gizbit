@@ -520,7 +520,7 @@ main {
 .gov-crest { width: 48px; height: 36px; }
 .gov-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   width: 100%;
   flex: none;
   padding-bottom: env(safe-area-inset-bottom);
@@ -1820,3 +1820,88 @@ body.print-taxes .tax-print-sign {
     margin: 0 0 10px;
   }
 }
+
+.note-launch { position: relative; display: block; flex: 1; }
+.note-launch .home-btn { width: 100%; }
+.note-launch .home-btn.is-blocked,
+.note-launch .home-btn:disabled { opacity: 0.45; }
+.note-blocked {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #5d7082;
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.note-slide {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 12px 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: #e7eef4;
+}
+.note-slide-pill {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: #1f4d76;
+  transition: transform 0.22s ease;
+  pointer-events: none;
+}
+.note-slide[data-mode="anonymous"] .note-slide-pill { transform: translateX(100%); }
+.note-slide button {
+  position: relative;
+  z-index: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1f4d76;
+  font-weight: 700;
+}
+.note-slide button[aria-selected="true"] { color: #fff; }
+.game-stats { gap: 12px; }
+.game-stat {
+  background: linear-gradient(180deg, #fff, #f4f8fb);
+  box-shadow: 0 8px 18px rgba(31, 77, 118, 0.08);
+}
+.game-play-go { margin-top: 6px; }
+.gov-mark {
+  width: 28px;
+  height: 28px;
+  background: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+.gov-tax { -webkit-mask-image: url("../gov-tax.png"); mask-image: url("../gov-tax.png"); }
+.gov-safe { -webkit-mask-image: url("../gov-safe.png"); mask-image: url("../gov-safe.png"); }
+.asset-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.asset-stat {
+  padding: 12px;
+  border-radius: 14px;
+  background: #3a3a3a;
+}
+.asset-stat p { margin: 0; color: #c8c8c8; font-size: 12px; font-weight: 700; }
+.asset-stat strong { color: #fff; font-size: 20px; }
+.asset-card {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: #3a3a3a;
+  color: #fff;
+}
+.asset-card span, .asset-card p { margin: 0; color: #d0d0d0; }
+#gov-assets-panel h2 { margin: 14px 0 6px; font-size: 16px; }

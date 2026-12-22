@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.65.000";
+const VERSION = "2.66.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -288,7 +288,7 @@ function loadLedger() {
 function sanitize(account) {
   if (!account || typeof account.id !== "string") return null;
   if (!/^[0-9a-f]{64}$/.test(account.ph || "")) return null;
-  const bal = moneyText(account.bal, typeof account.bal === "number");
+  const bal = signedMoney(account.bal);
   if (bal == null) return null;
   return {
     id: account.id,
@@ -391,7 +391,21 @@ function normalizeSettings(value) {
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
     lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
     signReports: cleanIdList(value?.signReports, 40),
+    blockedMessages: cleanIdList(value?.blockedMessages, 40),
+    lockedDevices: cleanDeviceList(value?.lockedDevices),
+    kickedDevices: cleanDeviceList(value?.kickedDevices),
   };
+}
+
+function cleanDeviceList(value) {
+  const seen = new Set();
+  const ids = [];
+  (Array.isArray(value) ? value : []).forEach((id) => {
+    if (typeof id !== "string" || !/^[a-z0-9]{16}$/.test(id) || seen.has(id)) return;
+    seen.add(id);
+    ids.push(id);
+  });
+  return ids.slice(0, 40);
 }
 
 function cleanIdList(value, limit) {
@@ -439,6 +453,14 @@ function matchingAny(hashes) {
   return (ledger?.accounts || []).filter((account) => set.has(account.ph));
 }
 
+function signedMoney(value) {
+  const raw = String(value ?? "").replace(/[,\s]/g, "");
+  if (!/^-?\d+$/.test(raw)) return null;
+  const amount = BigInt(raw);
+  if (amount > MAX || amount < -MAX) return null;
+  return amount.toString();
+}
+
 function moneyText(value, fromCents) {
   const raw = String(value ?? "").replace(/[,\s]/g, "");
   if (!/^\d+$/.test(raw)) return null;
@@ -455,23 +477,28 @@ function parseAmount(value) {
 }
 
 function formatFull(value) {
-  const text = moneyText(value, false) || "0";
-  return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const text = signedMoney(value) || "0";
+  const neg = text.startsWith("-");
+  const digits = (neg ? text.slice(1) : text).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return neg ? `-${digits}` : digits;
 }
 
 function formatAmount(value) {
-  const amount = BigInt(moneyText(value, false) || "0");
+  let amount = 0n;
+  try { amount = BigInt(signedMoney(value) || "0"); } catch { amount = 0n; }
+  const neg = amount < 0n;
+  if (neg) amount = -amount;
   const scales = [[10n ** 12n, "Trillion"], [10n ** 9n, "Billion"]];
   for (const [unit, label] of scales) {
     if (amount < unit) continue;
     const scaled = (amount * 1000n) / unit;
     const whole = scaled / 1000n;
     const frac = scaled % 1000n;
-    if (frac === 0n) return `${formatFull(whole)} ${label}`;
+    if (frac === 0n) return `${neg ? "-" : ""}${formatFull(whole)} ${label}`;
     const decimals = frac.toString().padStart(3, "0").replace(/0+$/, "");
-    return `${formatFull(whole)}.${decimals} ${label}`;
+    return `${neg ? "-" : ""}${formatFull(whole)}.${decimals} ${label}`;
   }
-  return formatFull(amount);
+  return `${neg ? "-" : ""}${formatFull(amount)}`;
 }
 
 function formatBillions(value) {
@@ -589,6 +616,7 @@ function publishPing(sync) {
   // The first ping after connecting asks for a full answer; later ones only need "still here".
   const hello = !greeted;
   if (hello) payload.hello = true;
+  if (cloud && cloud.touchDevice) cloud.touchDevice("terminal");
   return publish(sync ? "Syncing with terminal" : "Checking accounts", payload).then(() => {
     if (hello) greeted = true;
   });
@@ -1010,8 +1038,44 @@ function markRepliesSeen() {
   saveReplies(rows);
 }
 
+function thisDeviceId() {
+  try { return cloud && cloud.deviceId ? cloud.deviceId() : ""; } catch { return ""; }
+}
+
+function applyDeviceGate(body) {
+  const id = thisDeviceId();
+  const kicked = Array.isArray(body?.kickedDevices) ? body.kickedDevices : (body?.settings?.kickedDevices || []);
+  if (id && kicked.includes(id) && cloud) {
+    cloud.unpair();
+    sessionPh = "";
+    showLogin();
+    $("login-msg").textContent = "This phone was removed from the Network.";
+    return true;
+  }
+  const lockedDevices = Array.isArray(body?.lockedDevices) ? body.lockedDevices : (body?.settings?.lockedDevices || []);
+  const phoneLocked = body && body.locked === true;
+  setTerminalLock(Boolean(phoneLocked || (id && lockedDevices.includes(id))), true);
+  return false;
+}
+
+function messagesBlocked() {
+  const blocked = ledger?.settings?.blockedMessages;
+  return Array.isArray(blocked) && accountId && blocked.includes(accountId);
+}
+
+function paintNoteLaunch() {
+  const button = $("open-note");
+  const note = $("note-blocked");
+  const blocked = messagesBlocked();
+  if (button) {
+    button.disabled = blocked;
+    button.classList.toggle("is-blocked", blocked);
+  }
+  if (note) note.hidden = !blocked;
+}
+
 function acceptLedger(body) {
-  if (body && typeof body.locked === "boolean") setTerminalLock(body.locked, true);
+  if (applyDeviceGate(body)) return;
   if (body && Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
   else if (body && body.settings && Array.isArray(body.settings.lockedAccounts)) setLockedAccounts(body.settings.lockedAccounts);
   if (!body || !Array.isArray(body.accounts) || !body.accounts.length) return;
@@ -1777,6 +1841,7 @@ function renderSendPresets() {
 }
 
 function renderBank() {
+  paintNoteLaunch();
   paintAccount();
   renderHistory();
   renderPresets();
@@ -1938,6 +2003,7 @@ function renderHistory() {
     const ts = Number(item.ts) || Date.now();
     when.textContent = `${formatDate(ts)} · ${formatClock(ts)}`;
     const incoming = account && item.toId === account.id && item.accountId !== account.id;
+    const ownSign = !incoming;
     const kind = document.createElement("p");
     kind.className = "who";
     if (item.op === "interest") kind.textContent = "Interest";
@@ -1962,7 +2028,7 @@ function renderHistory() {
       main.append(memo);
     }
     row.append(main);
-    if (hasSign) {
+    if (hasSign && ownSign) {
       const signBtn = document.createElement("button");
       signBtn.type = "button";
       signBtn.className = "history-sign-btn";
@@ -2133,6 +2199,10 @@ function checkIdle() {
   showHome();
   showLogin();
   $("login-msg").textContent = "Timer ran out, log in again.";
+  window.clearTimeout(checkIdle.timer);
+  checkIdle.timer = window.setTimeout(() => {
+    if ($("login-msg") && $("login-msg").textContent === "Timer ran out, log in again.") $("login-msg").textContent = "";
+  }, 8000);
 }
 
 setInterval(checkIdle, 1000);
@@ -3164,32 +3234,72 @@ function renderListed() {
   const panel = $("gov-assets-panel");
   if (!panel) return;
   panel.replaceChildren();
-  const note = document.createElement("p");
-  note.className = "quiet";
-  note.textContent = "Assets are listed and assigned on the Network phone.";
-  panel.append(note);
-  return;
-  /* Asset claiming removed from Terminal — Network owns assign/auction. */
-  panel.replaceChildren();
+  const account = currentAccount();
   const items = loadListed();
-  if (!items.length) {
+  const owned = items.filter((item) => item.claimed && account && item.owner === account.name);
+  const open = items.filter((item) => !item.claimed);
+  const stats = document.createElement("div");
+  stats.className = "asset-stats";
+  [
+    ["Owned", String(owned.length)],
+    ["Available", String(open.length)],
+    ["Paid for owned", `${formatAmount(owned.reduce((sum, item) => sum + BigInt(item.paid || item.price || "0"), 0n).toString())} ₲`],
+  ].forEach(([label, value]) => {
+    const card = document.createElement("article");
+    card.className = "asset-stat";
+    const name = document.createElement("p");
+    name.textContent = label;
+    const figure = document.createElement("strong");
+    figure.textContent = value;
+    card.append(name, figure);
+    stats.append(card);
+  });
+  panel.append(stats);
+  const ownedTitle = document.createElement("h2");
+  ownedTitle.textContent = "Your assets";
+  panel.append(ownedTitle);
+  if (!owned.length) {
     const empty = document.createElement("p");
     empty.className = "quiet";
-    empty.textContent = "No assets yet.";
+    empty.textContent = "You do not own an asset yet.";
     panel.append(empty);
-    return;
   }
-  items.forEach((item) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "asset-card";
+  owned.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "asset-card";
     const name = document.createElement("strong");
     name.textContent = item.name;
     const price = document.createElement("span");
-    price.textContent = item.claimed ? `Owned by ${item.owner || "someone"} · ${formatAmount(item.paid || item.price)} ₲` : `${formatAmount(item.price)} ₲`;
-    button.append(name, price);
-    if (!item.claimed) button.addEventListener("click", () => openListed(item.id));
-    panel.append(button);
+    price.textContent = `${formatAmount(item.paid || item.price)} ₲`;
+    const note = document.createElement("p");
+    note.textContent = item.note || "Owned";
+    card.append(name, price, note);
+    panel.append(card);
+  });
+  const openTitle = document.createElement("h2");
+  openTitle.textContent = "Available assets";
+  panel.append(openTitle);
+  const browse = document.createElement("p");
+  browse.className = "quiet";
+  browse.textContent = "You can look through these. Buying is done on the Network phone.";
+  panel.append(browse);
+  if (!open.length) {
+    const empty = document.createElement("p");
+    empty.className = "quiet";
+    empty.textContent = "No assets are available.";
+    panel.append(empty);
+  }
+  open.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = "asset-card";
+    const name = document.createElement("strong");
+    name.textContent = item.name;
+    const price = document.createElement("span");
+    price.textContent = `${formatAmount(item.price)} ₲`;
+    const note = document.createElement("p");
+    note.textContent = item.note || "Available";
+    card.append(name, price, note);
+    panel.append(card);
   });
 }
 
@@ -3227,18 +3337,21 @@ function requestListed() {
 }
 
 function showGovTab(name) {
-  const pane = name === "taxes" ? "taxes" : "dash";
-  $("gov-dash-panel").hidden = pane !== "dash";
+  const pane = name === "assets" ? "assets" : "taxes";
   $("gov-taxes-panel").hidden = pane !== "taxes";
-  ["dash", "taxes"].forEach((tab) => {
+  if ($("gov-assets-panel")) $("gov-assets-panel").hidden = pane !== "assets";
+  ["taxes", "assets"].forEach((tab) => {
     const button = $(`gov-${tab}`);
     if (!button) return;
     button.classList.toggle("is-on", tab === pane);
     button.setAttribute("aria-selected", tab === pane ? "true" : "false");
   });
   $("gov-plus").hidden = pane !== "taxes";
-  if (pane === "taxes") renderTaxDash();
-  if (pane === "dash") renderDash();
+  if (pane === "taxes") {
+    renderDash();
+    renderTaxDash();
+  }
+  if (pane === "assets") renderListed();
 }
 
 function renderDash() {
@@ -3473,7 +3586,7 @@ function taxReady() {
 }
 
 function renderTaxDash() {
-  const panel = $("gov-taxes-panel");
+  const panel = $("gov-tax-list") || $("gov-taxes-panel");
   const account = currentAccount();
   const filed = networkTaxes().filter((item) => item.accountId === account?.id);
   panel.replaceChildren();
@@ -4533,17 +4646,11 @@ $("fx-swap").addEventListener("click", () => {
   fitFxAmounts();
 });
 function showGameTab(name) {
-  $("game-dash").hidden = name !== "dash";
+  $("game-dash").hidden = name === "play";
   $("game-play").hidden = name !== "play";
   const backLabel = $("game-back-label");
-  if (backLabel) backLabel.textContent = name === "play" ? "Return to home" : "Back";
-  $("game-tab-dash").classList.toggle("is-on", name === "dash");
-  $("game-tab-play").classList.toggle("is-on", name === "play");
-  $("game-tab-dash").setAttribute("aria-selected", name === "dash" ? "true" : "false");
-  $("game-tab-play").setAttribute("aria-selected", name === "play" ? "true" : "false");
-  if (name === "play") {
-    gamePad.size();
-  }
+  if (backLabel) backLabel.textContent = name === "play" ? "Back" : "Back";
+  if (name === "play") gamePad.size();
 }
 
 function networkGamingRows() {
@@ -4579,9 +4686,11 @@ function renderGame() {
   });
   $("game-gambled").textContent = `${formatAmount(gambled.toString())} ₲`;
   $("game-won").textContent = `${formatAmount(won.toString())} ₲`;
-  $("game-lost").textContent = `${formatAmount(lost.toString())} ₲`;
   const list = $("game-list");
-  if (!list) return;
+  if (!list) {
+    paintGameSend();
+    return;
+  }
   list.replaceChildren();
   gamingRows().forEach((item) => {
     const li = document.createElement("li");
@@ -4656,9 +4765,11 @@ $("open-game").addEventListener("click", () => {
   renderGame();
   showSide("game");
 });
-$("game-back").addEventListener("click", () => showHome());
-$("game-tab-dash").addEventListener("click", () => showGameTab("dash"));
-$("game-tab-play").addEventListener("click", () => showGameTab("play"));
+$("game-back").addEventListener("click", () => {
+  if ($("game-play") && !$("game-play").hidden) showGameTab("dash");
+  else showHome();
+});
+if ($("game-play-go")) $("game-play-go").addEventListener("click", () => showGameTab("play"));
 $("game-amount").addEventListener("input", () => {
   const input = $("game-amount");
   const shown = formatTyping(input.value);
@@ -4688,12 +4799,12 @@ $("open-board").addEventListener("click", () => {
 });
 $("board-back").addEventListener("click", () => showHome());
 $("open-gov").addEventListener("click", () => {
-  showGovTab("dash");
+  showGovTab("taxes");
   showSide("gov");
 });
 $("gov-back").addEventListener("click", () => showHome());
-$("gov-dash").addEventListener("click", () => showGovTab("dash"));
 $("gov-taxes").addEventListener("click", () => showGovTab("taxes"));
+if ($("gov-assets")) $("gov-assets").addEventListener("click", () => showGovTab("assets"));
 if ($("listed-request")) $("listed-request").addEventListener("click", requestListed);
 if ($("listed-close")) $("listed-close").addEventListener("click", () => {
   $("listed-sheet").hidden = true;
@@ -4796,12 +4907,11 @@ $("tax-product-qty").addEventListener("input", () => {
   }
 });
 $("tax-commit").addEventListener("click", () => commitTax());
-if ($("tax-print-go")) $("tax-print-go").addEventListener("click", printTaxSheet);
 window.addEventListener("afterprint", clearTaxPrint);
 $("tax-ok").addEventListener("click", () => {
   $("tax-thanks").hidden = true;
   closeTaxForm();
-  showGovTab("dash");
+  showGovTab("taxes");
   showSide("gov");
 });
 $("send-account").addEventListener("change", () => {
@@ -5287,12 +5397,26 @@ if ($("open-note")) $("open-note").addEventListener("click", () => {
   if (text) text.value = "";
   if (anon) anon.checked = false;
   if (msg) msg.textContent = "";
+  if (messagesBlocked()) return;
+  paintNoteSlide();
   showSide("note");
 });
 if ($("note-back")) $("note-back").addEventListener("click", () => showHome());
-if ($("note-anon")) $("note-anon").addEventListener("change", () => {
-  const label = $("note-anon-label");
-  if (label) label.textContent = $("note-anon").checked ? "Anonymous" : "Named";
+function paintNoteSlide() {
+  const slide = $("note-anon-slide");
+  const anon = $("note-anon");
+  if (!slide || !anon) return;
+  const mode = anon.checked ? "anonymous" : "named";
+  slide.dataset.mode = mode;
+  slide.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-selected", button.dataset.mode === mode ? "true" : "false");
+  });
+}
+if ($("note-anon-slide")) $("note-anon-slide").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button || !$("note-anon")) return;
+  $("note-anon").checked = button.dataset.mode === "anonymous";
+  paintNoteSlide();
 });
 if ($("note-send")) $("note-send").addEventListener("click", async () => {
   const msg = $("note-msg");
@@ -5305,6 +5429,10 @@ if ($("note-send")) $("note-send").addEventListener("click", async () => {
   }
   if (!text) {
     if (msg) msg.textContent = "Type a message first.";
+    return;
+  }
+  if (messagesBlocked()) {
+    if (msg) msg.textContent = "Messages blocked.";
     return;
   }
   const button = $("note-send");

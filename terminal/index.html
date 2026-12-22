@@ -82,7 +82,10 @@
                   </svg>
                   Activity
                 </button>
-                <button type="button" id="open-note" class="btn ghost home-btn">Send message</button>
+                <span class="note-launch">
+                  <button type="button" id="open-note" class="btn ghost home-btn">Send message</button>
+                  <span id="note-blocked" class="note-blocked" hidden>Messages blocked</span>
+                </span>
               </div>
               <div class="app-row">
                 <button type="button" id="open-calc" class="app-tile" aria-label="Calculator">
@@ -153,11 +156,7 @@
                     <p>Money won</p>
                     <strong id="game-won">0 ₲</strong>
                   </article>
-                  <article class="game-stat lost">
-                    <p>Money lost</p>
-                    <strong id="game-lost">0 ₲</strong>
-                  </article>
-                  <ul id="game-list" class="board-rest"></ul>
+                  <button type="button" id="game-play-go" class="btn game-play-go">Play</button>
                 </section>
                 <section id="game-play" hidden>
                   <label class="field">
@@ -176,10 +175,6 @@
                   <button type="button" id="game-send" class="btn" disabled>Cash in</button>
                 </section>
               </div>
-              <nav class="game-tabs" aria-label="Gaming">
-                <button type="button" id="game-tab-dash" class="is-on">Dashboard</button>
-                <button type="button" id="game-tab-play">Play</button>
-              </nav>
             </div>
             <div class="pane-exchange" id="exchange-pane">
               <button type="button" id="exchange-back" class="back">
@@ -332,14 +327,12 @@
                 <span>Message</span>
                 <textarea id="note-text" rows="5" maxlength="280" placeholder="Type a message"></textarea>
               </label>
-              <div class="note-anon">
-                <span id="note-anon-label">Named</span>
-                <label class="note-switch">
-                  <input id="note-anon" type="checkbox" />
-                  <span class="note-switch-knob"></span>
-                </label>
-                <span>Anonymous</span>
+              <div id="note-anon-slide" class="note-slide" role="tablist" aria-label="Message name" data-mode="named">
+                <span class="note-slide-pill" aria-hidden="true"></span>
+                <button type="button" role="tab" data-mode="named" aria-selected="true">Named</button>
+                <button type="button" role="tab" data-mode="anonymous" aria-selected="false">Anonymous</button>
               </div>
+              <input id="note-anon" type="checkbox" hidden />
               <p id="note-msg" class="error" role="status"></p>
               <button type="button" id="note-send" class="btn">Send</button>
             </div>
@@ -379,31 +372,24 @@
                 </div>
                 <h1>My Gov Centre</h1>
                 <button type="button" id="gov-plus" class="btn tax-launch" hidden>+ New tax return</button>
-                <div id="gov-dash-panel">
+                <div id="gov-taxes-panel">
                   <p class="quiet">Total tax paid</p>
                   <p id="tax-paid" class="dash-figure">0 ₲</p>
                   <div id="tax-bars" class="tax-bars"></div>
+                  <div id="gov-tax-list">
+                    <p class="quiet">No tax returns yet, file a return to get started.</p>
+                  </div>
                 </div>
-                <div id="gov-taxes-panel" hidden>
-                  <p class="quiet">No tax returns yet, file a return to get started.</p>
-                </div>
+                <div id="gov-assets-panel" hidden></div>
               </div>
               <div class="gov-tabs" role="tablist">
-                <button type="button" id="gov-dash" class="is-on" role="tab" aria-selected="true">
-                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                    <rect x="3.5" y="3.5" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                    <rect x="13.5" y="3.5" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                    <rect x="3.5" y="13.5" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                    <rect x="13.5" y="13.5" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                  </svg>
-                  My Dashboard
-                </button>
-                <button type="button" id="gov-taxes" role="tab" aria-selected="false">
-                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                    <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                    <path d="M12 6.8v10.4M9.2 9.1c.5-.7 1.4-1.1 2.4-1.1 1.7 0 2.8.9 2.8 2.1S13.4 12 11.6 12.2l-2.2.3c1.6.2 2.8.9 2.8 2.1s-1.1 2.1-2.8 2.1c-1 0-1.9-.4-2.4-1.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
+                <button type="button" id="gov-taxes" class="is-on" role="tab" aria-selected="true">
+                  <span class="gov-mark gov-tax" aria-hidden="true"></span>
                   Taxes
+                </button>
+                <button type="button" id="gov-assets" role="tab" aria-selected="false">
+                  <span class="gov-mark gov-safe" aria-hidden="true"></span>
+                  Assets
                 </button>
               </div>
             </div>
@@ -414,12 +400,6 @@
                     <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
                   </svg>
                   <span id="tax-back-label">Back</span>
-                </button>
-                <button type="button" id="tax-print-go" class="tax-print-go" aria-label="Print tax sheet">
-                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                    <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                    <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                  </svg>
                 </button>
                 <div class="gov-brand">
                   <svg class="gov-crest" viewBox="0 0 64 48" aria-hidden="true">
