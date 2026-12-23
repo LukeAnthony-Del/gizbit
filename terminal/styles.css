@@ -167,7 +167,7 @@ main {
   height: 100%;
   overflow: clip;
 }
-.pane-home, .pane-exchange, .pane-activity, .pane-calc, .pane-prefs, .pane-gov, .pane-tax, .pane-board, .pane-game, .pane-gfg, .pane-note {
+.pane-home, .pane-exchange, .pane-activity, .pane-calc, .pane-prefs, .pane-gov, .pane-tax, .pane-board, .pane-game, .pane-gfg, .pane-note, .pane-inbox {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -183,7 +183,7 @@ main {
 }
 .pane-home { transform: translateX(0); z-index: 1; }
 .pane-home h1 { margin: 0 0 2px; font-size: 26px; }
-.pane-exchange, .pane-activity, .pane-calc, .pane-prefs, .pane-gov, .pane-board, .pane-game, .pane-gfg, .pane-note { transform: translateX(100%); z-index: 2; }
+.pane-exchange, .pane-activity, .pane-calc, .pane-prefs, .pane-gov, .pane-board, .pane-game, .pane-gfg, .pane-note, .pane-inbox { transform: translateX(100%); z-index: 2; }
 #stage.is-side > .pane-home { transform: translateX(-100%); }
 #stage.is-side > .is-front { transform: translateX(0%); }
 .pane-game {
@@ -1841,3 +1841,46 @@ body.print-taxes .tax-print-sign {
 }
 .asset-card span, .asset-card p { margin: 0; color: #d0d0d0; }
 #gov-assets-panel h2 { margin: 14px 0 6px; font-size: 16px; }
+button.asset-card { width: 100%; text-align: left; cursor: pointer; }
+.low-balance-warn {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8dcd8;
+  color: #8e3a3a;
+  font-weight: 800;
+}
+.exchange-wait {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff4d6;
+  color: #7a5b12;
+}
+.exchange-wait-kicker { margin: 0 0 4px; font-weight: 800; }
+.exchange-wait p { margin: 0; }
+.inbox-launch { position: relative; }
+.inbox-list { display: grid; gap: 8px; }
+.inbox-card {
+  padding: 12px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.inbox-card.is-unread { box-shadow: inset 3px 0 0 #1f4d76; }
+.inbox-card time { color: var(--muted); font-size: 12px; font-weight: 700; }
+.inbox-card p { margin: 4px 0 0; font-weight: 700; }
+.history .status.is-wait { color: #9a6b00; }
+.acct-cake { display: inline-flex; margin-left: 4px; vertical-align: middle; }
+.asset-owned-photo img { width: 100%; border-radius: 12px; display: block; }
+.head-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #c0392b;
+  color: #fff;
+  font-size: 11px;
+}

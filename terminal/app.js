@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.66.000";
+const VERSION = "2.67.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -290,13 +290,29 @@ function sanitize(account) {
   if (!/^[0-9a-f]{64}$/.test(account.ph || "")) return null;
   const bal = signedMoney(account.bal);
   if (bal == null) return null;
-  return {
+  const clean = {
     id: account.id,
     name: String(account.name || "").slice(0, 40),
     type: String(account.type || "Account").slice(0, 24),
     bal,
     ph: account.ph,
   };
+  const birth = String(account.birth || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(birth)) clean.birth = birth;
+  return clean;
+}
+
+function isBirthdayToday(account) {
+  const birth = String(account?.birth || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return false;
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return birth.slice(5) === `${month}-${day}`;
+}
+
+function cakeMarkup() {
+  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h16v-6H4z" fill="#f4c56a"/><path d="M5 14h14v-3H5z" fill="#f7e1b5"/><path d="M12 4v4" fill="none" stroke="#c0392b" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.3" fill="#e85d4c"/></svg></span>`;
 }
 
 function defaultSettings() {
@@ -394,6 +410,7 @@ function normalizeSettings(value) {
     blockedMessages: cleanIdList(value?.blockedMessages, 40),
     lockedDevices: cleanDeviceList(value?.lockedDevices),
     kickedDevices: cleanDeviceList(value?.kickedDevices),
+    lowFlag: moneyText(value?.lowFlag, false) || "0",
   };
 }
 
@@ -1742,14 +1759,76 @@ function paintAccount() {
     $("welcome").textContent = "Welcome";
     $("balance").textContent = "";
     paintHeader("Gizbit Terminal");
+    if ($("low-balance-warn")) $("low-balance-warn").hidden = true;
+    if ($("exchange-wait")) $("exchange-wait").hidden = true;
     return;
   }
   accountId = account.id;
   pick.value = account.id;
   refreshAccountMenu(pick);
-  $("welcome").textContent = `Welcome, ${account.name}`;
+  $("welcome").replaceChildren();
+  $("welcome").append(document.createTextNode(`Welcome, ${account.name}`));
+  if (isBirthdayToday(account)) $("welcome").insertAdjacentHTML("beforeend", cakeMarkup());
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
   paintHeader(account.name);
+  paintLowBalance(account);
+  paintExchangeWait();
+  paintInboxLaunch();
+}
+
+function paintLowBalance(account) {
+  const warn = $("low-balance-warn");
+  if (!warn) return;
+  const low = BigInt(activeSettings().lowFlag || "0");
+  const on = Boolean(account && low > 0n && BigInt(account.bal || "0") <= low);
+  warn.hidden = !on;
+}
+
+function paintExchangeWait() {
+  const box = $("exchange-wait");
+  const text = $("exchange-wait-text");
+  if (!box) return;
+  const pending = Boolean(pendingExchangeId);
+  box.hidden = !pending;
+  if (text && pending) text.textContent = "This exchange is still pending on Network.";
+}
+
+function unreadReplies() {
+  return loadReplies().filter((item) => item.accountId === accountId && !item.seen);
+}
+
+function paintInboxLaunch() {
+  const count = $("inbox-count");
+  const unread = unreadReplies().length;
+  if (!count) return;
+  count.hidden = unread < 1;
+  count.textContent = unread > 9 ? "9+" : String(unread);
+}
+
+function renderInbox() {
+  const list = $("inbox-list");
+  const empty = $("inbox-empty");
+  if (!list) return;
+  const rows = loadReplies().filter((item) => item.accountId === accountId);
+  list.replaceChildren();
+  if (empty) empty.hidden = rows.length > 0;
+  rows.forEach((item) => {
+    const card = document.createElement("article");
+    card.className = item.seen ? "inbox-card" : "inbox-card is-unread";
+    const when = document.createElement("time");
+    when.textContent = `${formatDate(item.ts)} · ${formatClock(item.ts)}`;
+    const text = document.createElement("p");
+    text.textContent = item.text;
+    card.append(when, text);
+    list.append(card);
+  });
+}
+
+function openInbox() {
+  renderInbox();
+  showSide("inbox");
+  markRepliesSeen();
+  paintInboxLaunch();
 }
 
 function limits() {
@@ -1843,6 +1922,8 @@ function renderSendPresets() {
 function renderBank() {
   paintNoteLaunch();
   paintAccount();
+  paintInboxLaunch();
+  paintExchangeWait();
   renderHistory();
   renderPresets();
   revealSteps();
@@ -1874,6 +1955,7 @@ function boardLine(account, moving) {
   const arrow = moving ? boardArrow(account) : null;
   if (arrow) name.append(arrow);
   name.append(document.createTextNode(account.name));
+  if (isBirthdayToday(account)) name.insertAdjacentHTML("beforeend", cakeMarkup());
   const money = document.createElement("span");
   money.textContent = `${formatAmount(account.bal)} ₲`;
   item.append(name, money);
@@ -1917,6 +1999,7 @@ function renderBoard() {
     const arrow = boardArrow(account);
     if (arrow) name.append(arrow);
     name.append(document.createTextNode(account.name));
+    if (isBirthdayToday(account)) name.insertAdjacentHTML("beforeend", cakeMarkup());
     const money = document.createElement("p");
     money.className = "bal";
     money.textContent = `${formatAmount(account.bal)} ₲`;
@@ -2017,8 +2100,8 @@ function renderHistory() {
     if (actual && String(item.applied) !== String(item.amount)) money.textContent = `${alleged} ₲ asked · ${actual} ₲`;
     else money.textContent = `${alleged} ₲`;
     const status = document.createElement("p");
-    status.className = "status";
-    status.textContent = exchangeStatus(item);
+    status.className = item.status === "pending" ? "status is-wait" : "status";
+    status.textContent = item.status === "pending" ? "Waiting on Network" : exchangeStatus(item);
     main.append(when, kind, money, status);
     const memoText = exchangeMemo(item);
     if (memoText && memoText !== kind.textContent) {
@@ -2217,7 +2300,7 @@ function showHome() {
   const stage = $("stage");
   stage.classList.remove("is-side");
   stage.scrollLeft = 0;
-  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note"].forEach((name) => {
+  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note", "inbox"].forEach((name) => {
     const pane = $(`${name}-pane`);
     if (pane) pane.classList.remove("is-front");
   });
@@ -2230,7 +2313,7 @@ function showHome() {
 
 function showSide(name) {
   const stage = $("stage");
-  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note"].forEach((paneName) => {
+  ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note", "inbox"].forEach((paneName) => {
     const pane = $(`${paneName}-pane`);
     if (pane) pane.classList.toggle("is-front", paneName === name);
   });
@@ -2797,7 +2880,8 @@ async function exchange() {
   message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
-    message.textContent = "Sending…";
+    message.textContent = "Waiting on Network…";
+    paintExchangeWait();
     checkExchangeResult();
   } catch {
     rememberOutbox(sentence, payload);
@@ -3223,7 +3307,8 @@ function acceptAssets(body) {
     const price = moneyText(item?.price, false);
     const paid = moneyText(item?.paid, false) || "";
     if (!/^[\w-]{8,}$/.test(id) || !name || price == null || price === "") return null;
-    return { id, name, note, price, claimed: Boolean(item?.claimed), owner: String(item?.owner || "").slice(0, 40), paid };
+    const photos = Array.isArray(item?.photos) ? item.photos.filter((src) => typeof src === "string" && src.startsWith("data:image/")).slice(0, 4) : [];
+    return { id, name, note, price, claimed: Boolean(item?.claimed), owner: String(item?.owner || "").slice(0, 40), paid, ts: Number(item?.ts) || 0, photos };
   }).filter(Boolean);
   localStorage.setItem(LOCAL_ASSETS, JSON.stringify(items));
   if (ts) localStorage.setItem(`${LOCAL_ASSETS}-ts`, String(ts));
@@ -3265,7 +3350,8 @@ function renderListed() {
     panel.append(empty);
   }
   owned.forEach((item) => {
-    const card = document.createElement("article");
+    const card = document.createElement("button");
+    card.type = "button";
     card.className = "asset-card";
     const name = document.createElement("strong");
     name.textContent = item.name;
@@ -3274,6 +3360,7 @@ function renderListed() {
     const note = document.createElement("p");
     note.textContent = item.note || "Owned";
     card.append(name, price, note);
+    card.addEventListener("click", () => openOwnedAsset(item));
     panel.append(card);
   });
   const openTitle = document.createElement("h2");
@@ -4492,8 +4579,20 @@ function finishTaxOk(id) {
   renderDash();
 }
 
-$("open-prefs").addEventListener("click", () => showSide("prefs"));
+$("open-prefs").addEventListener("click", () => {
+  const account = currentAccount();
+  if ($("prefs-birth") && account) $("prefs-birth").value = account.birth || "";
+  if ($("prefs-birth-msg")) $("prefs-birth-msg").textContent = "";
+  showSide("prefs");
+});
 $("prefs-back").addEventListener("click", () => showHome());
+if ($("open-inbox")) $("open-inbox").addEventListener("click", openInbox);
+if ($("inbox-back")) $("inbox-back").addEventListener("click", () => showHome());
+if ($("prefs-birth-save")) $("prefs-birth-save").addEventListener("click", saveBirthday);
+if ($("asset-owned-close")) $("asset-owned-close").addEventListener("click", () => { $("asset-owned").hidden = true; });
+if ($("asset-owned")) $("asset-owned").addEventListener("click", (event) => {
+  if (event.target === $("asset-owned")) $("asset-owned").hidden = true;
+});
 $("change-password").addEventListener("click", openPassChange);
 $("pass-form").addEventListener("submit", (event) => {
   submitPass(event);
@@ -4506,6 +4605,56 @@ $("open-calc").addEventListener("click", () => {
   paintRate();
   showSide("calc");
 });
+
+function openOwnedAsset(item) {
+  const sheet = $("asset-owned");
+  if (!sheet || !item) return;
+  $("asset-owned-title").textContent = item.name || "Asset";
+  $("asset-owned-price").textContent = `${formatAmount(item.paid || item.price)} ₲`;
+  $("asset-owned-date").textContent = item.ts ? formatDate(item.ts) : "";
+  $("asset-owned-note").textContent = item.note || "";
+  const photo = $("asset-owned-photo");
+  if (photo) {
+    photo.replaceChildren();
+    const src = Array.isArray(item.photos) ? item.photos[0] : "";
+    photo.hidden = !src;
+    if (src) {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = item.name || "Asset";
+      photo.append(img);
+    }
+  }
+  sheet.hidden = false;
+}
+
+async function saveBirthday() {
+  const account = currentAccount();
+  const msg = $("prefs-birth-msg");
+  const birth = String($("prefs-birth")?.value || "").trim();
+  if (msg) msg.textContent = "";
+  if (!account || !sessionPh) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) {
+    if (msg) msg.textContent = "Enter a birthday.";
+    return;
+  }
+  const id = uid();
+  try {
+    await publish(`${account.name} updated their birthday`, {
+      v: 1,
+      kind: "birthday",
+      id,
+      accountId: account.id,
+      ph: sessionPh,
+      birth,
+      ts: Date.now(),
+    });
+    if (msg) msg.textContent = "";
+    toast("Birthday saved");
+  } catch {
+    if (msg) msg.textContent = "Couldn't reach the network. Try again.";
+  }
+}
 
 function openPassChange() {
   passStep = 1;

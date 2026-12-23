@@ -1087,7 +1087,31 @@ body.standalone .hint { display: none; }
   font-weight: 700;
 }
 .attend-row span { overflow-wrap: anywhere; }
-.attend-row { padding: 3px 8px; min-height: 32px; }
+#session-attend .attend-row {
+  padding: 14px 12px;
+  min-height: 64px;
+  font-size: 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 0 0 10px;
+}
+#session-attend .attend-cols {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+#session-attend .attend-row .sq {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  border-radius: 12px;
+}
+#session-attend .attend-start {
+  min-height: 56px;
+  font-size: 18px;
+  margin-top: 16px;
+}
+#session-attend h1 { font-size: 28px; }
 .tick {
   width: 36px;
   height: 36px;
@@ -2853,7 +2877,20 @@ body.print-statement .exchange-print-sign {
   align-items: center;
   gap: 8px;
 }
-.account-page-head h1 { flex: 1; margin: 8px 0 0; }
+.account-page-head { justify-content: space-between; }
+.account-print-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 800;
+}
 .account-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .account-recent li {
   display: grid;
@@ -3453,14 +3490,15 @@ body.theme-fading .app::after {
 .device-rows { display: grid; gap: 8px; margin: 12px 0; }
 .device-row {
   display: grid;
-  grid-template-columns: 1fr auto auto auto;
+  grid-template-columns: 1fr auto auto;
   gap: 8px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: #fff;
 }
+.device-meta { display: grid; gap: 2px; min-width: 0; }
 .device-name {
   border: 0;
   background: transparent;
@@ -3480,12 +3518,26 @@ body.theme-fading .app::after {
   font-weight: 700;
   padding: 0 10px;
 }
-.device-drop { color: #8e3a3a !important; font-size: 20px; }
+.device-drop { color: #8e3a3a !important; }
+.icon-lock, .icon-msg {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: #e7eef4;
+  color: var(--navy);
+}
+.icon-lock.is-locked, .icon-msg.is-blocked { background: #a33b3b; color: #fff; }
+.lock-row .icon-lock { width: 40px; padding: 0; }
 #pair-add,
 #backup-export,
 #backup-import {
   position: fixed;
-  z-index: 6;
+  z-index: 12;
   width: 58px;
   height: 58px;
   border-radius: 16px;
@@ -3502,3 +3554,95 @@ body.theme-fading .app::after {
   right: max(86px, calc((100% - 480px) / 2 + 86px));
   font-size: 26px;
 }
+.bank-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.bank-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: #f3f6f8;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+}
+.bank-flag.is-low { background: #fff4d6; }
+.bank-flag.is-spend { background: #f8dcd8; }
+.bank-flag.is-report { background: #ece4f7; }
+.acct-cake { display: inline-flex; }
+.backup-panel {
+  margin: 0 0 14px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 20px rgba(23, 58, 90, 0.06);
+}
+.backup-kicker {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.backup-when {
+  margin: 0 0 12px;
+  color: var(--navy);
+  font-size: 24px;
+  font-weight: 800;
+}
+.backup-slider { width: 100%; }
+.backup-slider-marks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+.session-end-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.session-end-row .btn { flex: 1; }
+.session-close {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: #e7eef4;
+  color: var(--navy);
+  font-size: 28px;
+  line-height: 1;
+}
+.play-tax-link {
+  display: inline;
+  margin: 8px 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2a6fdb;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+}
+.play-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.play-sheet-head h1 { flex: 1; }
+.casino-day { margin-bottom: 8px; }
+#settings .settings-list { box-shadow: 0 10px 24px rgba(23, 58, 90, 0.06); }
+#set-connections h2, #set-backups h2 { margin: 18px 0 8px; }
+.gov-subhead-row { justify-content: space-between; }
+#tax-print-go.tax-print-go { margin-left: auto; }

@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.84.002";
+const VERSION = "2.85.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -300,7 +300,8 @@ function paintLastBackup() {
   const line = $("last-backup");
   if (!line) return;
   const ts = Number(localStorage.getItem("gizbit-last-backup") || "0");
-  line.textContent = ts ? `Last backup: ${formatWhen(ts)}` : "Last backup: none yet";
+  line.textContent = ts ? formatWhen(ts) : "None yet";
+  paintBackupRemind();
 }
 
 async function importBackupFile(file) {
@@ -730,6 +731,7 @@ function defaultSettings() {
     blockedMessages: [],
     lockedDevices: [],
     kickedDevices: [],
+    backupRemind: "5",
   };
 }
 
@@ -796,6 +798,7 @@ function normalizeSettings(value) {
     blockedMessages: cleanIdList(value?.blockedMessages, 40),
     lockedDevices: cleanDeviceList(value?.lockedDevices),
     kickedDevices: cleanDeviceList(value?.kickedDevices),
+    backupRemind: ["1", "5", "7", "30"].includes(String(value?.backupRemind || "")) ? String(value.backupRemind) : "5",
   };
 }
 
@@ -1088,7 +1091,31 @@ function sanitize(account) {
   if (typeof account.pw === "string" && account.pw) clean.pw = account.pw.slice(0, 100);
   const opened = Number(account.opened);
   if (Number.isFinite(opened) && opened > 0) clean.opened = opened;
+  const birth = cleanBirth(account.birth);
+  if (birth) clean.birth = birth;
   return clean;
+}
+
+function cleanBirth(value) {
+  const text = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+  const date = new Date(`${text}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return "";
+  if (date.getFullYear() < 1900 || date.getTime() > Date.now()) return "";
+  return text;
+}
+
+function isBirthdayToday(account) {
+  const birth = cleanBirth(account?.birth);
+  if (!birth) return false;
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return birth.slice(5) === `${month}-${day}`;
+}
+
+function cakeMarkup() {
+  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h16v-6H4z" fill="#f4c56a"/><path d="M5 14h14v-3H5z" fill="#f7e1b5"/><path d="M12 4v4" fill="none" stroke="#c0392b" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.3" fill="#e85d4c"/><path d="M8 11.2c.6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0" fill="none" stroke="#1f4d76" stroke-width="1.4" stroke-linecap="round"/></svg></span>`;
 }
 
 function saveAccounts() {
@@ -1446,6 +1473,7 @@ function ledgerPayload(applied, answered) {
       type: account.type,
       bal: account.bal,
       ph: account.ph,
+      birth: cleanBirth(account.birth),
     })),
     settings: state.settings,
     locked: terminalLocked,
@@ -1725,6 +1753,232 @@ function trashMarkup() {
   return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+function lockIcon(locked) {
+  if (locked) {
+    return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
+
+function messageIcon(blocked) {
+  const slash = blocked ? `<path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>` : "";
+  return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16v10H8l-4 3V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${slash}</svg>`;
+}
+
+function lastSeenText(ts) {
+  const age = Date.now() - Number(ts || 0);
+  if (age < 90000) return "just now";
+  if (age < 3600000) return `${Math.max(1, Math.round(age / 60000))} min ago`;
+  if (age < 86400000) return `${Math.max(1, Math.round(age / 3600000))} hr ago`;
+  return formatWhen(ts);
+}
+
+function backupRemindDays() {
+  const value = String(state.settings.backupRemind || "5");
+  return value === "1" || value === "7" || value === "30" ? Number(value) : 5;
+}
+
+function backupRemindLabel(days) {
+  if (days === 1) return "Daily";
+  if (days === 7) return "Weekly";
+  if (days === 30) return "Monthly";
+  return "Every 5 days";
+}
+
+function paintBackupRemind() {
+  const slider = $("backup-remind");
+  const label = $("backup-remind-label");
+  const days = backupRemindDays();
+  const index = days === 1 ? 0 : days === 7 ? 2 : days === 30 ? 3 : 1;
+  if (slider && document.activeElement !== slider) slider.value = String(index);
+  if (label) label.textContent = backupRemindLabel(days);
+}
+
+function checkBackupRemind() {
+  const last = Number(localStorage.getItem("gizbit-last-backup") || "0");
+  const days = backupRemindDays();
+  const due = !last || Date.now() - last >= days * 86400000;
+  if (!due) return;
+  const stamp = localStorage.getItem("gizbit-backup-reminded") || "";
+  const today = dayKey(Date.now());
+  if (stamp === today) return;
+  localStorage.setItem("gizbit-backup-reminded", today);
+  const body = last ? `The last backup is more than ${days === 1 ? "a day" : `${days} days`} old.` : "No backup has been made yet.";
+  toast(body);
+  if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then((reg) => reg.showNotification("Backup reminder", {
+    body,
+    tag: "gizbit-backup-remind",
+    renotify: true,
+  })).catch(() => {});
+}
+
+function checkBirthdays() {
+  const today = dayKey(Date.now());
+  let sentList = [];
+  try { sentList = JSON.parse(localStorage.getItem("gizbit-birthday-sent") || "[]"); } catch { sentList = []; }
+  const sent = new Set(Array.isArray(sentList) ? sentList : []);
+  let changed = false;
+  state.accounts.forEach((account) => {
+    if (!isBirthdayToday(account)) return;
+    const key = `${today}:${account.id}`;
+    if (sent.has(key)) return;
+    sent.add(key);
+    changed = true;
+    toast(`Happy birthday, ${account.name}`);
+    if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then((reg) => reg.showNotification(`Happy birthday, ${account.name}`, {
+      body: "It is their birthday today.",
+      tag: `birthday-${account.id}`,
+      renotify: true,
+    })).catch(() => {});
+  });
+  if (changed) localStorage.setItem("gizbit-birthday-sent", JSON.stringify([...sent].slice(-80)));
+}
+
+function takeBirthday(body) {
+  if (!body || !body.id || !remember(body.id)) return;
+  const account = state.accounts.find((item) => item.id === body.accountId);
+  const birth = cleanBirth(body.birth);
+  if (!account || body.ph !== account.ph || !birth) {
+    publishReject(body.id, account ? "The password did not match." : "That account was removed.");
+    return;
+  }
+  account.birth = birth;
+  saveAccounts();
+  render();
+  publishLedger([]).catch(() => {});
+}
+
+function renderAssetPhotoList(target, photos, removable, kind) {
+  const list = $(target);
+  if (!list) return;
+  list.replaceChildren();
+  photos.forEach((src, index) => {
+    const card = document.createElement("figure");
+    card.className = "order-photo";
+    const img = document.createElement("img");
+    img.src = src;
+    img.alt = `Asset image ${index + 1}`;
+    card.append(img);
+    if (removable) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "order-photo-remove";
+      remove.setAttribute("aria-label", `Remove image ${index + 1}`);
+      remove.textContent = "×";
+      remove.addEventListener("click", () => {
+        assetPhotos.splice(index, 1);
+        renderAssetPhotoList(target, assetPhotos, true, kind);
+      });
+      card.append(remove);
+    }
+    list.append(card);
+  });
+}
+
+async function addAssetPhotos(fileList, target) {
+  const error = target === "asset-edit" ? $("asset-edit-error") : $("asset-error");
+  if (error) error.textContent = "";
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  if (assetPhotos.length >= ORDER_PHOTO_MAX) {
+    if (error) error.textContent = "An asset can hold 4 images.";
+    return;
+  }
+  const room = ORDER_PHOTO_MAX - assetPhotos.length;
+  try {
+    for (const file of files.slice(0, room)) {
+      assetPhotos.push(await compressOrderPhoto(file));
+    }
+    if (files.length > room && error) error.textContent = "An asset can hold 4 images.";
+  } catch (err) {
+    if (error) error.textContent = err && err.message ? err.message : "That image could not be read.";
+  }
+  renderAssetPhotoList(target === "asset-edit" ? "asset-edit-photo-list" : "asset-photo-list", assetPhotos, true, target);
+}
+
+function reversePlayRequest(id) {
+  const index = requests.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const item = requests[index];
+  const amount = looseBig(item.applied || item.amount || "0");
+  const from = state.accounts.find((account) => account.id === item.accountId);
+  const to = item.toId ? state.accounts.find((account) => account.id === item.toId) : null;
+  if (from) from.bal = (BigInt(from.bal || "0") + amount).toString();
+  if (to) to.bal = (BigInt(to.bal || "0") - amount).toString();
+  requests.splice(index, 1);
+}
+
+function savePlayAmounts(id) {
+  const play = plays.find((item) => item.id === id);
+  const error = document.querySelector(`[data-play="${id}"] .game-error`);
+  const fail = (text) => {
+    if (error) error.textContent = text;
+  };
+  if (!play || play.status === "review") return;
+  const nextIn = moneyText($("play-edit-in")?.value, false);
+  const nextOut = play.status === "out" ? moneyText($("play-edit-out")?.value, false) : play.cashOut;
+  if (nextIn == null) {
+    fail("Enter the cash in amount.");
+    return;
+  }
+  if (play.status === "out" && nextOut == null) {
+    fail("Enter the cash out amount.");
+    return;
+  }
+  const wasOut = play.status === "out";
+  playEdit = false;
+  reversePlayRequest(play.id);
+  reversePlayRequest(`${play.id}-out`);
+  reversePlayRequest(`${play.id}-tax`);
+  reversePlayRequest(`${play.id}-cut`);
+  const taxIndex = taxes.findIndex((item) => item.id === `${play.id}-casino-tax`);
+  if (taxIndex >= 0) taxes.splice(taxIndex, 1);
+  play.amount = nextIn;
+  play.cashOut = "";
+  play.tax = "0";
+  play.cut = "0";
+  play.status = "review";
+  saveTaxes();
+  saveRequests();
+  saveAccounts();
+  savePlays();
+  disburseChips(play.id);
+  if (wasOut) {
+    play.status = "chips";
+    const body = $("play-body");
+    if (body) {
+      body.replaceChildren();
+      body.dataset.play = play.id;
+      const input = document.createElement("input");
+      input.value = formatFull(nextOut);
+      const err = document.createElement("p");
+      err.className = "game-error";
+      body.append(input, err);
+    }
+    cashOutPlay(play.id);
+  }
+  playEdit = false;
+  fillPlaySheet(play.id);
+  renderResort();
+  toast("Casino amounts saved");
+}
+
+function openSessionExchanges() {
+  const record = viewingSession ? sessionById(viewingSession) : null;
+  if (!record) return;
+  const key = dayKey(record.started);
+  openedDays.add(key);
+  closedDays.delete(key);
+  closeSessionSides();
+  showTab("moves");
+  renderActivity();
+  const heads = [...document.querySelectorAll("#activity .day-group")];
+  const match = heads.find((node) => node.querySelector(".day-head span")?.textContent === dayLabel(record.started));
+  if (match) match.scrollIntoView({ block: "start" });
+}
+
 function eyeMarkup() {
   return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
 }
@@ -1959,11 +2213,29 @@ function exchangeMemo(item) {
 }
 
 const closedDays = new Set();
+const openedDays = new Set();
+const closedCasinoDays = new Set();
+const openedCasinoDays = new Set();
 const interestSplit = new Set();
+let assetPhotos = [];
+let playEdit = false;
 
 function dayKey(ts) {
   const date = new Date(ts);
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function yesterdayKey() {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return dayKey(date.getTime());
+}
+
+function dayStartsShut(ts, key, shutSet, openSet) {
+  if (openSet.has(key)) return false;
+  if (shutSet.has(key)) return true;
+  const today = dayKey(Date.now());
+  return key !== today && key !== yesterdayKey();
 }
 
 function dayLabel(ts) {
@@ -2221,7 +2493,7 @@ function renderActivity() {
     fold.append(body);
     const block = document.createElement("li");
     block.className = "day-group";
-    if (closedDays.has(group.key)) block.classList.add("is-shut");
+    if (dayStartsShut(group.ts, group.key, closedDays, openedDays)) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "day-head";
@@ -2231,8 +2503,13 @@ function renderActivity() {
     toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
     toggle.addEventListener("click", () => {
       block.classList.toggle("is-shut");
-      if (block.classList.contains("is-shut")) closedDays.add(group.key);
-      else closedDays.delete(group.key);
+      if (block.classList.contains("is-shut")) {
+        closedDays.add(group.key);
+        openedDays.delete(group.key);
+      } else {
+        closedDays.delete(group.key);
+        openedDays.add(group.key);
+      }
     });
     block.append(toggle, fold);
     list.append(block);
@@ -2333,6 +2610,31 @@ function paintBankTotal() {
   const limit = BigInt(state.settings.bankLimit || DEFAULT_BANK_LIMIT);
   const page = $("balances");
   if (page) page.classList.toggle("is-over", total > limit);
+  paintBankFlags();
+}
+
+function paintBankFlags() {
+  const box = $("bank-flags");
+  if (!box) return;
+  const counts = { low: 0, spend: 0, report: 0 };
+  state.accounts.forEach((account) => {
+    accountFlagKinds(account).forEach((kind) => {
+      if (counts[kind] != null) counts[kind] += 1;
+    });
+  });
+  const badges = [
+    ["low", "Low balance", counts.low],
+    ["spend", "High spend", counts.spend],
+    ["report", "Reported", counts.report],
+  ];
+  box.replaceChildren();
+  box.hidden = false;
+  badges.forEach(([kind, label, count]) => {
+    const chip = document.createElement("span");
+    chip.className = `bank-flag is-${kind}`;
+    chip.innerHTML = `${flagMarkup(kind)}<strong>${count}</strong><span>${label}</span>`;
+    box.append(chip);
+  });
 }
 
 function renderRows() {
@@ -3098,7 +3400,8 @@ function renderAttendance() {
     const row = document.createElement("div");
     row.className = "attend-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const absentOn = attendMarks.get(account.id) === "absent";
     const present = squareButton("present", !absentOn, `Present, ${account.name}`, () => setAttend(account.id, "present"));
     const absent = squareButton("absent", absentOn, `Absent, ${account.name}`, () => setAttend(account.id, "absent"));
@@ -3250,7 +3553,10 @@ function fillSessionEdit(record) {
     const row = document.createElement("div");
     row.className = "attend-row";
     const label = document.createElement("span");
-    label.textContent = name;
+    label.className = "acct-name";
+    const account = state.accounts.find((item) => item.id === id);
+    if (account) paintAccountName(label, account);
+    else label.textContent = name;
     const absentOn = (record.absent || []).includes(id);
     const present = squareButton("present", (record.present || []).includes(id), `Present, ${name}`, () => setSessionMark(record.id, id, "present"));
     const absent = squareButton("absent", absentOn, `Absent, ${name}`, () => setSessionMark(record.id, id, "absent"));
@@ -3365,13 +3671,9 @@ function fillSessionView(id) {
     ? `Session ${sessionNumber(id)} (Active)`
     : `Session ${sessionNumber(id)}`;
   $("end-session").hidden = !record.live;
+  const close = $("session-close");
+  if (close) close.hidden = !record.live;
   fillSessionFacts(record);
-  const list = $("session-exchanges");
-  const empty = $("session-exchange-empty");
-  const matches = sessionExchanges(record);
-  list.replaceChildren();
-  matches.forEach((item) => list.append(exchangeCard(item)));
-  if (empty) empty.hidden = matches.length > 0;
   paintSessionClock();
 }
 
@@ -3618,6 +3920,8 @@ function publishAssets() {
       claimed: Boolean(item.claimed),
       owner: item.owner || "",
       paid: item.paid || "",
+      ts: item.ts || 0,
+      photos: cleanOrderPhotos(item.photos),
     })),
     ts: Date.now(),
   }).catch(() => {});
@@ -3659,13 +3963,15 @@ function listAsset(event) {
     error.textContent = "Enter 0 gizbits or at least 1 billion.";
     return;
   }
-  assets.unshift({ id: uid(), name, note, price, ts: Date.now() });
+  assets.unshift({ id: uid(), name, note, price, ts: Date.now(), photos: cleanOrderPhotos(assetPhotos) });
   assets.splice(40);
   saveAssets();
   renderGovernment();
   publishAssets();
   setSide("asset-sheet", false);
   $("asset-form").reset();
+  assetPhotos = [];
+  renderAssetPhotoList("asset-photo-list", assetPhotos, true, "asset");
   toast("Asset listed");
 }
 
@@ -4272,7 +4578,7 @@ function render() {
     renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
     fillTaxAccount, fillGamingAccount,
     () => fillMarkRows(false), paintSessions, renderResort,
-    paintTabBadges, sweepNotifications, renderNotes, checkLowBalanceSounds,
+    paintTabBadges, sweepNotifications, renderNotes, checkLowBalanceSounds, checkBirthdays, checkBackupRemind,
   ].forEach((paint) => {
     try { paint(); } catch (err) { console.error(err); }
   });
@@ -4521,6 +4827,10 @@ async function handleMessage(data, bucket) {
   }
   if (body.kind === "password") {
     takePassword(body).catch(() => {});
+    return;
+  }
+  if (body.kind === "birthday") {
+    takeBirthday(body);
     return;
   }
   if (body.kind === "sign-report") {
@@ -5293,7 +5603,9 @@ function openAssetDetail(id) {
   if (item.claimed) {
     rows.push(["Owner", item.owner || ""], ["Paid", `${formatAmount(item.paid || item.price)} ₲`]);
   }
+  if (item.ts) rows.push(["Listed", sessionDateLong(item.ts)]);
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
+  renderAssetPhotoList("asset-detail-photos", cleanOrderPhotos(item.photos), false, "asset");
   const editForm = $("asset-edit-form");
   const pen = $("asset-edit");
   if (pen) pen.classList.toggle("is-on", assetEdit);
@@ -5308,7 +5620,11 @@ function openAssetDetail(id) {
     if (note) note.value = item.note || "";
     if (price) price.value = formatFull(item.price || "0");
     if (error) error.textContent = "";
+    assetPhotos = cleanOrderPhotos(item.photos);
+    renderAssetPhotoList("asset-edit-photo-list", assetPhotos, true, "asset-edit");
   }
+  const detailPhotos = $("asset-detail-photos");
+  if (detailPhotos) detailPhotos.hidden = assetEdit;
   if (assign) assign.hidden = Boolean(item.claimed) || assetEdit;
   if (transfer) transfer.hidden = !item.claimed || assetEdit;
   const printer = $("asset-print-go");
@@ -5371,6 +5687,7 @@ function saveAssetEdit(event) {
   item.name = name;
   item.note = note;
   item.price = price;
+  item.photos = cleanOrderPhotos(assetPhotos);
   saveAssets();
   publishAssets();
   assetEdit = false;
@@ -6448,8 +6765,8 @@ function paintAccountBars(box, items) {
 }
 
 function flagMarkup(kind) {
-  const color = kind === "spend" ? "#c0392b" : "#c48a12";
-  const label = kind === "spend" ? "High spend" : "Low balance";
+  const color = kind === "spend" ? "#c0392b" : kind === "report" ? "#6b3fa0" : "#c48a12";
+  const label = kind === "spend" ? "High spend" : kind === "report" ? "Reported" : "Low balance";
   return `<span class="acct-flag is-${kind}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3v18" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/><path d="M7 4h11l-2.4 4L18 12H7z" fill="${color}"/></svg></span>`;
 }
 
@@ -6492,6 +6809,7 @@ function accountFlagKinds(account) {
   const spend = BigInt(state.settings.spendFlag || "0");
   if (low > 0n && BigInt(account.bal || "0") <= low) kinds.push("low");
   if (spend > 0n && accountSpendSince(account, spendWindowStart()) >= spend) kinds.push("spend");
+  if ((state.settings.signReports || []).includes(account.id)) kinds.push("report");
   return kinds;
 }
 
@@ -6515,6 +6833,7 @@ function paintAccountName(node, account) {
   if (!node || !account) return;
   node.replaceChildren();
   node.append(document.createTextNode(account.name));
+  if (isBirthdayToday(account)) node.insertAdjacentHTML("beforeend", cakeMarkup());
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
   });
@@ -7072,13 +7391,22 @@ function setTaxPrintPageRule(on) {
 }
 
 function printTaxes() {
-  fillTaxPrint();
+  try {
+    fillTaxPrint();
+  } catch (err) {
+    console.error(err);
+    toast("Could not prepare the tax sheet.");
+    return;
+  }
   const box = $("tax-print");
-  if (box) box.hidden = false;
+  if (box) {
+    box.hidden = false;
+    box.removeAttribute("hidden");
+  }
   document.body.classList.add("print-taxes");
   setTaxPrintPageRule(true);
   paintTaxPrintSigns(box);
-  window.print();
+  window.setTimeout(() => window.print(), 40);
 }
 
 function fillAccountPage(id) {
@@ -7090,7 +7418,10 @@ function fillAccountPage(id) {
   }
   viewingAccountId = id;
   const title = $("account-page-title");
-  if (title) title.textContent = account.name;
+  if (title) {
+    title.replaceChildren();
+    paintAccountName(title, account);
+  }
   const balance = $("account-page-balance");
   const euro = $("account-page-euro");
   if (balance) balance.textContent = `${formatFull(account.bal)} ₲`;
@@ -7106,6 +7437,10 @@ function fillAccountPage(id) {
     facts.push(["Average session length", attend.avg]);
   }
   facts.unshift(["Opened", accountOpenedText(account)]);
+  if (account.birth) facts.splice(1, 0, ["Birthday", sessionDateLong(new Date(`${account.birth}T00:00:00`).getTime())]);
+  const flags = accountFlagKinds(account).map((kind) => kind === "spend" ? "High spend" : kind === "report" ? "Reported" : "Low balance");
+  if (flags.length) facts.push(["Flags", flags.join(", ")]);
+  if (isBirthdayToday(account)) facts.push(["Today", "Birthday"]);
   fillFacts($("account-page-facts"), facts);
   const growthBlock = $("account-growth-block");
   const last = lastSessionBooks().find((item) => item.id === account.id);
@@ -9924,7 +10259,7 @@ function playVaultLock(locking) {
 }
 
 function playSessionBell(starting) {
-  playClip("session-bell-sound", starting ? { maxMs: 1600 } : { rate: 0.86 });
+  playClip("session-bell-sound", starting ? {} : { rate: 0.86 });
 }
 
 function checkLowBalanceSounds() {
@@ -10782,8 +11117,49 @@ function fillPlaySheet(id) {
   playOpenId = id;
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
   $("play-title").textContent = play.name || "Gaming";
+  const pen = $("play-edit");
+  if (pen) {
+    pen.hidden = play.status === "review";
+    pen.classList.toggle("is-on", playEdit);
+  }
   body.dataset.play = play.id;
   body.replaceChildren();
+  if (playEdit && play.status !== "review") {
+    const innField = document.createElement("label");
+    innField.className = "field";
+    innField.innerHTML = `<span>Cashed in</span>`;
+    const innInput = document.createElement("input");
+    innInput.id = "play-edit-in";
+    innInput.inputMode = "numeric";
+    innInput.autocomplete = "off";
+    innInput.value = formatFull(play.amount || "0");
+    innInput.addEventListener("input", () => placeGroupedCaret(innInput));
+    innField.append(innInput);
+    body.append(innField);
+    if (play.status === "out") {
+      const outField = document.createElement("label");
+      outField.className = "field";
+      outField.innerHTML = `<span>Cashed out</span>`;
+      const outInput = document.createElement("input");
+      outInput.id = "play-edit-out";
+      outInput.inputMode = "numeric";
+      outInput.autocomplete = "off";
+      outInput.value = formatFull(play.cashOut || "0");
+      outInput.addEventListener("input", () => placeGroupedCaret(outInput));
+      outField.append(outInput);
+      body.append(outField);
+    }
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "btn";
+    save.textContent = "Save amounts";
+    save.addEventListener("click", () => savePlayAmounts(play.id));
+    body.append(save);
+    const error = document.createElement("p");
+    error.className = "game-error error";
+    body.append(error);
+    return;
+  }
   const who = document.createElement("table");
   who.className = "facts-table play-table";
   const whoBody = document.createElement("tbody");
@@ -10858,6 +11234,16 @@ function fillPlaySheet(id) {
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   } else if (play.status === "out") {
+    const taxId = `${play.id}-casino-tax`;
+    const taxLink = document.createElement("button");
+    taxLink.type = "button";
+    taxLink.className = "play-tax-link";
+    taxLink.textContent = "Open casino tax return";
+    taxLink.addEventListener("click", () => {
+      if (taxes.some((item) => item.id === taxId)) openTaxSheet(taxId);
+      else openGamingTax(play.id);
+    });
+    body.append(taxLink);
     const strokes = cleanSign(play.sign);
     if (strokes.length) {
       const label = document.createElement("p");
@@ -10901,6 +11287,7 @@ function openDealerPick(currentId, onPick) {
 }
 
 function openPlayDetail(id) {
+  playEdit = false;
   fillPlaySheet(id);
   setSide("play-sheet", true);
 }
@@ -10983,44 +11370,85 @@ function renderResort() {
   list.replaceChildren();
   const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   empty.hidden = ordered.length > 0;
+  const groups = [];
   ordered.forEach((play) => {
-    const swipe = document.createElement("div");
-    swipe.className = "swipe";
-    const actions = document.createElement("div");
-    actions.className = "swipe-actions one";
-    const bin = document.createElement("button");
-    bin.type = "button";
-    bin.className = "swipe-trash";
-    bin.setAttribute("aria-label", `Delete ${play.name}`);
-    bin.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    bin.addEventListener("click", () => deletePlay(play.id));
-    actions.append(bin);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = play.status === "review" ? "log-row resort-row is-wait" : "log-row resort-row";
-    const who = document.createElement("span");
-    who.textContent = play.name;
-    const when = document.createElement("span");
-    when.textContent = sessionDateLong(play.ts || Date.now());
-    const money = document.createElement("strong");
-    if (play.status === "out") {
-      const delta = looseBig(play.cashOut) - looseBig(play.amount);
-      if (delta > 0n) {
-        money.textContent = `+${formatAmount(delta.toString())} ₲`;
-        money.classList.add("is-win");
-      } else if (delta < 0n) {
-        money.textContent = `-${formatAmount((-delta).toString())} ₲`;
-        money.classList.add("is-loss");
-      } else money.textContent = "0 ₲";
-    } else money.textContent = `${formatAmount(play.amount)} ₲`;
-    open.append(who, when, money);
-    open.addEventListener("click", () => {
-      if (gamingBin) return;
-      openPlayDetail(play.id);
-    });
-    swipe.append(actions, open);
-    list.append(swipe);
+    const key = dayKey(play.ts || Date.now());
+    let group = groups.find((entry) => entry.key === key);
+    if (!group) {
+      group = { key, ts: play.ts || Date.now(), items: [] };
+      groups.push(group);
+    }
+    group.items.push(play);
   });
+  groups.forEach((group) => {
+    const body = document.createElement("div");
+    body.className = "day-body";
+    group.items.forEach((play) => body.append(resortPlayRow(play)));
+    const fold = document.createElement("div");
+    fold.className = "day-fold";
+    fold.append(body);
+    const block = document.createElement("div");
+    block.className = "day-group casino-day";
+    if (dayStartsShut(group.ts, group.key, closedCasinoDays, openedCasinoDays)) block.classList.add("is-shut");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "day-head";
+    const label = document.createElement("span");
+    label.textContent = dayLabel(group.ts);
+    toggle.append(label);
+    toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+    toggle.addEventListener("click", () => {
+      block.classList.toggle("is-shut");
+      if (block.classList.contains("is-shut")) {
+        closedCasinoDays.add(group.key);
+        openedCasinoDays.delete(group.key);
+      } else {
+        closedCasinoDays.delete(group.key);
+        openedCasinoDays.add(group.key);
+      }
+    });
+    block.append(toggle, fold);
+    list.append(block);
+  });
+}
+
+function resortPlayRow(play) {
+  const swipe = document.createElement("div");
+  swipe.className = "swipe";
+  const actions = document.createElement("div");
+  actions.className = "swipe-actions one";
+  const bin = document.createElement("button");
+  bin.type = "button";
+  bin.className = "swipe-trash";
+  bin.setAttribute("aria-label", `Delete ${play.name}`);
+  bin.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  bin.addEventListener("click", () => deletePlay(play.id));
+  actions.append(bin);
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = play.status === "review" ? "log-row resort-row is-wait" : "log-row resort-row";
+  const who = document.createElement("span");
+  who.textContent = play.name;
+  const when = document.createElement("span");
+  when.textContent = sessionDateLong(play.ts || Date.now());
+  const money = document.createElement("strong");
+  if (play.status === "out") {
+    const delta = looseBig(play.cashOut) - looseBig(play.amount);
+    if (delta > 0n) {
+      money.textContent = `+${formatAmount(delta.toString())} ₲`;
+      money.classList.add("is-win");
+    } else if (delta < 0n) {
+      money.textContent = `-${formatAmount((-delta).toString())} ₲`;
+      money.classList.add("is-loss");
+    } else money.textContent = "0 ₲";
+  } else money.textContent = `${formatAmount(play.amount)} ₲`;
+  open.append(who, when, money);
+  open.addEventListener("click", () => {
+    if (gamingBin) return;
+    openPlayDetail(play.id);
+  });
+  swipe.append(actions, open);
+  return swipe;
 }
 
 function openResortPie() {
@@ -12214,14 +12642,19 @@ $("account-form").addEventListener("submit", async (event) => {
   error.textContent = "";
   const name = $("acc-name").value.trim();
   const password = $("acc-pass").value.trim();
+  const birth = cleanBirth($("acc-birth")?.value);
   if (!name || !password) {
     error.textContent = "Enter a name and password.";
+    return;
+  }
+  if (!birth) {
+    error.textContent = "Enter their birthday.";
     return;
   }
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now() });
+    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now(), birth });
     saveAccounts();
     logActivity(`Opened ${name} with 0 gizbits.`);
     event.target.reset();
@@ -12524,10 +12957,10 @@ function openSetting(id) {
     paintLock();
     fillLockRows();
     fillDeviceRows();
+    fillBlockRows();
     startDeviceWatch();
   }
   if (id === "set-backups") paintLastBackup();
-  if (id === "set-blocks") fillBlockRows();
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
 $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
@@ -12824,7 +13257,13 @@ if ($("session-trash")) $("session-trash").addEventListener("click", () => {
 });
 $("play-back").addEventListener("click", () => {
   playOpenId = "";
+  playEdit = false;
   setSide("play-sheet", false);
+});
+if ($("play-edit")) $("play-edit").addEventListener("click", () => {
+  if (!playOpenId) return;
+  playEdit = !playEdit;
+  fillPlaySheet(playOpenId);
 });
 $("tax-review-next").addEventListener("click", taxReviewNext);
 $("tax-review-approve-sign").addEventListener("click", () => {
@@ -12846,9 +13285,21 @@ bindSignPad($("asset-auction-buyer-pad"), auctionBuyerInk, () => drawSignature($
 $("list-asset").addEventListener("click", () => {
   $("asset-error").textContent = "";
   $("asset-form").reset();
+  assetPhotos = [];
+  renderAssetPhotoList("asset-photo-list", assetPhotos, true, "asset");
   closeAssetSides();
   setSide("asset-sheet", true);
   $("asset-name").focus();
+});
+if ($("asset-photo-add")) $("asset-photo-add").addEventListener("click", () => $("asset-photos")?.click());
+if ($("asset-photos")) $("asset-photos").addEventListener("change", (event) => {
+  addAssetPhotos(event.target.files, "asset");
+  event.target.value = "";
+});
+if ($("asset-edit-photo-add")) $("asset-edit-photo-add").addEventListener("click", () => $("asset-edit-photos")?.click());
+if ($("asset-edit-photos")) $("asset-edit-photos").addEventListener("change", (event) => {
+  addAssetPhotos(event.target.files, "asset-edit");
+  event.target.value = "";
 });
 if ($("asset-detail-back")) $("asset-detail-back").addEventListener("click", () => {
   assetEdit = false;
@@ -12925,6 +13376,8 @@ $("start-session").addEventListener("click", openAttendance);
 $("attend-back").addEventListener("click", () => setSide("session-attend", false));
 $("attend-start").addEventListener("click", startSession);
 $("session-back").addEventListener("click", closeSessionSides);
+if ($("session-close")) $("session-close").addEventListener("click", closeSessionSides);
+if ($("session-exchanges-go")) $("session-exchanges-go").addEventListener("click", openSessionExchanges);
 $("session-books-go").addEventListener("click", openSessionBooks);
 $("books-back").addEventListener("click", () => setSide("session-books", false));
 $("end-session").addEventListener("click", openEndSessionSheet);
@@ -13006,7 +13459,9 @@ function fillLockRows() {
     toggle.type = "button";
     const on = locked.has(account.id);
     toggle.classList.toggle("is-locked", on);
-    toggle.textContent = on ? "Unlock" : "Lock";
+    toggle.classList.add("icon-lock");
+    toggle.setAttribute("aria-label", on ? `Unlock ${account.name}` : `Lock ${account.name}`);
+    toggle.innerHTML = lockIcon(on);
     toggle.addEventListener("click", () => setAccountLock(account.id, !on));
     row.append(name, toggle);
     box.append(row);
@@ -13495,7 +13950,7 @@ function startDeviceWatch() {
   if (deviceWatchOn || !cloud || !cloud.watchDevices) return;
   deviceWatchOn = true;
   cloud.watchDevices((rows) => {
-    rows.forEach((row) => noteDevice(row.id, row.app === "home" ? "Home" : "Terminal"));
+    rows.forEach((row) => noteDevice(row.id, "Terminal"));
   });
 }
 
@@ -13537,21 +13992,27 @@ function fillDeviceRows() {
       saveDeviceMap(DEVICE_NAMES, names);
       fillDeviceRows();
     });
+    const seenAt = Number(seen[id].t) || 0;
     const status = document.createElement("span");
-    const fresh = Date.now() - (Number(seen[id].t) || 0) < 90000;
-    status.className = fresh ? "device-status is-on" : "device-status";
-    status.textContent = fresh ? "Connected" : "Offline";
+    status.className = Date.now() - seenAt < 90000 ? "device-status is-on" : "device-status";
+    status.textContent = seenAt ? `Last seen ${lastSeenText(seenAt)}` : "Last seen —";
+    const on = locked.has(id) || terminalLocked;
     const lock = document.createElement("button");
     lock.type = "button";
-    lock.textContent = locked.has(id) || terminalLocked ? "Unlock" : "Lock";
-    lock.addEventListener("click", () => setDeviceLock(id, !(locked.has(id) || terminalLocked)));
+    lock.className = on ? "icon-lock is-locked" : "icon-lock";
+    lock.setAttribute("aria-label", on ? `Unlock ${deviceName(id, index)}` : `Lock ${deviceName(id, index)}`);
+    lock.innerHTML = lockIcon(on);
+    lock.addEventListener("click", () => setDeviceLock(id, !on));
     const drop = document.createElement("button");
     drop.type = "button";
     drop.className = "device-drop";
     drop.setAttribute("aria-label", `Remove ${deviceName(id, index)}`);
-    drop.textContent = "×";
+    drop.innerHTML = trashMarkup();
     drop.addEventListener("click", () => removeDevice(id));
-    row.append(name, status, lock, drop);
+    const meta = document.createElement("div");
+    meta.className = "device-meta";
+    meta.append(name, status);
+    row.append(meta, lock, drop);
     box.append(row);
   });
 }
@@ -13567,11 +14028,15 @@ function setDeviceLock(id, on) {
 }
 
 function removeDevice(id) {
+  const names = loadDeviceMap(DEVICE_NAMES);
+  const seen = loadDeviceMap(DEVICE_SEEN);
+  const ids = Object.keys(seen);
+  const label = deviceName(id, Math.max(0, ids.indexOf(id)));
+  if (!window.confirm(`Remove ${label} from this Network?`)) return;
   const kicked = new Set(state.settings.kickedDevices || []);
   kicked.add(id);
   state.settings.kickedDevices = [...kicked];
   state.settings.lockedDevices = (state.settings.lockedDevices || []).filter((item) => item !== id);
-  const seen = loadDeviceMap(DEVICE_SEEN);
   delete seen[id];
   saveDeviceMap(DEVICE_SEEN, seen);
   saveAccounts();
@@ -13593,7 +14058,10 @@ function fillBlockRows() {
     const toggle = document.createElement("button");
     toggle.type = "button";
     const on = blocked.has(account.id);
-    toggle.textContent = on ? "Unblock" : "Block";
+    toggle.className = on ? "icon-msg is-blocked" : "icon-msg";
+    toggle.setAttribute("aria-label", on ? `Unblock messages from ${account.name}` : `Block messages from ${account.name}`);
+    toggle.setAttribute("aria-pressed", on ? "true" : "false");
+    toggle.innerHTML = messageIcon(on);
     toggle.addEventListener("click", () => {
       const next = new Set(state.settings.blockedMessages || []);
       if (on) next.delete(account.id);
@@ -13621,14 +14089,8 @@ let pairInvite = null;
 let pairExpiry = 0;
 
 function paintPair() {
-  const note = $("pair-state");
-  if (!note) return;
   const on = cloudOn();
   const fresh = Boolean(pairInvite && pairInvite.exp > Date.now());
-  if (!cloud) note.textContent = "Pairing needs the newest app files. Tap “Refresh app files” in Settings, then try again.";
-  else if (fresh) note.textContent = "On the Terminal phone open Settings and type this code under Pairing. It works for 10 minutes.";
-  else if (on) note.textContent = "This Network is connected. Pair another Terminal any time for another kiosk. The phones stay paired through updates.";
-  else note.textContent = "Show a pairing code, then type it on the Terminal. Only phones with that code can connect.";
   const code = $("pair-code");
   if (code) {
     code.hidden = !fresh;
@@ -13638,10 +14100,8 @@ function paintPair() {
   if (again) again.hidden = true;
   const add = $("pair-add");
   if (add) add.setAttribute("aria-label", fresh ? "Show a new pairing code" : on ? "Pair another Terminal" : "Add a terminal");
-  const off = $("pair-off");
-  if (off) off.hidden = !cloud || !(on || cloud.pending());
   const label = $("pair-label");
-  if (label) label.textContent = on ? "Connections · paired" : "Connections";
+  if (label) label.textContent = "Connections";
 }
 
 async function makePairCode() {
@@ -13692,8 +14152,12 @@ if ($("backups-back")) $("backups-back").addEventListener("click", () => {
   setSide("set-backups", false);
   paintSettingFabs();
 });
-if ($("open-blocks")) $("open-blocks").addEventListener("click", () => openSetting("set-blocks"));
-if ($("blocks-back")) $("blocks-back").addEventListener("click", () => setSide("set-blocks", false));
+if ($("backup-remind")) $("backup-remind").addEventListener("input", () => {
+  const index = Number($("backup-remind").value) || 0;
+  state.settings.backupRemind = ["1", "5", "7", "30"][index] || "5";
+  saveAccounts();
+  paintBackupRemind();
+});
 if ($("pair-add")) $("pair-add").addEventListener("click", () => {
   makePairCode();
   const code = $("pair-code");

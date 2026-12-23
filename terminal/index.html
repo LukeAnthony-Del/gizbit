@@ -67,6 +67,11 @@
                 <p class="who">Balance:</p>
                 <p id="balance" class="bal"></p>
               </article>
+              <p id="low-balance-warn" class="low-balance-warn" hidden>Low balance</p>
+              <div id="exchange-wait" class="exchange-wait" hidden>
+                <p class="exchange-wait-kicker">Waiting on Network</p>
+                <p id="exchange-wait-text">This exchange is still pending.</p>
+              </div>
               <button type="button" id="open-exchange" class="btn home-btn home-main">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                   <path d="M8 3.5v7M8 3.5l-3 3.2M8 3.5l3 3.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
@@ -86,6 +91,10 @@
                   <button type="button" id="open-note" class="btn ghost home-btn">Send message</button>
                   <span id="note-blocked" class="note-blocked" hidden>Messages blocked</span>
                 </span>
+                <button type="button" id="open-inbox" class="btn ghost home-btn inbox-launch">
+                  Inbox
+                  <span id="inbox-count" class="head-count" hidden></span>
+                </button>
               </div>
               <div class="app-row">
                 <button type="button" id="open-calc" class="app-tile" aria-label="Calculator">
@@ -343,11 +352,28 @@
                 </svg>
                 Back
               </button>
-              <h1>Password</h1>
+              <h1>Settings</h1>
               <div class="password-line">
                 <span class="password-dots" aria-hidden="true">••••</span>
                 <button type="button" id="change-password" class="btn">Change password</button>
               </div>
+              <label class="field">
+                <span>Birthday</span>
+                <input id="prefs-birth" type="date" />
+              </label>
+              <button type="button" id="prefs-birth-save" class="btn">Save birthday</button>
+              <p id="prefs-birth-msg" class="error" role="status"></p>
+            </div>
+            <div class="pane-inbox" id="inbox-pane">
+              <button type="button" id="inbox-back" class="back">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Back
+              </button>
+              <h1>Inbox</h1>
+              <p id="inbox-empty" class="quiet">Network replies show up here.</p>
+              <div id="inbox-list" class="inbox-list"></div>
             </div>
             <div class="pane-gov gov-app" id="gov-pane">
               <div class="gov-body">
@@ -636,6 +662,17 @@
       <div class="term-lock-card">
         <h1>Terminal locked</h1>
         <p>Unlock it from Gizbit Network.</p>
+      </div>
+    </div>
+
+    <div id="asset-owned" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="asset-owned-title">
+        <h2 id="asset-owned-title">Asset</h2>
+        <div id="asset-owned-photo" class="asset-owned-photo" hidden></div>
+        <p id="asset-owned-price" class="bal"></p>
+        <p id="asset-owned-date" class="quiet"></p>
+        <p id="asset-owned-note"></p>
+        <button type="button" id="asset-owned-close" class="btn">Close</button>
       </div>
     </div>
 
