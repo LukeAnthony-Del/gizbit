@@ -1946,6 +1946,12 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   .account-menu-item { color: var(--ink); }
   .account-menu-item.is-on { background: #243140; color: #d5e4f2; }
   .account-menu-btn::after { border-right-color: #d5e4f2; border-bottom-color: #d5e4f2; }
+  .gov-tabs button { background: #15202b; color: #d5e4f2; }
+  .gov-tabs button.is-on { background: #0e141b; color: #fff; }
+  .game-tabs, .game-tabs button { background: #15202b; color: var(--muted); }
+  .game-tabs button.is-on { color: #d5e4f2; }
+  .gfg-tabs button { background: #243140; color: #d5e4f2; }
+  .gfg-tabs button.is-on { background: #1f4d76; color: #fff; }
 }
 .head-count {
   display: inline-grid;

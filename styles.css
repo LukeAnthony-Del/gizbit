@@ -3767,7 +3767,10 @@ body.theme-fading .app::after {
   .bank-flag.is-spend { background: #3d2424; }
   .bank-flag.is-report { background: #2d2740; }
   input, textarea, select { background: #12181f; color: var(--ink); border-color: var(--line); }
-  .tabs { background: #15202b; }
+  .tabs, .tabs button { background: #15202b; color: var(--muted); }
+  .tabs button.is-active { color: #d5e4f2; }
+  .tabs button.is-active::before { background: rgba(158, 193, 230, 0.18); filter: none; }
+  .tab-badge { box-shadow: 0 0 0 1.5px #15202b; }
   .btn.ghost, .account-print-btn { background: #243140; color: #d5e4f2; }
   .account-hero { color: #9ec1e6; }
   .picker-btn, .picker-menu { background: #1b242e; color: var(--ink); border-color: var(--line); }
