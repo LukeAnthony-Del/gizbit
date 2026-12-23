@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.67.001";
+const VERSION = "2.68.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -280,6 +280,8 @@ function loadLedger() {
       lastBooks: sanitizeBooks(data.lastBooks),
       loans: Array.isArray(data.loans) ? data.loans : [],
       sessionNo: String(data.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
+      sessionLive: data.sessionLive === true,
+      sessionPresent: Array.isArray(data.sessionPresent) ? data.sessionPresent : [],
     };
   } catch {
     return null;
@@ -300,6 +302,8 @@ function sanitize(account) {
   };
   const birth = String(account.birth || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(birth)) clean.birth = birth;
+  const photo = String(account.photo || "");
+  if (/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo) && photo.length < 48000) clean.photo = photo;
   return clean;
 }
 
@@ -629,7 +633,7 @@ function publishPing(sync) {
   const now = Date.now();
   if (now - lastPing < 5000) return Promise.resolve();
   lastPing = now;
-  const payload = { v: 1, kind: "ping", id: uid(), ts: now };
+  const payload = { v: 1, kind: "ping", id: uid(), ts: now, accountId: accountId || "" };
   if (sync) payload.sync = true;
   // The first ping after connecting asks for a full answer; later ones only need "still here".
   const hello = !greeted;
@@ -667,6 +671,10 @@ function setLink(on) {
   if (!mark) return;
   mark.classList.toggle("is-on", on);
   mark.setAttribute("aria-label", on ? "Connected" : "Not connected");
+  const banner = $("offline-banner");
+  if (banner) banner.hidden = on || $("bank")?.hidden !== false;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && window.matchMedia("(prefers-color-scheme: dark)").matches) meta.content = "#12181f";
 }
 
 function buzz(ms) {
@@ -849,28 +857,12 @@ function playVaultLock(locking) {
   }, locking ? 1600 : 1200);
 }
 
-function setTerminalLock(on, silent) {
-  const wasLocked = localStorage.getItem("gizbit-term-locked") === "1";
+function setTerminalLock(on) {
   localStorage.setItem("gizbit-term-locked", on ? "1" : "0");
-  if (!silent && setTerminalLock.armed && wasLocked !== on) playVaultLock(on);
   const node = $("term-lock");
   if (!node) return;
-  window.clearTimeout(setTerminalLock.timer);
-  if (on) {
-    node.hidden = false;
-    node.classList.remove("is-opening");
-    node.classList.remove("is-shut");
-    void node.offsetWidth;
-    node.classList.add("is-shut");
-    return;
-  }
-  if (node.hidden) return;
-  node.classList.remove("is-shut");
-  node.classList.add("is-opening");
-  setTerminalLock.timer = window.setTimeout(() => {
-    node.hidden = true;
-    node.classList.remove("is-opening");
-  }, 1100);
+  node.classList.remove("is-shut", "is-opening");
+  node.hidden = !on;
 }
 
 function lockedAccountIds() {
@@ -1125,6 +1117,8 @@ function acceptLedger(body) {
     lastBooks: Array.isArray(body.lastBooks) ? sanitizeBooks(body.lastBooks) : (ledger?.lastBooks || []),
     loans: Array.isArray(ledger?.loans) ? ledger.loans : [],
     sessionNo: String(body.sessionNo || ledger?.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
+    sessionLive: body.sessionLive === true,
+    sessionPresent: Array.isArray(body.sessionPresent) ? body.sessionPresent.filter((id) => typeof id === "string").slice(0, 40) : (ledger?.sessionPresent || []),
   };
   localStorage.setItem(LEDGER, JSON.stringify(ledger));
   syncSignReports(ledger.settings?.signReports);
@@ -1768,6 +1762,8 @@ function paintAccount() {
     $("balance").textContent = "";
     paintHeader("Gizbit Terminal");
     if ($("low-balance-warn")) $("low-balance-warn").hidden = true;
+    if ($("balance-full")) $("balance-full").textContent = "";
+    if ($("attend-status")) $("attend-status").hidden = true;
     if ($("exchange-wait")) $("exchange-wait").hidden = true;
     return;
   }
@@ -1778,8 +1774,10 @@ function paintAccount() {
   $("welcome").append(document.createTextNode(`Welcome, ${account.name}`));
   if (isBirthdayToday(account)) $("welcome").insertAdjacentHTML("beforeend", cakeMarkup());
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
+  if ($("balance-full")) $("balance-full").textContent = `${formatFull(account.bal)} GZBT`;
   paintHeader(account.name);
   paintLowBalance(account);
+  paintAttendance(account);
   paintExchangeWait();
   paintInboxLaunch();
 }
@@ -1790,6 +1788,20 @@ function paintLowBalance(account) {
   const low = BigInt(activeSettings().lowFlag || "0");
   const on = Boolean(account && low > 0n && BigInt(account.bal || "0") <= low);
   warn.hidden = !on;
+  if (on) warn.textContent = `Low balance. This account is at or under ${formatFull(low.toString())} GZBT.`;
+}
+
+function paintAttendance(account) {
+  const node = $("attend-status");
+  if (!node) return;
+  const session = String(ledger?.sessionNo || "").replace(/\D/g, "");
+  if (!account || !session) {
+    node.hidden = true;
+    return;
+  }
+  node.hidden = false;
+  const present = Array.isArray(ledger?.sessionPresent) && ledger.sessionPresent.includes(account.id);
+  node.textContent = present ? `Present in session ${session}` : `Not marked present in session ${session}`;
 }
 
 function paintExchangeWait() {
@@ -1962,6 +1974,13 @@ function boardLine(account, moving) {
   const name = document.createElement("span");
   const arrow = moving ? boardArrow(account) : null;
   if (arrow) name.append(arrow);
+  if (account.photo) {
+    const img = document.createElement("img");
+    img.className = "acct-photo";
+    img.src = account.photo;
+    img.alt = "";
+    name.append(img);
+  }
   name.append(document.createTextNode(account.name));
   if (isBirthdayToday(account)) name.insertAdjacentHTML("beforeend", cakeMarkup());
   const money = document.createElement("span");
@@ -2080,7 +2099,14 @@ function renderHistory() {
   const networkRows = (ledger?.requests || []).filter(forAccount);
   const pendingRows = pendingLocalRequests.filter((item) => forAccount(item) && !networkRows.some((row) => row.id === item.id));
   // Network list is the record; pending overlays are wait-state only until Network confirms.
-  const items = pendingRows.concat(networkRows).slice(0, 20);
+  const query = ($("activity-search")?.value || "").trim().toLowerCase();
+  const filter = document.querySelector("#activity-filters button.is-on")?.dataset.filter || "all";
+  const items = pendingRows.concat(networkRows).filter((item) => {
+    const kind = item.op === "send" || item.op === "transfer" ? "transfer" : item.op;
+    if (filter !== "all" && kind !== filter) return false;
+    const hay = `${item.name || ""} ${item.toName || ""} ${item.note || ""} ${item.op || ""}`.toLowerCase();
+    return !query || hay.includes(query);
+  }).slice(0, 40);
   list.replaceChildren();
   if (empty) empty.hidden = items.length > 0;
   items.forEach((item) => {
@@ -2220,11 +2246,32 @@ function maybeWarnSignature() {
   sheet.hidden = false;
 }
 
-function showSavedSignature(strokes, signerId) {
+function showSavedSignature(strokes) {
   const clean = Array.isArray(strokes) ? strokes : [];
   $("sign-empty").hidden = clean.length > 0;
   $("sign-sheet").hidden = false;
-  requestAnimationFrame(() => drawSignature($("sign-view"), clean));
+  const canvas = $("sign-view");
+  if (canvas) canvas.style.transform = "scale(1)";
+  requestAnimationFrame(() => drawSignature(canvas, clean));
+}
+
+function bindSignPinch() {
+  const box = $("sign-zoom");
+  if (!box) return;
+  let start = 0;
+  let scale = 1;
+  box.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 2) return;
+    start = Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
+    const current = Number(($("sign-view")?.style.transform || "").replace(/[^\d.]/g, "")) || 1;
+    scale = current;
+  }, { passive: true });
+  box.addEventListener("touchmove", (event) => {
+    if (event.touches.length !== 2 || !start) return;
+    const next = Math.hypot(event.touches[0].clientX - event.touches[1].clientX, event.touches[0].clientY - event.touches[1].clientY);
+    const canvas = $("sign-view");
+    if (canvas) canvas.style.transform = `scale(${Math.min(4, Math.max(1, scale * (next / start)))})`;
+  }, { passive: true });
 }
 
 function resampleStroke(points) {
@@ -2734,7 +2781,7 @@ async function login(password) {
     if (!known) message.textContent = "Checking with the main phone…";
     try {
       // "hello" asks the main phone for a full answer, so a wrong password is told apart from a closed main phone.
-      await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now(), hello: true });
+      await publish("Checking accounts", { v: 1, kind: "ping", id: uid(), ts: Date.now(), hello: true, accountId: accountId || "" });
     } catch {
       if (!matchingAny(hashes).length) {
         message.textContent = "Open Gizbit Network on the main phone, then try again.";
@@ -3118,10 +3165,11 @@ function stopOverscroll(scroller) {
 }
 
 function lockGestures() {
-  document.addEventListener("gesturestart", (event) => event.preventDefault(), { passive: false });
-  document.addEventListener("gesturechange", (event) => event.preventDefault(), { passive: false });
+  const signing = (event) => Boolean(event.target && event.target.closest && event.target.closest("#sign-zoom"));
+  document.addEventListener("gesturestart", (event) => { if (!signing(event)) event.preventDefault(); }, { passive: false });
+  document.addEventListener("gesturechange", (event) => { if (!signing(event)) event.preventDefault(); }, { passive: false });
   document.addEventListener("touchmove", (event) => {
-    if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+    if (event.touches.length > 1 && event.cancelable && !signing(event)) event.preventDefault();
   }, { passive: false });
   document.addEventListener("wheel", (event) => {
     if (event.ctrlKey) event.preventDefault();
@@ -3269,6 +3317,13 @@ function fitFxAmounts() {
   fitFxAmount($("giz-input"));
 }
 
+function saveCalculator() {
+  const euro = $("euro-input");
+  const giz = $("giz-input");
+  if (!euro || !giz) return;
+  localStorage.setItem("gizbit-terminal-calc", JSON.stringify({ euro: euro.value, giz: giz.value, euroOnTop: fxEuroOnTop }));
+}
+
 function resetCalculator() {
   fxEuroOnTop = true;
   const euroCard = $("fx-euro");
@@ -3279,8 +3334,10 @@ function resetCalculator() {
   const euro = $("euro-input");
   const giz = $("giz-input");
   if (!euro || !giz) return;
-  euro.value = "1.00";
-  giz.value = formatTyping(euroRate().toString());
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("gizbit-terminal-calc") || "null"); } catch { saved = null; }
+  euro.value = saved && saved.euro ? saved.euro : "1.00";
+  giz.value = saved && saved.giz ? saved.giz : formatTyping(euroRate().toString());
   paintRate();
   fitFxAmounts();
 }
@@ -3353,8 +3410,8 @@ function renderListed() {
   panel.append(ownedTitle);
   if (!owned.length) {
     const empty = document.createElement("p");
-    empty.className = "quiet";
-    empty.textContent = "You do not own an asset yet.";
+    empty.className = "empty-card";
+    empty.innerHTML = "<strong>No owned assets</strong>Assets you buy show up here with the price you paid.";
     panel.append(empty);
   }
   owned.forEach((item) => {
@@ -3380,8 +3437,8 @@ function renderListed() {
   panel.append(browse);
   if (!open.length) {
     const empty = document.createElement("p");
-    empty.className = "quiet";
-    empty.textContent = "No assets are available.";
+    empty.className = "empty-card";
+    empty.innerHTML = "<strong>Nothing listed</strong>When Network lists an asset, it will show up here.";
     panel.append(empty);
   }
   open.forEach((item) => {
@@ -3687,8 +3744,8 @@ function renderTaxDash() {
   panel.replaceChildren();
   if (!filed.length) {
     const empty = document.createElement("p");
-    empty.className = "quiet";
-    empty.textContent = "No tax returns yet, file a return to get started.";
+    empty.className = "empty-card";
+    empty.innerHTML = "<strong>No tax returns yet</strong>Tap New tax return to file the first one.";
     panel.append(empty);
     return;
   }
@@ -5547,7 +5604,24 @@ async function payLoan() {
   }
 }
 
-if ($("open-note")) $("open-note").addEventListener("click", () => {
+if ($("activity-search")) $("activity-search").addEventListener("input", renderHistory);
+if ($("activity-filters")) $("activity-filters").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  $("activity-filters").querySelectorAll("button").forEach((item) => {
+    const on = item === button;
+    item.classList.toggle("is-on", on);
+    item.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  renderHistory();
+});
+["euro-input", "giz-input"].forEach((id) => {
+  if ($(id)) $(id).addEventListener("input", saveCalculator);
+});
+bindSignPinch();
+if ($("open-note")) {
+  $("open-note").setAttribute("aria-label", "Send message");
+  $("open-note").addEventListener("click", () => {
   const text = $("note-text");
   const anon = $("note-anon");
   const msg = $("note-msg");
@@ -5557,8 +5631,9 @@ if ($("open-note")) $("open-note").addEventListener("click", () => {
   if (messagesBlocked()) return;
   paintNoteSlide();
   showSide("note");
-});
-if ($("note-back")) $("note-back").addEventListener("click", () => showHome());
+  });
+}
+if ($("note-back")) $("note-back").addEventListener("click", () => showSide("inbox"));
 function paintNoteSlide() {
   const slide = $("note-anon-slide");
   const anon = $("note-anon");
@@ -5607,7 +5682,7 @@ if ($("note-send")) $("note-send").addEventListener("click", async () => {
     });
     if ($("note-text")) $("note-text").value = "";
     toast("Message sent");
-    showHome();
+    showSide("inbox");
   } catch {
     if (msg) msg.textContent = "Couldn't reach the network. Try again.";
   } finally {

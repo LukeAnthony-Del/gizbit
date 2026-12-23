@@ -66,7 +66,10 @@
               <article class="panel account-panel">
                 <p class="who">Balance:</p>
                 <p id="balance" class="bal"></p>
+                <p id="balance-full" class="bal-full"></p>
               </article>
+              <p id="attend-status" class="attend-status" hidden></p>
+              <p id="offline-banner" class="offline-banner" hidden>Network cannot be reached.</p>
               <p id="low-balance-warn" class="low-balance-warn" hidden>Low balance</p>
               <div id="exchange-wait" class="exchange-wait" hidden>
                 <p class="exchange-wait-kicker">Waiting on Network</p>
@@ -87,10 +90,6 @@
                   </svg>
                   Activity
                 </button>
-                <span class="note-launch">
-                  <button type="button" id="open-note" class="btn ghost home-btn">Send message</button>
-                  <span id="note-blocked" class="note-blocked" hidden>Messages blocked</span>
-                </span>
                 <button type="button" id="open-inbox" class="btn ghost home-btn inbox-launch">
                   Inbox
                   <span id="inbox-count" class="head-count" hidden></span>
@@ -261,6 +260,16 @@
                 Back
               </button>
               <h1>Activity</h1>
+              <label class="field">
+                <span>Search</span>
+                <input id="activity-search" type="search" placeholder="Search activity" autocomplete="off" />
+              </label>
+              <div id="activity-filters" class="activity-filters" role="tablist" aria-label="Activity type">
+                <button type="button" data-filter="all" class="is-on" aria-selected="true">All</button>
+                <button type="button" data-filter="deposit" aria-selected="false">Deposits</button>
+                <button type="button" data-filter="withdraw" aria-selected="false">Withdrawals</button>
+                <button type="button" data-filter="transfer" aria-selected="false">Transfers</button>
+              </div>
               <p id="activity-empty" class="quiet">Withdrawals, deposits, and transfers show up here.</p>
               <ul id="history" class="history"></ul>
             </div>
@@ -372,6 +381,8 @@
                 Back
               </button>
               <h1>Inbox</h1>
+              <button type="button" id="open-note" class="btn">Send message</button>
+              <span id="note-blocked" class="note-blocked" hidden>Messages blocked</span>
               <p id="inbox-empty" class="quiet">Network replies show up here.</p>
               <div id="inbox-list" class="inbox-list"></div>
             </div>
@@ -619,7 +630,9 @@
     <div id="sign-sheet" class="sheet" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
         <h2 id="sign-title">Signature</h2>
-        <canvas id="sign-view" class="sign-view"></canvas>
+        <div id="sign-zoom" class="sign-zoom">
+          <canvas id="sign-view" class="sign-view"></canvas>
+        </div>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
         <button type="button" id="sign-close" class="btn">Close</button>
       </div>
@@ -644,21 +657,6 @@
     </div>
 
     <div id="term-lock" class="term-lock" hidden>
-      <div class="vault" aria-hidden="true">
-        <div class="vault-well"></div>
-        <div class="vault-door">
-          <div class="vault-ring"></div>
-          <div class="vault-bolts">
-            <span></span><span></span><span></span><span></span>
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <div class="vault-dial">
-            <i></i><i></i><i></i><i></i>
-            <b></b>
-          </div>
-          <div class="vault-handle"><span></span><span></span><span></span></div>
-        </div>
-      </div>
       <div class="term-lock-card">
         <h1>Terminal locked</h1>
         <p>Unlock it from Gizbit Network.</p>

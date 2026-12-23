@@ -1872,6 +1872,81 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
 .history .status.is-wait { color: #9a6b00; }
 .acct-cake { display: inline-flex; margin-left: 4px; vertical-align: middle; }
 .asset-owned-photo img { width: 100%; border-radius: 12px; display: block; }
+.bal-full { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.attend-status, .offline-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-weight: 800;
+}
+.attend-status { background: #e7eef5; color: var(--navy); }
+.offline-banner { background: #f8dcd8; color: #8e3a3a; }
+.activity-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.activity-filters button {
+  border: 0;
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 6px 12px;
+  background: #e7eef5;
+  color: var(--navy);
+  font: inherit;
+  font-weight: 700;
+}
+.activity-filters button.is-on { background: var(--navy); color: #fff; }
+.app-icon { width: 68px; height: 68px; }
+.app-tile { min-height: 92px; padding: 8px 2px; }
+.sign-zoom { overflow: auto; touch-action: pinch-zoom; }
+.sign-view { transform-origin: center center; }
+.term-lock {
+  display: grid;
+  place-items: center;
+}
+.term-lock-card { margin-top: 0; }
+.empty-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #eef3f7;
+  color: var(--navy);
+}
+.empty-card strong { display: block; margin-bottom: 4px; }
+.acct-photo {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: inline-grid;
+  place-items: center;
+  background: var(--navy);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  margin-right: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #12181f;
+    --card: #1b242e;
+    --ink: #e8eef4;
+    --muted: #9aabba;
+    --line: #31404e;
+    color-scheme: dark;
+  }
+  html, body, .app, main, .pane, .sheet-card { background: #12181f; color: var(--ink); }
+  .panel, .account-panel, .inbox-card, .history-row, .asset-card, .tax-card, .sheet-card, .field input, .field textarea, .account-row, .login .panel, .sync-card {
+    background: var(--card);
+    color: var(--ink);
+  }
+  input, textarea, select { background: #12181f; color: var(--ink); }
+  .home-btn, .app-tile, .who, .bal, h1, .brand, .account-row, .inbox-card p { color: #d5e4f2; }
+  .empty-card, .attend-status, .activity-filters button { background: #243140; color: #d5e4f2; }
+  .activity-filters button.is-on { background: #1f4d76; color: #fff; }
+  .btn.ghost { background: #243140; color: #d5e4f2; }
+  .offline-banner { background: #3d2424; color: #f0c2c2; }
+  .account-menu-btn, .account-menu-list { background: #1b242e; color: var(--ink); border-color: var(--line); }
+  .account-menu-item { color: var(--ink); }
+  .account-menu-item.is-on { background: #243140; color: #d5e4f2; }
+  .account-menu-btn::after { border-right-color: #d5e4f2; border-bottom-color: #d5e4f2; }
+}
 .head-count {
   display: inline-grid;
   place-items: center;

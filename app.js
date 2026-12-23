@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.85.002";
+const VERSION = "2.86.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1094,7 +1094,38 @@ function sanitize(account) {
   if (Number.isFinite(opened) && opened > 0) clean.opened = opened;
   const birth = cleanBirth(account.birth);
   if (birth) clean.birth = birth;
+  const photo = cleanAccountPhoto(account.photo);
+  if (photo) clean.photo = photo;
   return clean;
+}
+
+const ACCOUNT_PHOTO_EDGE = 192;
+const ACCOUNT_PHOTO_CHARS = 48000;
+
+function cleanAccountPhoto(src) {
+  const text = String(src || "");
+  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(text)) return "";
+  if (text.length < 32 || text.length > ACCOUNT_PHOTO_CHARS) return "";
+  return text;
+}
+
+function accountInitials(account) {
+  return String(account?.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
+}
+
+function accountPhotoNode(account, className) {
+  if (account?.photo) {
+    const img = document.createElement("img");
+    img.className = className || "acct-photo";
+    img.src = account.photo;
+    img.alt = "";
+    return img;
+  }
+  const badge = document.createElement("span");
+  badge.className = className || "acct-photo";
+  badge.textContent = accountInitials(account);
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
 }
 
 function cleanBirth(value) {
@@ -1475,6 +1506,7 @@ function ledgerPayload(applied, answered) {
       bal: account.bal,
       ph: account.ph,
       birth: cleanBirth(account.birth),
+      photo: cleanAccountPhoto(account.photo),
     })),
     settings: state.settings,
     locked: terminalLocked,
@@ -1482,6 +1514,8 @@ function ledgerPayload(applied, answered) {
     lockedDevices: state.settings.lockedDevices || [],
     kickedDevices: state.settings.kickedDevices || [],
     sessionNo: currentSessionLabel(),
+    sessionLive: Boolean(sessionLive),
+    sessionPresent: sessionLive && Array.isArray(sessionLive.present) ? sessionLive.present.slice(0, 40) : [],
     replies: notes.flatMap((item) => {
       const note = cleanNote(item);
       if (!note || !note.accountId) return [];
@@ -1666,6 +1700,7 @@ function paintLink() {
   const balances = $("balances");
   if (document.body.classList.contains("gov-theme")) meta.content = "#3a3a3a";
   else if (balances && balances.classList.contains("is-over") && balances.classList.contains("is-active")) meta.content = "#c0392b";
+  else if (window.matchMedia("(prefers-color-scheme: dark)").matches) meta.content = "#12181f";
   else meta.content = "#1f4d76";
 }
 
@@ -1797,6 +1832,8 @@ function paintBackupRemind() {
 }
 
 function checkBackupRemind() {
+  const snooze = Number(localStorage.getItem("gizbit-backup-snooze") || "0");
+  if (snooze && Date.now() < snooze) return;
   const last = Number(localStorage.getItem("gizbit-last-backup") || "0");
   const days = backupRemindDays();
   const due = !last || Date.now() - last >= days * 86400000;
@@ -1862,6 +1899,7 @@ function renderAssetPhotoList(target, photos, removable, kind) {
     const img = document.createElement("img");
     img.src = src;
     img.alt = `Asset image ${index + 1}`;
+    img.addEventListener("click", () => openPhotoZoom(src));
     card.append(img);
     if (removable) {
       const remove = document.createElement("button");
@@ -1971,14 +2009,28 @@ function openSessionExchanges() {
   const record = viewingSession ? sessionById(viewingSession) : null;
   if (!record) return;
   const key = dayKey(record.started);
-  openedDays.add(key);
+  openedDays.set(key, Date.now());
   closedDays.delete(key);
+  saveDayFolds();
+  sessionExchangeReturn = record.id;
   closeSessionSides();
   showTab("moves");
+  paintSessionExchangeReturn();
   renderActivity();
   const heads = [...document.querySelectorAll("#activity .day-group")];
   const match = heads.find((node) => node.querySelector(".day-head span")?.textContent === dayLabel(record.started));
   if (match) match.scrollIntoView({ block: "start" });
+}
+
+function paintSessionExchangeReturn() {
+  const back = $("session-exchanges-back");
+  const date = $("session-exchanges-date");
+  const record = sessionExchangeReturn ? sessionById(sessionExchangeReturn) : null;
+  if (back) back.hidden = !record;
+  if (date) {
+    date.hidden = !record;
+    date.textContent = record ? dayLabel(record.started) : "";
+  }
 }
 
 function eyeMarkup() {
@@ -2214,10 +2266,42 @@ function exchangeMemo(item) {
   return "Exchange";
 }
 
+const DAY_FOLD_KEY = "gizbit-day-folds";
+const DAY_FOLD_MS = 60 * 60 * 1000;
 const closedDays = new Set();
-const openedDays = new Set();
+const openedDays = new Map();
 const closedCasinoDays = new Set();
-const openedCasinoDays = new Set();
+const openedCasinoDays = new Map();
+const listSearch = { accounts: "", sessions: "", moves: "", casino: "", taxes: "", assets: "", charges: "" };
+let sessionExchangeReturn = "";
+let lastCasinoCashOut = null;
+
+function loadDayFolds() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DAY_FOLD_KEY) || "{}");
+    (saved.closed || []).forEach((key) => closedDays.add(key));
+    Object.entries(saved.opened || {}).forEach(([key, ts]) => openedDays.set(key, Number(ts) || 0));
+    (saved.closedCasino || []).forEach((key) => closedCasinoDays.add(key));
+    Object.entries(saved.openedCasino || {}).forEach(([key, ts]) => openedCasinoDays.set(key, Number(ts) || 0));
+  } catch {
+    /* A bad fold record just starts the days shut again. */
+  }
+}
+
+function saveDayFolds() {
+  const opened = {};
+  openedDays.forEach((ts, key) => { opened[key] = ts; });
+  const openedCasino = {};
+  openedCasinoDays.forEach((ts, key) => { openedCasino[key] = ts; });
+  localStorage.setItem(DAY_FOLD_KEY, JSON.stringify({
+    closed: [...closedDays],
+    opened,
+    closedCasino: [...closedCasinoDays],
+    openedCasino,
+  }));
+}
+
+loadDayFolds();
 const interestSplit = new Set();
 let assetPhotos = [];
 let playEdit = false;
@@ -2234,10 +2318,18 @@ function yesterdayKey() {
 }
 
 function dayStartsShut(ts, key, shutSet, openSet) {
-  if (openSet.has(key)) return false;
+  const openedAt = openSet instanceof Map ? Number(openSet.get(key) || 0) : (openSet.has(key) ? Date.now() : 0);
+  if (openedAt && Date.now() - openedAt < DAY_FOLD_MS) return false;
+  if (openedAt && Date.now() - openedAt >= DAY_FOLD_MS && openSet instanceof Map) openSet.delete(key);
   if (shutSet.has(key)) return true;
   const today = dayKey(Date.now());
   return key !== today && key !== yesterdayKey();
+}
+
+function searchMatch(text, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return true;
+  return String(text || "").toLowerCase().includes(needle);
 }
 
 function dayLabel(ts) {
@@ -2298,6 +2390,10 @@ function exchangeCard(item) {
   memo.className = "log-memo";
   memo.textContent = exchangeMemo(item);
   row.append(time, line, memo);
+  row.addEventListener("click", () => {
+    if (showExchangeTrash) return;
+    if (item.accountId) openAccountPage(item.accountId);
+  });
   if (item.status === "denied") {
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -2475,7 +2571,7 @@ function renderActivity() {
   paintExchangeSwitch();
   const list = $("activity");
   list.replaceChildren();
-  const done = requests.filter((item) => item.status && item.status !== "pending" && passesExchangeFilter(item));
+  const done = requests.filter((item) => item.status && item.status !== "pending" && passesExchangeFilter(item) && searchMatch(`${item.name} ${item.toName || ""} ${item.note || ""} ${item.memo || ""} ${item.op}`, listSearch.moves));
   const groups = [];
   done.forEach((item) => {
     const key = dayKey(item.ts);
@@ -2510,8 +2606,9 @@ function renderActivity() {
         openedDays.delete(group.key);
       } else {
         closedDays.delete(group.key);
-        openedDays.add(group.key);
+        openedDays.set(group.key, Date.now());
       }
+      saveDayFolds();
     });
     block.append(toggle, fold);
     list.append(block);
@@ -2650,7 +2747,7 @@ function renderRows() {
     if (left < right) return -1;
     return a.name.localeCompare(b.name);
   });
-  ranked.forEach((account) => {
+  ranked.filter((account) => searchMatch(`${account.name} ${account.type}`, listSearch.accounts)).forEach((account) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe acct-swipe";
     const actions = document.createElement("div");
@@ -3345,8 +3442,10 @@ function paintSessions() {
     trashBtn.classList.toggle("is-on", showSessionTrash);
     trashBtn.setAttribute("aria-pressed", showSessionTrash ? "true" : "false");
   }
-  if (sessionLive) list.append(sessionListing({ ...sessionLive, live: true }));
-  sessions.forEach((item) => list.append(sessionListing(item)));
+  const sessionRows = [];
+  if (sessionLive) sessionRows.push({ ...sessionLive, live: true });
+  sessions.forEach((item) => sessionRows.push(item));
+  sessionRows.filter((item) => searchMatch(`Session ${sessionNumber(item.id)} ${item.live ? "active" : ""}`, listSearch.sessions)).forEach((item) => list.append(sessionListing(item)));
   const total = $("session-total");
   const count = $("session-count");
   const all = sessionChrono();
@@ -3586,7 +3685,11 @@ function rosterLine(id, record, kind) {
   const text = document.createElement("span");
   text.className = "roster-text";
   const who = document.createElement("span");
-  who.textContent = name;
+  const account = state.accounts.find((item) => item.id === id);
+  if (account) {
+    who.append(accountPhotoNode(account, "roster-photo"), document.createTextNode(name));
+    if (isBirthdayToday(account)) who.insertAdjacentHTML("beforeend", cakeMarkup());
+  } else who.textContent = name;
   text.append(who);
   if (kind === "absent") {
     const reason = String((record.reasons && record.reasons[id]) || "").trim();
@@ -3673,8 +3776,6 @@ function fillSessionView(id) {
     ? `Session ${sessionNumber(id)} (Active)`
     : `Session ${sessionNumber(id)}`;
   $("end-session").hidden = !record.live;
-  const close = $("session-close");
-  if (close) close.hidden = !record.live;
   fillSessionFacts(record);
   paintSessionClock();
 }
@@ -4067,6 +4168,7 @@ function confirmAssetBuy() {
   asset.owner = buyer.name;
   asset.ownerId = buyer.id;
   asset.paid = amount;
+  asset.soldAt = Date.now();
   buy.amount = amount;
   buy.status = "done";
   saveAccounts();
@@ -4648,6 +4750,7 @@ function showTab(name) {
   if (tab === "moves") {
     markDebtsSeen();
     paintExchangeSwitch();
+    paintSessionExchangeReturn();
   }
   if (tab === "settings") paintLastBackup();
   paintFabs();
@@ -4793,7 +4896,7 @@ async function handleMessage(data, bucket) {
     lastHear = Date.now();
     paintLink();
   }
-  if (data && data.from) noteDevice(data.from, "Terminal");
+  if (data && data.from) noteDevice(data.from, "Terminal", body.accountId || body.account || "");
   if (body.kind === "ping") {
     if (!state.accounts.length) return;
     const age = Number.isFinite(Number(data.age)) ? Number(data.age) : Math.max(0, Date.now() - Number(body.ts || 0));
@@ -5075,6 +5178,7 @@ function takeTax(body) {
   saveTaxes();
   noteSign(account.id, body.id, body.sign);
   renderGovernment();
+  paintTabBadges();
   playTaxStamp();
   showIncoming(`${business} filed a tax return`, "government");
   ackTax(body.id);
@@ -5551,9 +5655,9 @@ function renderAssetsArchive() {
   if (bin) bin.classList.toggle("is-on", assetBin);
   list.replaceChildren();
   const shown = assets.filter((item) => {
-    if (assetPane === "claimed") return item.claimed;
-    if (assetPane === "unclaimed") return !item.claimed;
-    return true;
+    if (assetPane === "claimed" && !item.claimed) return false;
+    if (assetPane === "unclaimed" && item.claimed) return false;
+    return searchMatch(`${item.name} ${item.note || ""} ${item.owner || ""}`, listSearch.assets);
   });
   empty.hidden = shown.length > 0;
   empty.textContent = assetPane === "claimed" ? "No claimed assets yet." : assetPane === "unclaimed" ? "No unclaimed assets." : "No assets listed yet.";
@@ -5605,6 +5709,7 @@ function openAssetDetail(id) {
   ];
   if (item.claimed) {
     rows.push(["Owner", item.owner || ""], ["Paid", `${formatAmount(item.paid || item.price)} ₲`]);
+    if (item.soldAt) rows.push(["Sold", sessionDateLong(item.soldAt)]);
   }
   if (item.ts) rows.push(["Listed", sessionDateLong(item.ts)]);
   rows.forEach(([label, value]) => table.append(factsRow(label, value)));
@@ -5759,6 +5864,7 @@ function transferAssetSale(buyer, sink, asset, amount, signs) {
   asset.owner = buyer.name;
   asset.ownerId = buyer.id;
   asset.paid = amount.toString();
+  asset.soldAt = Date.now();
   asset.buyerSign = cleanSign(signs?.buyer || []);
   asset.lukeSign = cleanSign(signs?.luke || []);
   saveAssets();
@@ -6413,6 +6519,7 @@ function takeNote(body) {
   notes.splice(80);
   saveNotes();
   renderNotes();
+  paintTabBadges();
   showBanner(body.anonymous === true ? "Anonymous message" : `${account.name} sent a message`, "notes");
 }
 
@@ -6835,7 +6942,7 @@ function accountOpenedText(account) {
 function paintAccountName(node, account) {
   if (!node || !account) return;
   node.replaceChildren();
-  node.append(document.createTextNode(account.name));
+  node.append(accountPhotoNode(account), document.createTextNode(account.name));
   if (isBirthdayToday(account)) node.insertAdjacentHTML("beforeend", cakeMarkup());
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
@@ -7177,6 +7284,15 @@ function taxPrintBlankForm() {
   };
 }
 
+function casinoOwnerName(item) {
+  const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
+  const tabName = document.querySelector("#resort h1")?.textContent?.trim() || casino?.name || "Diamond Resort Casino";
+  if (!item) return tabName;
+  const casinoTax = item.id?.endsWith?.("-casino-tax") || item.business === tabName || item.business === "Diamond Resort Casino";
+  if (casinoTax) return tabName;
+  return item.owner || "";
+}
+
 function fillTaxPrintPageOne(item) {
   const page = document.createElement("section");
   page.className = "tax-print-page";
@@ -7186,7 +7302,7 @@ function fillTaxPrintPageOne(item) {
   id.className = "tax-print-id";
   [
     ["BUSINESS NAME", item.business || ""],
-    ["OWNER FULL NAME", item.owner || ""],
+    ["OWNER FULL NAME", casinoOwnerName(item)],
     ["SESSION NUMBER", item.session || ""],
     ["SHEET NUMBER", item.sheet || ""],
   ].forEach(([label, value]) => {
@@ -7441,6 +7557,15 @@ function fillAccountPage(id) {
   }
   facts.unshift(["Opened", accountOpenedText(account)]);
   if (account.birth) facts.splice(1, 0, ["Birthday", sessionDateLong(new Date(`${account.birth}T00:00:00`).getTime())]);
+  const counts = accountMoveCounts(account);
+  facts.push(["Deposits", String(counts.deposits)]);
+  facts.push(["Withdrawals", String(counts.withdrawals)]);
+  facts.push(["Transfers", String(counts.transfers)]);
+  facts.push(["Share of bank capacity", accountBankShare(account)]);
+  const owned = assets.filter((item) => item.claimed && (item.ownerId === account.id || item.owner === account.name));
+  const paid = owned.reduce((sum, item) => sum + looseBig(item.paid || item.price || "0"), 0n);
+  facts.push(["Assets owned", String(owned.length)]);
+  facts.push(["Paid for assets", `${formatFull(paid.toString())} GZBT`]);
   const flags = accountFlagKinds(account).map((kind) => kind === "spend" ? "High spend" : kind === "report" ? "Reported" : "Low balance");
   if (flags.length) facts.push(["Flags", flags.join(", ")]);
   if (isBirthdayToday(account)) facts.push(["Today", "Birthday"]);
@@ -7459,6 +7584,44 @@ function fillAccountPage(id) {
     ]);
   }
   paintAccountRecent(account);
+  paintAccountPhoto(account);
+}
+
+function accountMoveCounts(account) {
+  const counts = { deposits: 0, withdrawals: 0, transfers: 0 };
+  requests.forEach((item) => {
+    if (!item || !item.status || item.status === "pending" || item.status === "denied") return;
+    if (isTransfer(item)) {
+      if (item.accountId === account.id || item.toId === account.id) counts.transfers += 1;
+      return;
+    }
+    if (item.accountId !== account.id) return;
+    if (item.op === "deposit") counts.deposits += 1;
+    if (item.op === "withdraw") counts.withdrawals += 1;
+  });
+  return counts;
+}
+
+function accountBankShare(account) {
+  const cap = looseBig(state.settings.bankLimit || DEFAULT_BANK_LIMIT);
+  if (cap <= 0n) return "—";
+  const bal = looseBig(account.bal || "0");
+  const pct = Number((bal * 10000n) / cap) / 100;
+  return `${pct.toFixed(2)}%`;
+}
+
+function paintAccountPhoto(account) {
+  const button = $("account-photo");
+  const remove = $("account-photo-remove");
+  if (!button || !account) return;
+  button.replaceChildren();
+  if (account.photo) {
+    const img = document.createElement("img");
+    img.src = account.photo;
+    img.alt = `${account.name} photo`;
+    button.append(img);
+  } else button.textContent = accountInitials(account);
+  if (remove) remove.hidden = !account.photo;
 }
 
 function paintAccountRecent(account) {
@@ -8341,7 +8504,7 @@ function identityTable(item, editable) {
   const body = document.createElement("tbody");
   [
     ["business", "Business name", item.business || ""],
-    ["owner", "Full name", item.owner || ""],
+    ["owner", "Full name", casinoOwnerName(item)],
     ["session", "Session number", item.session || ""],
     ["sheet", "Invoice number", item.sheet || ""],
   ].forEach(([key, label, value]) => {
@@ -9299,7 +9462,7 @@ function renderOrderArchive() {
   const bin = $("order-archive-bin");
   if (bin) bin.classList.toggle("is-on", orderBin);
   list.replaceChildren();
-  const ordered = orders.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const ordered = orders.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((item) => searchMatch(`${item.accountName} ${(item.charges || []).map((row) => row.name).join(" ")}`, listSearch.charges));
   empty.hidden = ordered.length > 0;
   ordered.forEach((item) => {
     const swipe = document.createElement("div");
@@ -9699,7 +9862,7 @@ function renderGovernment() {
   const taxBinBtn = $("tax-bin");
   if (taxBinBtn) taxBinBtn.classList.toggle("is-on", taxBin);
   list.replaceChildren();
-  taxes.forEach((item) => {
+  taxes.filter((item) => searchMatch(`${item.business} ${casinoOwnerName(item)} ${item.owner || ""} ${item.sheet || ""}`, listSearch.taxes)).forEach((item) => {
     const totals = item.totals || { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0", invoice: "0" };
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
@@ -9736,7 +9899,7 @@ function renderGovernment() {
     when.textContent = sessionDateLong(item.ts || Date.now());
     const who = document.createElement("span");
     who.className = "who";
-    who.textContent = item.owner;
+    who.textContent = casinoOwnerName(item);
     const money = document.createElement("span");
     money.className = "sum";
     money.textContent = `${formatAmount(totals.invoice)} ₲`;
@@ -10850,6 +11013,7 @@ function takeGaming(body) {
   savePlays();
   mirrorData();
   renderGaming();
+  paintTabBadges();
   publishActivity();
   playCashIn();
   showIncoming(`${account.name} cashed in ${formatAmount(amount)} ₲. Tap to open it.`, "gaming");
@@ -10963,6 +11127,20 @@ function cashOutPlay(id) {
     fail("That account cannot hold that much.");
     return;
   }
+  lastCasinoCashOut = {
+    id: play.id,
+    bals: state.accounts.map((item) => [item.id, item.bal]),
+    play: {
+      status: play.status,
+      cashOut: play.cashOut || "",
+      tax: play.tax || "",
+      tip: play.tip || "",
+      dealerId: play.dealerId || "",
+      dealerName: play.dealerName || "",
+      cut: play.cut || "",
+      cutName: play.cutName || "",
+    },
+  };
   sink.bal = (BigInt(sink.bal) - gross).toString();
   player.bal = nextPlayer.toString();
   if (taxAccount) taxAccount.bal = nextTax.toString();
@@ -11043,7 +11221,45 @@ function cashOutPlay(id) {
   publishPlay(play);
   if (house > 0n) fileCasinoTax(play);
   if ($("play-sheet") && $("play-sheet").classList.contains("is-open")) fillPlaySheet(id);
+  paintCasinoUndo();
   toast("Cash out saved");
+}
+
+function paintCasinoUndo() {
+  const button = $("casino-undo");
+  if (button) button.hidden = !lastCasinoCashOut;
+}
+
+function undoCasinoCashOut() {
+  const snap = lastCasinoCashOut;
+  if (!snap) return;
+  const play = plays.find((item) => item.id === snap.id);
+  if (!play) {
+    lastCasinoCashOut = null;
+    paintCasinoUndo();
+    return;
+  }
+  snap.bals.forEach(([id, bal]) => {
+    const account = state.accounts.find((item) => item.id === id);
+    if (account) account.bal = bal;
+  });
+  Object.assign(play, snap.play);
+  const drop = new Set([`${snap.id}-out`, `${snap.id}-tax`, `${snap.id}-cut`]);
+  for (let index = requests.length - 1; index >= 0; index -= 1) {
+    if (drop.has(requests[index].id)) requests.splice(index, 1);
+  }
+  for (let index = taxes.length - 1; index >= 0; index -= 1) {
+    if (taxes[index].id === `${snap.id}-casino-tax`) taxes.splice(index, 1);
+  }
+  lastCasinoCashOut = null;
+  saveAccounts();
+  saveRequests();
+  savePlays();
+  saveTaxes();
+  render();
+  paintCasinoUndo();
+  publishLedger([]).catch(() => {});
+  toast("Cash out undone");
 }
 
 function fileCasinoTax(play) {
@@ -11071,8 +11287,8 @@ function fileCasinoTax(play) {
   const item = {
     id,
     accountId: casino.id,
-    owner: "Luke Anthony",
-    business: "Diamond Resort Casino",
+    owner: casino.name || "Diamond Resort Casino",
+    business: casino.name || "Diamond Resort Casino",
     session: currentSessionLabel(),
     sheet: String(taxes.length + 1),
     vatRate: "0",
@@ -11377,7 +11593,7 @@ function renderResort() {
   paintResortSessionStats();
   list.classList.toggle("is-bin", gamingBin);
   list.replaceChildren();
-  const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((play) => searchMatch(`${play.name} ${play.dealerName || ""}`, listSearch.casino));
   empty.hidden = ordered.length > 0;
   const groups = [];
   ordered.forEach((play) => {
@@ -11404,7 +11620,15 @@ function renderResort() {
     toggle.className = "day-head";
     const label = document.createElement("span");
     label.textContent = dayLabel(group.ts);
-    toggle.append(label);
+    const total = document.createElement("span");
+    total.className = "day-total";
+    const net = group.items.reduce((sum, play) => {
+      const cashIn = looseBig(play.amount);
+      const cashOut = looseBig(play.cashOut);
+      return sum + (play.status === "out" ? cashIn - cashOut : 0n);
+    }, 0n);
+    total.textContent = `${formatAmount(net.toString())} ₲`;
+    toggle.append(label, total);
     toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
     toggle.addEventListener("click", () => {
       block.classList.toggle("is-shut");
@@ -11413,12 +11637,15 @@ function renderResort() {
         openedCasinoDays.delete(group.key);
       } else {
         closedCasinoDays.delete(group.key);
-        openedCasinoDays.add(group.key);
+        openedCasinoDays.set(group.key, Date.now());
       }
+      saveDayFolds();
     });
     block.append(toggle, fold);
     list.append(block);
   });
+  paintCasinoUndo();
+  paintTabBadges();
 }
 
 function resortPlayRow(play) {
@@ -11638,7 +11865,7 @@ function renderRequests() {
     li.addEventListener("click", () => openAssetBuy(item.id));
     list.append(li);
   });
-  requests.filter((item) => (item.status === "pending" || item.status === "pending-debt") && passesExchangePane(item)).forEach((item) => {
+  requests.filter((item) => (item.status === "pending" || item.status === "pending-debt") && passesExchangePane(item) && searchMatch(`${item.name} ${item.toName || ""} ${item.op}`, listSearch.moves)).forEach((item) => {
     const li = document.createElement("li");
     li.className = item.status === "pending-debt" ? "request is-debt" : `request is-${item.status}`;
     const time = document.createElement("time");
@@ -11726,6 +11953,7 @@ function renderRequests() {
     }
   }
   sweepNotifications();
+  paintTabBadges();
 }
 
 let decisionId = "";
@@ -12937,6 +13165,8 @@ async function runFullSync() {
     }
     announced = true;
     lastAnnounce = Date.now();
+    localStorage.setItem("gizbit-last-sync", String(Date.now()));
+    paintSyncWhen();
   } catch {
     const left = $("sync-left");
     if (left) left.textContent = "Could not finish. Try again.";
@@ -12963,6 +13193,7 @@ function openSetting(id) {
   paintSettingFabs();
   if (id === "set-connections") {
     paintPair();
+    paintSyncWhen();
     paintLock();
     fillLockRows();
     fillDeviceRows();
@@ -13941,7 +14172,7 @@ function saveDeviceMap(key, data) {
   localStorage.setItem(key, JSON.stringify(data));
 }
 
-function noteDevice(id, appName) {
+function noteDevice(id, appName, accountId) {
   if (!/^[a-z0-9]{16}$/.test(id || "")) return;
   const kicked = state.settings.kickedDevices || [];
   if (kicked.includes(id) && !(pairInvite && pairInvite.exp > Date.now())) return;
@@ -13950,7 +14181,13 @@ function noteDevice(id, appName) {
     saveAccounts();
   }
   const seen = loadDeviceMap(DEVICE_SEEN);
-  seen[id] = { t: Date.now(), app: String(appName || seen[id]?.app || "Terminal").slice(0, 24) };
+  const account = state.accounts.find((item) => item.id === accountId);
+  seen[id] = {
+    t: Date.now(),
+    app: String(appName || seen[id]?.app || "Terminal").slice(0, 24),
+    accountId: account ? account.id : (seen[id]?.accountId || ""),
+    accountName: account ? account.name : (seen[id]?.accountName || ""),
+  };
   saveDeviceMap(DEVICE_SEEN, seen);
   if ($("set-connections") && $("set-connections").classList.contains("is-open")) fillDeviceRows();
 }
@@ -14005,6 +14242,9 @@ function fillDeviceRows() {
     const status = document.createElement("span");
     status.className = Date.now() - seenAt < 90000 ? "device-status is-on" : "device-status";
     status.textContent = seenAt ? `Last seen ${lastSeenText(seenAt)}` : "Last seen —";
+    const login = document.createElement("span");
+    login.className = "device-login";
+    login.textContent = seen[id]?.accountName ? `Logged in as ${seen[id].accountName}` : "Not logged in";
     const on = locked.has(id) || terminalLocked;
     const lock = document.createElement("button");
     lock.type = "button";
@@ -14020,7 +14260,7 @@ function fillDeviceRows() {
     drop.addEventListener("click", () => removeDevice(id));
     const meta = document.createElement("div");
     meta.className = "device-meta";
-    meta.append(name, status);
+    meta.append(name, status, login);
     row.append(meta, lock, drop);
     box.append(row);
   });
@@ -14097,6 +14337,155 @@ function paintSettingFabs() {
 let pairInvite = null;
 let pairExpiry = 0;
 
+function bindListSearch(id, key, paint) {
+  const input = $(id);
+  if (!input) return;
+  input.addEventListener("input", () => {
+    listSearch[key] = input.value || "";
+    paint();
+  });
+}
+
+function bindPullSearch() {
+  const roots = [$("main"), ...document.querySelectorAll(".archive-body, .side-page")];
+  roots.forEach((root) => {
+    if (!root) return;
+    let startY = 0;
+    let startTop = 0;
+    const reveal = (host) => {
+      const box = host && host.querySelector(".pull-search");
+      if (box) box.hidden = false;
+    };
+    root.addEventListener("touchstart", (event) => {
+      startY = event.touches[0]?.clientY || 0;
+      startTop = root.scrollTop || 0;
+    }, { passive: true });
+    root.addEventListener("touchend", (event) => {
+      if (startTop > 8) return;
+      const endY = event.changedTouches[0]?.clientY || 0;
+      if (endY - startY < 42) return;
+      reveal(event.target.closest(".page, .archive, .side-page") || document.querySelector(".page.is-active"));
+    }, { passive: true });
+    root.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch") return;
+      startY = event.clientY || 0;
+      startTop = root.scrollTop || 0;
+    });
+    root.addEventListener("pointerup", (event) => {
+      if (event.pointerType === "touch") return;
+      if (startTop > 8) return;
+      if ((event.clientY || 0) - startY < 42) return;
+      reveal(event.target.closest(".page, .archive, .side-page") || document.querySelector(".page.is-active"));
+    });
+  });
+}
+
+function openPhotoZoom(src) {
+  const box = $("photo-zoom");
+  const img = $("photo-zoom-img");
+  if (!box || !img || !src) return;
+  img.src = src;
+  box.hidden = false;
+}
+
+function photoBytes() {
+  let chars = 0;
+  state.accounts.forEach((account) => { chars += String(account.photo || "").length; });
+  assets.forEach((item) => { (item.photos || []).forEach((src) => { chars += String(src).length; }); });
+  orders.forEach((item) => { (item.photos || []).forEach((src) => { chars += String(src).length; }); });
+  return Math.round(chars * 0.75);
+}
+
+function paintPhotoStorage() {
+  const line = $("photo-storage");
+  if (!line) return;
+  const bytes = photoBytes();
+  const text = bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  line.textContent = bytes ? `Photos use ${text}` : "Photos use 0 KB";
+}
+
+function recompressDataUrl(src, edge, limit) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, edge / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) { resolve(src); return; }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.62;
+      let data = canvas.toDataURL("image/jpeg", quality);
+      while (data.length > limit && quality > 0.35) {
+        quality -= 0.08;
+        data = canvas.toDataURL("image/jpeg", quality);
+      }
+      resolve(data.length < src.length ? data : src);
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
+
+async function compressOldPhotos() {
+  let count = 0;
+  for (const account of state.accounts) {
+    if (!account.photo) continue;
+    const next = cleanAccountPhoto(await recompressDataUrl(account.photo, ACCOUNT_PHOTO_EDGE, ACCOUNT_PHOTO_CHARS));
+    if (next && next !== account.photo) { account.photo = next; count += 1; }
+  }
+  for (const item of assets.concat(orders)) {
+    if (!Array.isArray(item.photos)) continue;
+    const next = [];
+    for (const src of item.photos) {
+      const packed = await recompressDataUrl(src, 720, 120000);
+      if (packed !== src) count += 1;
+      next.push(packed);
+    }
+    item.photos = cleanOrderPhotos(next);
+  }
+  if (count) {
+    saveAccounts();
+    saveAssets();
+    if (typeof saveOrders === "function") saveOrders();
+  }
+  return count;
+}
+
+async function setAccountPhotoFrom(input) {
+  const file = input && input.files && input.files[0];
+  if (input) input.value = "";
+  if (!file || !viewingAccountId) return;
+  try {
+    const raw = await compressOrderPhoto(file);
+    const packed = cleanAccountPhoto(await recompressDataUrl(raw, ACCOUNT_PHOTO_EDGE, ACCOUNT_PHOTO_CHARS));
+    if (!packed) throw new Error("large");
+    saveAccountPhoto(packed);
+  } catch {
+    toast("That picture could not be saved.");
+  }
+}
+
+function saveAccountPhoto(photo) {
+  const account = state.accounts.find((item) => item.id === viewingAccountId);
+  if (!account) return;
+  if (photo) account.photo = photo;
+  else delete account.photo;
+  saveAccounts();
+  fillAccountPage(account.id);
+  renderRows();
+  paintPhotoStorage();
+  publishLedger([]).catch(() => {});
+}
+
+function paintSyncWhen() {
+  const line = $("sync-when");
+  if (!line) return;
+  const ts = Number(localStorage.getItem("gizbit-last-sync") || "0");
+  line.textContent = ts ? `Last sync: ${formatWhen(ts)}` : "Last sync: —";
+}
+
 function paintPair() {
   const on = cloudOn();
   const fresh = Boolean(pairInvite && pairInvite.exp > Date.now());
@@ -14167,6 +14556,40 @@ if ($("backup-remind")) $("backup-remind").addEventListener("input", () => {
   saveAccounts();
   paintBackupRemind();
 });
+if ($("backup-snooze")) $("backup-snooze").addEventListener("click", () => {
+  localStorage.setItem("gizbit-backup-snooze", String(Date.now() + backupRemindDays() * 86400000));
+  toast("Backup reminder snoozed");
+});
+if ($("photo-compress")) $("photo-compress").addEventListener("click", () => {
+  compressOldPhotos().then((count) => {
+    paintPhotoStorage();
+    toast(count ? `Compressed ${count} photos` : "Photos are already small");
+  }).catch(() => toast("Could not compress the photos"));
+});
+if ($("casino-undo")) $("casino-undo").addEventListener("click", undoCasinoCashOut);
+if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("click", () => {
+  const id = sessionExchangeReturn;
+  sessionExchangeReturn = "";
+  paintSessionExchangeReturn();
+  if (id) openSessionView(id);
+});
+if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
+if ($("account-photo-camera")) $("account-photo-camera").addEventListener("click", () => $("account-photo-camera-file")?.click());
+if ($("account-photo-upload")) $("account-photo-upload").addEventListener("click", () => $("account-photo-file")?.click());
+if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
+if ($("account-photo-camera-file")) $("account-photo-camera-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-camera-file")));
+if ($("account-photo-remove")) $("account-photo-remove").addEventListener("click", () => saveAccountPhoto(""));
+bindListSearch("account-search", "accounts", renderRows);
+bindListSearch("session-search", "sessions", paintSessions);
+bindListSearch("exchange-search", "moves", () => { renderRequests(); renderActivity(); });
+bindListSearch("casino-search", "casino", renderResort);
+bindListSearch("tax-search", "taxes", renderGovernment);
+bindListSearch("asset-search", "assets", renderAssetsArchive);
+bindListSearch("charge-search", "charges", renderOrderArchive);
+bindPullSearch();
+paintPhotoStorage();
+paintCasinoUndo();
+paintSyncWhen();
 if ($("pair-add")) $("pair-add").addEventListener("click", () => {
   makePairCode();
   const code = $("pair-code");
