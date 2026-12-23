@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.67.000";
+const VERSION = "2.67.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -138,6 +138,7 @@ const cloud = (() => {
         streamOpen = on;
         if (on) {
           lastStream = Date.now();
+          linkBroken = false;
           // Back online: say hello so the main phone answers in full, and send anything that was waiting.
           greeted = false;
           lastPing = 0;
@@ -714,7 +715,8 @@ document.addEventListener("pointerdown", (event) => {
 
 function refreshStatus() {
   const heard = !linkBroken && lastPong > 0 && Date.now() - lastPong < 90000;
-  setLink(cloudOn() ? heard && streamOpen : heard);
+  const live = cloudOn() ? Boolean(cloud && cloud.online()) || streamOpen : streamOpen;
+  setLink(cloudOn() ? heard && live : heard);
 }
 
 function matching(ph) {
@@ -1395,17 +1397,23 @@ function listen() {
   if (source) source.close();
   if (cloudOn()) {
     source = null;
-    cloud.start();
+    cloud.start().then(() => {
+      streamOpen = Boolean(cloud.online());
+      if (streamOpen) lastStream = Date.now();
+      refreshStatus();
+    }).catch(() => {});
     return;
   }
-  source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
-  source.onopen = markStreamAlive;
-  source.addEventListener("open", markStreamAlive);
-  source.addEventListener("keepalive", markStreamAlive);
-  source.onerror = () => {
+  const live = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
+  source = live;
+  live.onopen = markStreamAlive;
+  live.addEventListener("open", markStreamAlive);
+  live.addEventListener("keepalive", markStreamAlive);
+  live.onerror = () => {
+    if (source !== live || cloudOn()) return;
     streamOpen = false;
     refreshStatus();
-    if (source && source.readyState === EventSource.CLOSED && !listenTimer) {
+    if (live.readyState === EventSource.CLOSED && !listenTimer) {
       listenTimer = setTimeout(() => {
         listenTimer = 0;
         listen();
@@ -5639,6 +5647,7 @@ function wakeLink() {
   flushOutbox().catch(() => {});
   if (cloudOn()) {
     cloud.wake();
+    publishPing().catch(() => {});
     checkExchangeResult();
     checkSendResult();
     refreshStatus();

@@ -197,12 +197,16 @@
         const auth = fb.auth();
         // Wait for the saved sign-in to load before deciding a new one is needed.
         return new Promise((resolve) => {
-          const timer = setTimeout(resolve, 4000);
-          const stop = auth.onAuthStateChanged(() => {
-            clearTimeout(timer);
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
             stop();
             resolve();
-          });
+          };
+          const stop = auth.onAuthStateChanged(() => finish());
+          // A phone can take longer than a few seconds to restore the saved sign-in.
+          setTimeout(finish, 10000);
         });
       }).catch((err) => {
         base = null;
@@ -388,6 +392,7 @@
       }
     }, () => {
       if (joinRef === ref) joinRef = null;
+      retrySoon();
     });
   }
 
@@ -404,6 +409,8 @@
     return ready().then(() => {
       if (paired()) attach();
       else watchJoin();
+      // The first connected event can arrive before the pair is active, so announce the live state again.
+      tellLink();
       return true;
     }).catch(() => {
       retrySoon();

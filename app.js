@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.85.001";
+const VERSION = "2.85.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -666,6 +666,7 @@ const cloud = (() => {
         streamOpen = on;
         if (on) {
           lastStream = Date.now();
+          linkBroken = false;
           refreshCloudLedger();
         }
         paintLink();
@@ -1643,7 +1644,8 @@ function linkStamp(ts) {
 
 function paintLink() {
   const now = Date.now();
-  const on = streamOpen && !linkBroken && lastSend > 0 && now - lastSend < 90000 && lastHear > 0 && now - lastHear < 90000;
+  const live = cloudOn() ? Boolean(cloud && cloud.online()) || streamOpen : streamOpen;
+  const on = live && !linkBroken && lastSend > 0 && now - lastSend < 90000 && lastHear > 0 && now - lastHear < 90000;
   if (on && !connectedSince) connectedSince = now;
   if (!on) connectedSince = 0;
   const mark = $("link-mark");
@@ -4794,7 +4796,8 @@ async function handleMessage(data, bucket) {
   if (data && data.from) noteDevice(data.from, "Terminal");
   if (body.kind === "ping") {
     if (!state.accounts.length) return;
-    if (!body.id || !body.ts || Date.now() - body.ts > 120000) return;
+    const age = Number.isFinite(Number(data.age)) ? Number(data.age) : Math.max(0, Date.now() - Number(body.ts || 0));
+    if (!body.id || age > 120000) return;
     if (!remember(`ping:${body.id}`)) return;
     bucket.ping = body.id;
     if (body.sync) bucket.sync = true;
@@ -9919,17 +9922,23 @@ function listen() {
   if (source) source.close();
   if (cloudOn()) {
     source = null;
-    cloud.start();
+    cloud.start().then(() => {
+      streamOpen = Boolean(cloud.online());
+      if (streamOpen) lastStream = Date.now();
+      paintLink();
+    }).catch(() => {});
     return;
   }
-  source = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
-  source.onopen = markStreamAlive;
-  source.addEventListener("open", markStreamAlive);
-  source.addEventListener("keepalive", markStreamAlive);
-  source.onerror = () => {
+  const live = new EventSource(`${NTFY}/${pairTopic()}/sse?since=${encodeURIComponent(sinceQuery())}`);
+  source = live;
+  live.onopen = markStreamAlive;
+  live.addEventListener("open", markStreamAlive);
+  live.addEventListener("keepalive", markStreamAlive);
+  live.onerror = () => {
+    if (source !== live || cloudOn()) return;
     streamOpen = false;
     paintLink();
-    if (source && source.readyState === EventSource.CLOSED && !listenTimer) {
+    if (live.readyState === EventSource.CLOSED && !listenTimer) {
       listenTimer = setTimeout(() => {
         listenTimer = 0;
         listen();
