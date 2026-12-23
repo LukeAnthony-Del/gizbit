@@ -3688,13 +3688,6 @@ body.theme-fading .app::after {
   color: var(--navy);
   flex: none;
 }
-.role-photo-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 14px;
-}
-.role-photo-row span { flex: 1; color: var(--muted); font-size: 13px; font-weight: 700; }
 .acct-photo, .roster-photo {
   width: 28px;
   height: 28px;

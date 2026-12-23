@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.87.000";
+const VERSION = "2.87.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1114,6 +1114,7 @@ function accountInitials(account) {
 }
 
 function accountPhotoNode(account, className) {
+  if (!account || isClosedAccount(account)) return null;
   if (account?.photo) {
     const img = document.createElement("img");
     img.className = className || "acct-photo";
@@ -1506,7 +1507,7 @@ function ledgerPayload(applied, answered) {
       bal: account.bal,
       ph: account.ph,
       birth: cleanBirth(account.birth),
-      photo: cleanAccountPhoto(account.photo),
+      photo: isClosedAccount(account) ? "" : cleanAccountPhoto(account.photo),
     })),
     settings: state.settings,
     locked: terminalLocked,
@@ -3687,7 +3688,9 @@ function rosterLine(id, record, kind) {
   const who = document.createElement("span");
   const account = state.accounts.find((item) => item.id === id);
   if (account) {
-    who.append(accountPhotoNode(account, "roster-photo"), document.createTextNode(name));
+    const photo = accountPhotoNode(account, "roster-photo");
+    if (photo) who.append(photo);
+    who.append(document.createTextNode(name));
     if (isBirthdayToday(account)) who.insertAdjacentHTML("beforeend", cakeMarkup());
   } else who.textContent = name;
   text.append(who);
@@ -4679,7 +4682,7 @@ function settleContract(id) {
 
 function render() {
   [
-    renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
+    clearClosedAccountPhotos, renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
     fillTaxAccount, fillGamingAccount,
     () => fillMarkRows(false), paintSessions, renderResort,
     paintTabBadges, sweepNotifications, renderNotes, checkLowBalanceSounds, checkBirthdays, checkBackupRemind,
@@ -6942,7 +6945,9 @@ function accountOpenedText(account) {
 function paintAccountName(node, account) {
   if (!node || !account) return;
   node.replaceChildren();
-  node.append(accountPhotoNode(account), document.createTextNode(account.name));
+  const photo = accountPhotoNode(account);
+  if (photo) node.append(photo);
+  node.append(document.createTextNode(account.name));
   if (isBirthdayToday(account)) node.insertAdjacentHTML("beforeend", cakeMarkup());
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
@@ -7633,9 +7638,14 @@ function paintAccountPhoto(account) {
   paintPhotoButton($("account-photo"), account);
 }
 
-function paintRolePhotos() {
-  paintPhotoButton($("gov-photo"), state.accounts.find((item) => item.id === state.settings.taxAccountId));
-  paintPhotoButton($("casino-photo"), state.accounts.find((item) => item.id === state.settings.gamingAccountId));
+function clearClosedAccountPhotos() {
+  let changed = false;
+  state.accounts.forEach((account) => {
+    if (!isClosedAccount(account) || !account.photo) return;
+    delete account.photo;
+    changed = true;
+  });
+  if (changed) saveAccounts();
 }
 
 function paintAccountRecent(account) {
@@ -12188,7 +12198,8 @@ function fillRole(id, saved, key) {
   mountPicker(root, accountChoices(), value, (picked) => {
     state.settings[key] = picked;
     saveAccounts();
-    paintRolePhotos();
+    clearClosedAccountPhotos();
+    renderRows();
     publishLedger([]).catch(() => {});
   });
 }
@@ -12460,7 +12471,7 @@ function fillSettings() {
   if (loanTerms && document.activeElement !== loanTerms) loanTerms.value = state.settings.loanTerms;
   fillTaxAccount();
   fillGamingAccount();
-  paintRolePhotos();
+  clearClosedAccountPhotos();
   fillRole("casino-cut-account", state.settings.casinoCutAccountId, "casinoCutAccountId");
   fillInterestAccount();
   fillLoanAccount();
@@ -14472,7 +14483,8 @@ async function compressOldPhotos() {
 let photoAccountId = "";
 
 function askAccountPhoto(accountId) {
-  if (!accountId) return;
+  const account = state.accounts.find((item) => item.id === accountId);
+  if (!account || isClosedAccount(account)) return;
   photoAccountId = accountId;
   $("account-photo-file")?.click();
 }
@@ -14500,7 +14512,6 @@ function saveAccountPhoto(photo, accountId) {
   else delete account.photo;
   saveAccounts();
   if (viewingAccountId === account.id) fillAccountPage(account.id);
-  paintRolePhotos();
   renderRows();
   paintPhotoStorage();
   publishLedger([]).catch(() => {});
@@ -14603,10 +14614,6 @@ if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("c
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
 if ($("account-photo")) $("account-photo").addEventListener("click", () => askAccountPhoto(viewingAccountId));
 if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));
-if ($("gov-photo")) $("gov-photo").addEventListener("click", () => askAccountPhoto(state.settings.taxAccountId));
-if ($("gov-photo-edit")) $("gov-photo-edit").addEventListener("click", () => askAccountPhoto(state.settings.taxAccountId));
-if ($("casino-photo")) $("casino-photo").addEventListener("click", () => askAccountPhoto(state.settings.gamingAccountId));
-if ($("casino-photo-edit")) $("casino-photo-edit").addEventListener("click", () => askAccountPhoto(state.settings.gamingAccountId));
 if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
 bindListSearch("account-search", "accounts", renderRows);
 bindListSearch("session-search", "sessions", paintSessions);

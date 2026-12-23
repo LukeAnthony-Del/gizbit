@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.68.000";
+const VERSION = "2.68.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1974,7 +1974,8 @@ function boardLine(account, moving) {
   const name = document.createElement("span");
   const arrow = moving ? boardArrow(account) : null;
   if (arrow) name.append(arrow);
-  if (account.photo) {
+  const closed = account.id === ledger?.settings?.taxAccountId || account.id === ledger?.settings?.gamingAccountId;
+  if (account.photo && !closed) {
     const img = document.createElement("img");
     img.className = "acct-photo";
     img.src = account.photo;
