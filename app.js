@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.87.002";
+const VERSION = "2.88.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -327,6 +327,9 @@ async function importBackupFile(file) {
     toast("Could not read that backup file.");
   }
 }
+
+const ACCOUNT_PHOTO_EDGE = 192;
+const ACCOUNT_PHOTO_CHARS = 48000;
 
 restoreFromMirror();
 loadVaultSnapshot().then((bag) => {
@@ -1099,9 +1102,6 @@ function sanitize(account) {
   return clean;
 }
 
-const ACCOUNT_PHOTO_EDGE = 192;
-const ACCOUNT_PHOTO_CHARS = 48000;
-
 function cleanAccountPhoto(src) {
   const text = String(src || "");
   if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(text)) return "";
@@ -1120,6 +1120,11 @@ function accountPhotoNode(account, className) {
     img.className = className || "acct-photo";
     img.src = account.photo;
     img.alt = "";
+    img.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openPhotoZoom(account.photo);
+    });
     return img;
   }
   const badge = document.createElement("span");
@@ -2333,6 +2338,101 @@ function searchMatch(text, query) {
   return String(text || "").toLowerCase().includes(needle);
 }
 
+function highlightMatch(text, query) {
+  const raw = String(text || "");
+  const needle = String(query || "").trim();
+  const frag = document.createDocumentFragment();
+  if (!needle) {
+    frag.append(document.createTextNode(raw));
+    return frag;
+  }
+  const lower = raw.toLowerCase();
+  const find = needle.toLowerCase();
+  let start = 0;
+  let index = lower.indexOf(find);
+  if (index < 0) {
+    frag.append(document.createTextNode(raw));
+    return frag;
+  }
+  while (index >= 0) {
+    if (index > start) frag.append(document.createTextNode(raw.slice(start, index)));
+    const mark = document.createElement("mark");
+    mark.className = "search-hit";
+    mark.textContent = raw.slice(index, index + needle.length);
+    frag.append(mark);
+    start = index + needle.length;
+    index = lower.indexOf(find, start);
+  }
+  if (start < raw.length) frag.append(document.createTextNode(raw.slice(start)));
+  return frag;
+}
+
+function listedPlays() {
+  return plays.filter((play) => play && typeof play.id === "string");
+}
+
+function listedTaxes() {
+  return taxes.filter((item) => item && typeof item.id === "string");
+}
+
+function casinoLinkedPlayId(item) {
+  if (!item) return "";
+  const id = String(item.id || "");
+  const memo = exchangeMemo(item);
+  if (memo === "Casino cash in") return id;
+  if (id.endsWith("-out") || id.endsWith("-tax") || id.endsWith("-cut")) return id.slice(0, id.lastIndexOf("-"));
+  if (memo === "Casino cash out" || memo === "Tax on gaming profits" || memo === "Casino profit share") {
+    const cut = id.lastIndexOf("-");
+    return cut > 0 ? id.slice(0, cut) : id;
+  }
+  return "";
+}
+
+function listedRequest(item) {
+  if (!item || typeof item.id !== "string") return false;
+  const playId = casinoLinkedPlayId(item);
+  if (playId && !plays.some((play) => play.id === playId)) return false;
+  return true;
+}
+
+function listedRequests() {
+  return requests.filter(listedRequest);
+}
+
+function dropCasinoRequestsForPlay(playId) {
+  if (!playId) return false;
+  let changed = false;
+  for (let index = requests.length - 1; index >= 0; index -= 1) {
+    if (casinoLinkedPlayId(requests[index]) !== playId) continue;
+    requests.splice(index, 1);
+    changed = true;
+  }
+  return changed;
+}
+
+function dropOrphanCasinoRequests() {
+  const ids = new Set(listedPlays().map((play) => play.id));
+  let changed = false;
+  for (let index = requests.length - 1; index >= 0; index -= 1) {
+    const playId = casinoLinkedPlayId(requests[index]);
+    if (!playId || ids.has(playId)) continue;
+    requests.splice(index, 1);
+    changed = true;
+  }
+  return changed;
+}
+
+function pullSearchHasQuery(box) {
+  const input = box && box.querySelector("input");
+  return Boolean(input && String(input.value || "").trim());
+}
+
+function hideIdlePullSearches() {
+  document.querySelectorAll(".pull-search").forEach((box) => {
+    box.hidden = !pullSearchHasQuery(box);
+  });
+}
+
 function dayLabel(ts) {
   const date = new Date(ts);
   const now = new Date();
@@ -2748,7 +2848,8 @@ function renderRows() {
     if (left < right) return -1;
     return a.name.localeCompare(b.name);
   });
-  ranked.filter((account) => searchMatch(`${account.name} ${account.type}`, listSearch.accounts)).forEach((account) => {
+  const shown = ranked.filter((account) => searchMatch(`${account.name} ${account.type}`, listSearch.accounts));
+  shown.forEach((account) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe acct-swipe";
     const actions = document.createElement("div");
@@ -2779,10 +2880,10 @@ function renderRows() {
     if (showAccountTrash) row.classList.add("is-open");
     const name = document.createElement("span");
     name.className = "acct-name";
-    paintAccountName(name, account);
+    paintAccountName(name, account, listSearch.accounts);
     const type = document.createElement("span");
     type.className = "acct-type";
-    type.textContent = `${account.type} · ${accountOpenedText(account)}`;
+    type.append(highlightMatch(account.type, listSearch.accounts), document.createTextNode(` · ${accountOpenedText(account)}`));
     const short = document.createElement(balanceEdit ? "input" : "span");
     short.className = balanceEdit ? "bal-short bal-edit" : "bal-short";
     short.dataset.pw = account.pw || "";
@@ -2807,7 +2908,12 @@ function renderRows() {
     swipe.append(actions, row);
     body.append(swipe);
   });
-  $("empty").hidden = state.accounts.length > 0;
+  const empty = $("empty");
+  if (empty) {
+    const query = String(listSearch.accounts || "").trim();
+    empty.hidden = shown.length > 0;
+    empty.textContent = query && state.accounts.length ? "No results" : "No accounts yet. Add one to start at 0 gizbits.";
+  }
   paintBankTotal();
   paintAccountTrash();
   if (viewingAccountId) fillAccountPage(viewingAccountId);
@@ -4681,6 +4787,7 @@ function settleContract(id) {
 }
 
 function render() {
+  if (dropOrphanCasinoRequests()) saveRequests();
   [
     clearClosedAccountPhotos, renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
     fillTaxAccount, fillGamingAccount,
@@ -4759,6 +4866,7 @@ function showTab(name) {
   paintFabs();
   paintLink();
   paintTabBadges();
+  hideIdlePullSearches();
   if ($("main")) $("main").scrollTop = 0;
 }
 
@@ -5417,13 +5525,13 @@ function confirmTaxReview() {
 }
 
 function paidTaxes() {
-  return taxes.filter((item) => item.status === "paid");
+  return listedTaxes().filter((item) => item.status === "paid");
 }
 
 function taxBuckets() {
   const income = paidTaxes().reduce((sum, item) => sum + BigInt(item.totals?.tax || "0"), 0n);
   const vat = paidTaxes().reduce((sum, item) => sum + BigInt(item.totals?.vat || "0"), 0n);
-  const gaming = plays.reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
+  const gaming = listedPlays().reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
   return { income, vat, gaming, total: income + vat + gaming };
 }
 
@@ -6742,7 +6850,7 @@ function requestMoved(item) {
 function accountMoneyFlow(account) {
   let received = 0n;
   let spent = 0n;
-  requests.forEach((item) => {
+  listedRequests().forEach((item) => {
     const amount = requestMoved(item);
     if (amount <= 0n) return;
     const memo = String(item.memo || "");
@@ -6754,12 +6862,12 @@ function accountMoneyFlow(account) {
       if (item.toId === account.id) received += amount;
     }
   });
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     if (play.accountId !== account.id) return;
     if (play.status === "chips" || play.status === "out") spent += looseBig(play.amount);
     if (play.status === "out") received += looseBig(play.cashOut) - looseBig(play.tax);
   });
-  taxes.forEach((item) => {
+  listedTaxes().forEach((item) => {
     if (item.accountId !== account.id || item.status !== "paid") return;
     spent += looseBig(item.totals?.invoice || item.totals?.tax || "0");
   });
@@ -6778,7 +6886,7 @@ function accountGrowthText(account) {
 function accountCasino(account) {
   let cashIn = 0n;
   let cashOut = 0n;
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     if (play.accountId !== account.id) return;
     if (play.status === "chips" || play.status === "out") cashIn += looseBig(play.amount);
     if (play.status === "out") cashOut += looseBig(play.cashOut);
@@ -6787,7 +6895,7 @@ function accountCasino(account) {
 }
 
 function accountTaxPaid(account) {
-  return taxes.reduce((sum, item) => {
+  return listedTaxes().reduce((sum, item) => {
     if (item.accountId !== account.id || item.status !== "paid") return sum;
     return sum + looseBig(item.totals?.invoice || "0");
   }, 0n);
@@ -6893,7 +7001,7 @@ function spendWindowStart() {
 
 function accountSpendSince(account, since) {
   let spent = 0n;
-  requests.forEach((item) => {
+  listedRequests().forEach((item) => {
     if ((Number(item.ts) || 0) < since) return;
     const amount = requestMoved(item);
     if (amount <= 0n) return;
@@ -6902,12 +7010,12 @@ function accountSpendSince(account, since) {
     if (item.op === "withdraw" && item.accountId === account.id) spent += amount;
     else if (isTransfer(item) && item.accountId === account.id) spent += amount;
   });
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     if (play.accountId !== account.id) return;
     if ((Number(play.ts) || 0) < since) return;
     if (play.status === "chips" || play.status === "out") spent += looseBig(play.amount);
   });
-  taxes.forEach((item) => {
+  listedTaxes().forEach((item) => {
     if (item.accountId !== account.id || item.status !== "paid") return;
     if ((Number(item.ts) || 0) < since) return;
     spent += looseBig(item.totals?.invoice || item.totals?.tax || "0");
@@ -6942,12 +7050,12 @@ function accountOpenedText(account) {
   return first ? sessionDateLong(first) : "Not recorded";
 }
 
-function paintAccountName(node, account) {
+function paintAccountName(node, account, query) {
   if (!node || !account) return;
   node.replaceChildren();
   const photo = accountPhotoNode(account);
   if (photo) node.append(photo);
-  node.append(document.createTextNode(account.name));
+  node.append(highlightMatch(account.name, query));
   if (isBirthdayToday(account)) node.insertAdjacentHTML("beforeend", cakeMarkup());
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
@@ -6955,7 +7063,7 @@ function paintAccountName(node, account) {
 }
 
 function accountStatementLines(account) {
-  return requests.filter((item) => {
+  return listedRequests().filter((item) => {
     if (!item || !item.status || item.status === "pending") return false;
     return item.accountId === account.id || item.toId === account.id;
   });
@@ -7289,13 +7397,44 @@ function taxPrintBlankForm() {
   };
 }
 
-function casinoOwnerName(item) {
+function casinoAccountName() {
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
-  const tabName = document.querySelector("#resort h1")?.textContent?.trim() || casino?.name || "Diamond Resort Casino";
-  if (!item) return tabName;
-  const casinoTax = item.id?.endsWith?.("-casino-tax") || item.business === tabName || item.business === "Diamond Resort Casino";
-  if (casinoTax) return tabName;
+  return (casino && casino.name) || "Diamond Resort Casino";
+}
+
+function isCasinoFiledTax(item) {
+  return Boolean(item && String(item.id || "").endsWith("-casino-tax"));
+}
+
+function casinoOwnerName(item) {
+  if (!item) return casinoAccountName();
+  if (isCasinoFiledTax(item)) return casinoAccountName();
   return item.owner || "";
+}
+
+function rewriteCasinoTaxOwners() {
+  const name = casinoAccountName();
+  const casinoId = state.settings.gamingAccountId || "";
+  let changed = false;
+  taxes.forEach((item) => {
+    if (!isCasinoFiledTax(item)) return;
+    if (item.owner !== name) {
+      item.owner = name;
+      changed = true;
+    }
+    if (casinoId && item.accountId !== casinoId) {
+      item.accountId = casinoId;
+      changed = true;
+    }
+    if (item.business !== name) {
+      item.business = name;
+      changed = true;
+    }
+  });
+  if (!changed) return false;
+  saveTaxes();
+  publishTaxSnapshot().catch(() => {});
+  return true;
 }
 
 function fillTaxPrintPageOne(item) {
@@ -7598,7 +7737,7 @@ function fillAccountPage(id) {
 
 function accountMoveCounts(account) {
   const counts = { deposits: 0, withdrawals: 0, transfers: 0 };
-  requests.forEach((item) => {
+  listedRequests().forEach((item) => {
     if (!item || !item.status || item.status === "pending" || item.status === "denied") return;
     if (isTransfer(item)) {
       if (item.accountId === account.id || item.toId === account.id) counts.transfers += 1;
@@ -7678,6 +7817,8 @@ function openAccountPage(id) {
   if (isClosedAccount(account)) return;
   fillAccountPage(id);
   setSide("account-page", true);
+  const body = $("account-page") && $("account-page").querySelector(".archive-body");
+  if (body) body.scrollTop = 0;
 }
 
 function taxForSession(label) {
@@ -7686,7 +7827,7 @@ function taxForSession(label) {
     if (String(item.session || "") !== String(label)) return;
     total += looseBig(item.totals?.tax || "0") + looseBig(item.totals?.vat || "0");
   });
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     if (play.status !== "out" || String(play.session || "") !== String(label)) return;
     total += looseBig(play.tax);
   });
@@ -7744,10 +7885,10 @@ function paintResortSessionStats() {
   const sessionTable = $("resort-session-stats");
   const bySession = $("resort-by-session");
   const label = sessionLive || sessions.length ? currentSessionLabel() : "";
-  const finished = plays.filter((play) => play.status === "out");
+  const finished = listedPlays().filter((play) => play.status === "out");
   const sessionPlays = label ? finished.filter((play) => String(play.session || "") === String(label)) : [];
   const sessionProfit = sessionPlays.reduce((sum, play) => sum + houseNet(play), 0n);
-  const cashIns = plays.filter((play) => play.status === "chips" || play.status === "out");
+  const cashIns = listedPlays().filter((play) => play.status === "chips" || play.status === "out");
   const biggestIn = cashIns.reduce((best, play) => {
     const amount = looseBig(play.amount);
     return !best || amount > looseBig(best.amount) ? play : best;
@@ -7778,7 +7919,7 @@ function fillCloseSheet() {
       ? `${record.live ? "Live session" : "Last session"} ${label} · ${sessionStartedLine(record.started)}`
       : "No session yet. Showing the current bank.";
   }
-  const casinoProfit = plays.filter((play) => play.status === "out" && String(play.session || "") === label)
+  const casinoProfit = listedPlays().filter((play) => play.status === "out" && String(play.session || "") === label)
     .reduce((sum, play) => sum + houseNet(play), 0n);
   const expenses = spends.filter((item) => String(item.session || "") === label)
     .reduce((sum, item) => sum + looseBig(item.amount), 0n);
@@ -8169,11 +8310,11 @@ function taxSlices(kind) {
       const tax = BigInt(item.totals?.tax || "0");
       const vat = BigInt(item.totals?.vat || "0");
       const amount = kind === "income" ? tax : kind === "vat" ? vat : tax + vat;
-      addPayer(map, item.accountId, item.owner || item.business, amount);
+      addPayer(map, item.accountId, casinoOwnerName(item) || item.business, amount);
     });
   }
   if (kind === "gaming" || kind === "total") {
-    plays.forEach((item) => {
+    listedPlays().forEach((item) => {
       if (item.status !== "out") return;
       addPayer(map, item.accountId, item.name, BigInt(item.tax || "0"));
     });
@@ -8241,9 +8382,9 @@ function openTaxSplit(kind) {
 function renderEarnings() {
   const body = $("earnings-body");
   if (!body) return;
-  const income = taxes.reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.tax || "0"), 0n);
-  const vat = taxes.reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.vat || "0"), 0n);
-  const gaming = plays.reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
+  const income = listedTaxes().reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.tax || "0"), 0n);
+  const vat = listedTaxes().reduce((sum, item) => item.status === "review" ? sum : sum + BigInt(item.totals?.vat || "0"), 0n);
+  const gaming = listedPlays().reduce((sum, item) => item.status === "out" ? sum + BigInt(item.tax || "0") : sum, 0n);
   const sales = assetSalesTotal();
   const fines = finesTotal();
   const rows = [
@@ -9849,7 +9990,7 @@ function renderGovernment() {
     const amount = looseBig(item.totals?.invoice || "0") || (looseBig(item.totals?.tax || "0") + looseBig(item.totals?.vat || "0"));
     if (amount > biggest) biggest = amount;
   });
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     if (play.status !== "out") return;
     const amount = looseBig(play.tax);
     if (amount > biggest) biggest = amount;
@@ -9864,6 +10005,7 @@ function renderGovernment() {
     ["Average tax per session", sessionCount ? `${formatAmount(averageTax.toString())} ₲` : "No sessions yet"],
     ["Returns filed this session", String(filed)],
   ]);
+  rewriteCasinoTaxOwners();
   renderTaxBar();
   renderEarnings();
   const list = $("gov-list");
@@ -9879,7 +10021,7 @@ function renderGovernment() {
   if (list) list.hidden = taxPane !== "income";
   if (empty) empty.hidden = taxPane !== "income" || taxes.length > 0;
   if (gamingList) gamingList.hidden = taxPane !== "gaming";
-  if (gamingEmpty) gamingEmpty.hidden = taxPane !== "gaming" || plays.some((item) => item.status === "out" && BigInt(item.tax || "0") > 0n);
+  if (gamingEmpty) gamingEmpty.hidden = taxPane !== "gaming" || listedPlays().some((item) => item.status === "out" && BigInt(item.tax || "0") > 0n);
   if (!list) return;
   list.classList.toggle("is-bin", taxBin);
   if (gamingList) gamingList.classList.toggle("is-bin", taxBin);
@@ -9942,7 +10084,7 @@ function renderGovernment() {
   if (!gamingList) return;
   gamingList.replaceChildren();
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
-  plays.filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n).forEach((item) => {
+  listedPlays().filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n).forEach((item) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
     const actions = document.createElement("div");
@@ -10292,6 +10434,7 @@ function clearSignReport(accountId) {
   state.settings.signReports = list;
   saveAccounts();
   publishLedger([]).catch(() => {});
+  render();
 }
 
 function showSignature(item, fromExchanges) {
@@ -11034,6 +11177,7 @@ function takeGaming(body) {
     ts: Date.now(),
   });
   plays.splice(40);
+  if (dropOrphanCasinoRequests()) saveRequests();
   savePlays();
   mirrorData();
   renderGaming();
@@ -11311,8 +11455,8 @@ function fileCasinoTax(play) {
   const item = {
     id,
     accountId: casino.id,
-    owner: casino.name || "Diamond Resort Casino",
-    business: casino.name || "Diamond Resort Casino",
+    owner: casinoAccountName(),
+    business: casinoAccountName(),
     session: currentSessionLabel(),
     sheet: String(taxes.length + 1),
     vatRate: "0",
@@ -11341,13 +11485,16 @@ function deletePlay(id) {
   const index = plays.findIndex((item) => item.id === id);
   if (index < 0) return;
   plays.splice(index, 1);
+  dropCasinoRequestsForPlay(id);
   savePlays();
+  saveRequests();
   if (playOpenId === id) {
     playOpenId = "";
     setSide("play-sheet", false);
   }
   renderGaming();
   renderGovernment();
+  publishActivity();
   publish("Play removed", { v: 1, kind: "play-delete", id, ts: Date.now() }).catch(() => {});
 }
 
@@ -11557,7 +11704,7 @@ function renderResort() {
   const list = $("resort-list");
   const empty = $("resort-empty");
   if (!figure || !bar || !rows || !list || !empty) return;
-  const finished = plays.filter((play) => play.status === "out");
+  const finished = listedPlays().filter((play) => play.status === "out");
   const profit = finished.reduce((sum, play) => sum + houseNet(play), 0n);
   figure.textContent = `${formatFunds(profit)} ₲`;
   const byName = new Map();
@@ -11593,7 +11740,7 @@ function renderResort() {
     seg.style.background = "#9fb4c8";
     bar.append(seg);
   }
-  const disbursed = plays.filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + looseBig(play.amount), 0n);
+  const disbursed = listedPlays().filter((play) => play.status === "chips" || play.status === "out").reduce((sum, play) => sum + looseBig(play.amount), 0n);
   const received = finished.reduce((sum, play) => sum + looseBig(play.cashOut), 0n);
   const tax = finished.reduce((sum, play) => sum + looseBig(play.tax), 0n);
   rows.className = "facts-table resort-stats";
@@ -11603,7 +11750,7 @@ function renderResort() {
     ["Money paid", received],
     ["Tax on gaming profits", tax],
     ["Profit shares paid", finished.reduce((sum, play) => sum + looseBig(play.cut), 0n)],
-    ["Casino taxes paid", taxes.filter((item) => item.business === "Diamond Resort Casino" && item.status === "paid").reduce((sum, item) => sum + looseBig(item.totals?.invoice || "0"), 0n)],
+    ["Casino taxes paid", listedTaxes().filter((item) => isCasinoFiledTax(item) && item.status === "paid").reduce((sum, item) => sum + looseBig(item.totals?.invoice || "0"), 0n)],
   ].forEach(([label, amount]) => {
     const row = document.createElement("tr");
     const name = document.createElement("th");
@@ -11617,7 +11764,7 @@ function renderResort() {
   paintResortSessionStats();
   list.classList.toggle("is-bin", gamingBin);
   list.replaceChildren();
-  const ordered = plays.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((play) => searchMatch(`${play.name} ${play.dealerName || ""}`, listSearch.casino));
+  const ordered = listedPlays().slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((play) => searchMatch(`${play.name} ${play.dealerName || ""}`, listSearch.casino));
   empty.hidden = ordered.length > 0;
   const groups = [];
   ordered.forEach((play) => {
@@ -11717,7 +11864,7 @@ function openResortPie() {
   const empty = $("resort-pie-empty");
   if (!pie || !key || !empty) return;
   const byName = new Map();
-  plays.forEach((play) => {
+  listedPlays().forEach((play) => {
     const net = houseNet(play);
     if (net === 0n) return;
     const id = play.accountId || play.name;
@@ -14367,9 +14514,14 @@ let pairExpiry = 0;
 function bindListSearch(id, key, paint) {
   const input = $(id);
   if (!input) return;
-  input.addEventListener("input", () => {
+  const apply = () => {
     listSearch[key] = input.value || "";
     paint();
+  };
+  input.addEventListener("input", apply);
+  input.addEventListener("search", () => {
+    apply();
+    if (!input.value) input.blur();
   });
 }
 
@@ -14612,7 +14764,11 @@ if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("c
   if (id) openSessionView(id);
 });
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
-if ($("account-photo")) $("account-photo").addEventListener("click", () => askAccountPhoto(viewingAccountId));
+if ($("account-photo")) $("account-photo").addEventListener("click", () => {
+  const account = state.accounts.find((item) => item.id === viewingAccountId);
+  if (account && account.photo) openPhotoZoom(account.photo);
+  else askAccountPhoto(viewingAccountId);
+});
 if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));
 if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
 bindListSearch("account-search", "accounts", renderRows);

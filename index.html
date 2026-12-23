@@ -832,10 +832,6 @@
       </div>
       <div class="archive-body">
         <div id="asset-detail-photos" class="order-photo-list"></div>
-        <div id="photo-zoom" class="photo-zoom" hidden>
-          <img id="photo-zoom-img" alt="Asset image" />
-          <button type="button" id="photo-zoom-close" class="btn">Close</button>
-        </div>
         <table id="asset-detail-table" class="facts-table play-table"></table>
         <form id="asset-edit-form" hidden>
           <label class="field"><span>Asset name</span><input id="asset-edit-name" maxlength="40" autocomplete="off" /></label>
@@ -1606,6 +1602,10 @@
     <article id="tax-print" hidden></article>
     <article id="asset-print" hidden></article>
     <input id="account-photo-file" type="file" accept="image/*" hidden />
+    <div id="photo-zoom" class="photo-zoom" hidden>
+      <img id="photo-zoom-img" alt="Picture" />
+      <button type="button" id="photo-zoom-close" class="btn">Close</button>
+    </div>
     <script src="app.js"></script>
   </body>
 </html>
