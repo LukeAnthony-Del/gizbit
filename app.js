@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.86.000";
+const VERSION = "2.87.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -7539,7 +7539,11 @@ function fillAccountPage(id) {
   const title = $("account-page-title");
   if (title) {
     title.replaceChildren();
-    paintAccountName(title, account);
+    title.append(document.createTextNode(account.name));
+    if (isBirthdayToday(account)) title.insertAdjacentHTML("beforeend", cakeMarkup());
+    accountFlagKinds(account).forEach((kind) => {
+      title.insertAdjacentHTML("beforeend", flagMarkup(kind));
+    });
   }
   const balance = $("account-page-balance");
   const euro = $("account-page-euro");
@@ -7610,18 +7614,28 @@ function accountBankShare(account) {
   return `${pct.toFixed(2)}%`;
 }
 
-function paintAccountPhoto(account) {
-  const button = $("account-photo");
-  const remove = $("account-photo-remove");
-  if (!button || !account) return;
+function paintPhotoButton(button, account) {
+  if (!button) return;
   button.replaceChildren();
+  if (!account) {
+    button.textContent = "?";
+    return;
+  }
   if (account.photo) {
     const img = document.createElement("img");
     img.src = account.photo;
     img.alt = `${account.name} photo`;
     button.append(img);
   } else button.textContent = accountInitials(account);
-  if (remove) remove.hidden = !account.photo;
+}
+
+function paintAccountPhoto(account) {
+  paintPhotoButton($("account-photo"), account);
+}
+
+function paintRolePhotos() {
+  paintPhotoButton($("gov-photo"), state.accounts.find((item) => item.id === state.settings.taxAccountId));
+  paintPhotoButton($("casino-photo"), state.accounts.find((item) => item.id === state.settings.gamingAccountId));
 }
 
 function paintAccountRecent(account) {
@@ -12174,6 +12188,7 @@ function fillRole(id, saved, key) {
   mountPicker(root, accountChoices(), value, (picked) => {
     state.settings[key] = picked;
     saveAccounts();
+    paintRolePhotos();
     publishLedger([]).catch(() => {});
   });
 }
@@ -12445,6 +12460,7 @@ function fillSettings() {
   if (loanTerms && document.activeElement !== loanTerms) loanTerms.value = state.settings.loanTerms;
   fillTaxAccount();
   fillGamingAccount();
+  paintRolePhotos();
   fillRole("casino-cut-account", state.settings.casinoCutAccountId, "casinoCutAccountId");
   fillInterestAccount();
   fillLoanAccount();
@@ -14453,27 +14469,38 @@ async function compressOldPhotos() {
   return count;
 }
 
+let photoAccountId = "";
+
+function askAccountPhoto(accountId) {
+  if (!accountId) return;
+  photoAccountId = accountId;
+  $("account-photo-file")?.click();
+}
+
 async function setAccountPhotoFrom(input) {
   const file = input && input.files && input.files[0];
   if (input) input.value = "";
-  if (!file || !viewingAccountId) return;
+  const accountId = photoAccountId || viewingAccountId;
+  photoAccountId = "";
+  if (!file || !accountId) return;
   try {
     const raw = await compressOrderPhoto(file);
     const packed = cleanAccountPhoto(await recompressDataUrl(raw, ACCOUNT_PHOTO_EDGE, ACCOUNT_PHOTO_CHARS));
     if (!packed) throw new Error("large");
-    saveAccountPhoto(packed);
+    saveAccountPhoto(packed, accountId);
   } catch {
     toast("That picture could not be saved.");
   }
 }
 
-function saveAccountPhoto(photo) {
-  const account = state.accounts.find((item) => item.id === viewingAccountId);
+function saveAccountPhoto(photo, accountId) {
+  const account = state.accounts.find((item) => item.id === (accountId || viewingAccountId));
   if (!account) return;
   if (photo) account.photo = photo;
   else delete account.photo;
   saveAccounts();
-  fillAccountPage(account.id);
+  if (viewingAccountId === account.id) fillAccountPage(account.id);
+  paintRolePhotos();
   renderRows();
   paintPhotoStorage();
   publishLedger([]).catch(() => {});
@@ -14574,11 +14601,13 @@ if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("c
   if (id) openSessionView(id);
 });
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
-if ($("account-photo-camera")) $("account-photo-camera").addEventListener("click", () => $("account-photo-camera-file")?.click());
-if ($("account-photo-upload")) $("account-photo-upload").addEventListener("click", () => $("account-photo-file")?.click());
+if ($("account-photo")) $("account-photo").addEventListener("click", () => askAccountPhoto(viewingAccountId));
+if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));
+if ($("gov-photo")) $("gov-photo").addEventListener("click", () => askAccountPhoto(state.settings.taxAccountId));
+if ($("gov-photo-edit")) $("gov-photo-edit").addEventListener("click", () => askAccountPhoto(state.settings.taxAccountId));
+if ($("casino-photo")) $("casino-photo").addEventListener("click", () => askAccountPhoto(state.settings.gamingAccountId));
+if ($("casino-photo-edit")) $("casino-photo-edit").addEventListener("click", () => askAccountPhoto(state.settings.gamingAccountId));
 if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
-if ($("account-photo-camera-file")) $("account-photo-camera-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-camera-file")));
-if ($("account-photo-remove")) $("account-photo-remove").addEventListener("click", () => saveAccountPhoto(""));
 bindListSearch("account-search", "accounts", renderRows);
 bindListSearch("session-search", "sessions", paintSessions);
 bindListSearch("exchange-search", "moves", () => { renderRequests(); renderActivity(); });

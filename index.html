@@ -565,13 +565,9 @@
         <div class="archive-body">
           <div class="account-photo-block">
             <button type="button" id="account-photo" class="account-photo" aria-label="Change account photo"></button>
-            <div class="account-photo-actions">
-              <button type="button" id="account-photo-camera" class="btn">Take picture</button>
-              <button type="button" id="account-photo-upload" class="btn ghost">Upload photo</button>
-              <button type="button" id="account-photo-remove" class="btn ghost" hidden>Remove photo</button>
-            </div>
-            <input id="account-photo-file" type="file" accept="image/*" hidden />
-            <input id="account-photo-camera-file" type="file" accept="image/*" capture="user" hidden />
+            <button type="button" id="account-photo-edit" class="account-photo-edit" aria-label="Change account photo">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            </button>
           </div>
           <h1 id="account-page-title">Account</h1>
           <table id="account-page-facts" class="facts-table"></table>
@@ -1321,7 +1317,21 @@
       </div>
       <div class="archive-body">
         <div class="field"><span>Tax payments go to</span><div id="tax-account" class="picker" data-value=""></div></div>
+        <div class="role-photo-row">
+          <span>Government picture</span>
+          <button type="button" id="gov-photo" class="account-photo" aria-label="Change government picture"></button>
+          <button type="button" id="gov-photo-edit" class="account-photo-edit" aria-label="Change government picture">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </button>
+        </div>
         <div class="field"><span>Gaming cash goes to</span><div id="gaming-account" class="picker" data-value=""></div></div>
+        <div class="role-photo-row">
+          <span>Casino picture</span>
+          <button type="button" id="casino-photo" class="account-photo" aria-label="Change casino picture"></button>
+          <button type="button" id="casino-photo-edit" class="account-photo-edit" aria-label="Change casino picture">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </button>
+        </div>
         <label class="field"><span>Casino profit share (%)</span><input id="casino-cut" inputmode="numeric" autocomplete="off" /></label>
         <div class="field"><span>Casino profit share goes to</span><div id="casino-cut-account" class="picker" data-value=""></div></div>
         <h2>Dealers</h2>
@@ -1609,6 +1619,7 @@
     <article id="exchange-print" hidden></article>
     <article id="tax-print" hidden></article>
     <article id="asset-print" hidden></article>
+    <input id="account-photo-file" type="file" accept="image/*" hidden />
     <script src="app.js"></script>
   </body>
 </html>
