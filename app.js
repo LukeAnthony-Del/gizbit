@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.005";
+const VERSION = "2.92.006";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1114,8 +1114,23 @@ function accountInitials(account) {
   return String(account?.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
 }
 
+const GOV_LOGO_SVG = `<svg viewBox="0 0 64 48" aria-hidden="true"><path fill="currentColor" d="M32 1.5 60 16H4L32 1.5z"/><path fill="currentColor" d="M2 16h60v5H2z"/><path fill="currentColor" d="M7 22h9v3H7zm13 0h9v3h-9zm13 0h9v3h-9zm13 0h9v3h-9z"/><path fill="currentColor" d="M8.2 25h6.6v12H8.2zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6z"/><path fill="currentColor" d="M7 37h9v2.4H7zm13 0h9v2.4h-9zm13 0h9v2.4h-9zm13 0h9v2.4h-9z"/><path fill="currentColor" d="M6 40.2h52v2.6H6zM2 43.2h60v2.4H2zM0 46h64v2H0z"/></svg>`;
+
+function isGovernmentAccount(account) {
+  return Boolean(account && account.id && account.id === state.settings.taxAccountId);
+}
+
+function governmentPhotoNode(className) {
+  const badge = document.createElement("span");
+  badge.className = `${className || "acct-photo"} is-gov-logo`;
+  badge.setAttribute("aria-hidden", "true");
+  badge.innerHTML = GOV_LOGO_SVG;
+  return badge;
+}
+
 function accountPhotoNode(account, className) {
   if (!account) return null;
+  if (isGovernmentAccount(account)) return governmentPhotoNode(className);
   if (account?.photo) {
     const img = document.createElement("img");
     img.className = className || "acct-photo";
@@ -1513,7 +1528,7 @@ function ledgerPayload(applied, answered) {
       bal: account.bal,
       ph: account.ph,
       birth: cleanBirth(account.birth),
-      photo: cleanAccountPhoto(account.photo),
+      photo: isGovernmentAccount(account) ? "" : cleanAccountPhoto(account.photo),
     })),
     settings: state.settings,
     locked: terminalLocked,
@@ -7990,6 +8005,12 @@ function paintPhotoButton(button, account) {
     button.textContent = "?";
     return;
   }
+  if (isGovernmentAccount(account)) {
+    button.append(governmentPhotoNode("gov-logo-photo"));
+    button.setAttribute("aria-label", "Government logo");
+    return;
+  }
+  button.setAttribute("aria-label", "Change account photo");
   if (account.photo) {
     const img = document.createElement("img");
     img.src = account.photo;
@@ -8000,9 +8021,16 @@ function paintPhotoButton(button, account) {
 
 function paintAccountPhoto(account) {
   paintPhotoButton($("account-photo"), account);
+  const edit = $("account-photo-edit");
+  if (edit) edit.hidden = isGovernmentAccount(account);
 }
 
-function clearClosedAccountPhotos() {}
+function clearClosedAccountPhotos() {
+  const account = state.accounts.find((item) => item.id === state.settings.taxAccountId);
+  if (!account || !account.photo) return;
+  delete account.photo;
+  saveAccounts();
+}
 
 function paintAccountRecent(account) {
   const list = $("account-recent");
@@ -14976,7 +15004,7 @@ let photoAccountId = "";
 
 function askAccountPhoto(accountId) {
   const account = state.accounts.find((item) => item.id === accountId);
-  if (!account) return;
+  if (!account || isGovernmentAccount(account)) return;
   photoAccountId = accountId;
   $("account-photo-file")?.click();
 }
@@ -15096,7 +15124,7 @@ async function setAccountPhotoFrom(input) {
 
 function saveAccountPhoto(photo, accountId) {
   const account = state.accounts.find((item) => item.id === (accountId || viewingAccountId));
-  if (!account) return;
+  if (!account || isGovernmentAccount(account)) return;
   if (photo) account.photo = photo;
   else delete account.photo;
   saveAccounts();
@@ -15196,7 +15224,8 @@ if ($("account-view-transfers")) $("account-view-transfers").addEventListener("c
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
 if ($("account-photo")) $("account-photo").addEventListener("click", () => {
   const account = state.accounts.find((item) => item.id === viewingAccountId);
-  if (account && account.photo) openPhotoZoom(account.photo);
+  if (!account || isGovernmentAccount(account)) return;
+  if (account.photo) openPhotoZoom(account.photo);
   else askAccountPhoto(viewingAccountId);
 });
 if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));

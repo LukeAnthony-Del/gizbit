@@ -1948,6 +1948,9 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   font-weight: 800;
   flex: none;
 }
+.acct-photo.is-gov-logo { overflow: hidden; }
+.acct-photo.is-gov-logo svg { width: 18px; height: 14px; }
+}
 .who, .brand, #brand-name, #welcome, .account-menu-btn, .account-menu-item, .board-rest li span:first-child, .board-out li span:first-child, .account-row .who {
   display: inline-flex;
   align-items: center;

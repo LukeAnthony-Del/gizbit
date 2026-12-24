@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.71.000";
+const VERSION = "2.71.001";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -326,8 +326,23 @@ function accountByName(name) {
   return (ledger?.accounts || []).find((account) => String(account.name || "").trim().toLowerCase() === needle) || null;
 }
 
+const GOV_LOGO_SVG = `<svg viewBox="0 0 64 48" aria-hidden="true"><path fill="currentColor" d="M32 1.5 60 16H4L32 1.5z"/><path fill="currentColor" d="M2 16h60v5H2z"/><path fill="currentColor" d="M7 22h9v3H7zm13 0h9v3h-9zm13 0h9v3h-9zm13 0h9v3h-9z"/><path fill="currentColor" d="M8.2 25h6.6v12H8.2zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6zm13 0h6.6v12h-6.6z"/><path fill="currentColor" d="M7 37h9v2.4H7zm13 0h9v2.4h-9zm13 0h9v2.4h-9zm13 0h9v2.4h-9z"/><path fill="currentColor" d="M6 40.2h52v2.6H6zM2 43.2h60v2.4H2zM0 46h64v2H0z"/></svg>`;
+
+function isGovernmentAccount(account) {
+  return Boolean(account && account.id && account.id === ledger?.settings?.taxAccountId);
+}
+
+function governmentPhotoNode() {
+  const badge = document.createElement("span");
+  badge.className = "acct-photo is-gov-logo";
+  badge.setAttribute("aria-hidden", "true");
+  badge.innerHTML = GOV_LOGO_SVG;
+  return badge;
+}
+
 function accountPhotoNode(account) {
   if (!account) return null;
+  if (isGovernmentAccount(account)) return governmentPhotoNode();
   if (account.photo) {
     const img = document.createElement("img");
     img.className = "acct-photo";
