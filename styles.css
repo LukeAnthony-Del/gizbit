@@ -3661,11 +3661,13 @@ body.theme-fading .app::after {
   background: var(--card);
   color: var(--ink);
 }
+.acct-name-text { display: inline; }
 .search-hit {
   background: #ffe08a;
   color: inherit;
-  border-radius: 3px;
-  padding: 0 1px;
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
 }
 .account-photo-block { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
 .account-photo {
