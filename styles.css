@@ -3807,11 +3807,22 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   align-items: center;
   gap: 8px;
   margin: 0 0 10px;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
 }
-.hide-auto input { width: 16px; height: 16px; margin: 0; }
+.hide-auto input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--card);
+  accent-color: var(--navy);
+}
 .backup-remind-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0 0; }
 .backup-remind-switch .exchange-switch-pill { width: calc(25% - 4px); }
 .backup-remind-switch[data-pane="5"] .exchange-switch-pill { transform: translateX(100%); }
@@ -3953,4 +3964,5 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   .account-photo-edit { background: #243140; color: #d5e4f2; }
   .attend-panel, #session-attend .attend-row, .attend-row { background: var(--card); color: var(--ink); }
   .day-group .session-exchanges-back { color: #9ec1e6; }
+  .hide-auto input { background: #243140; accent-color: #9ec1e6; }
 }

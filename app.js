@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.001";
+const VERSION = "2.92.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2738,7 +2738,11 @@ let hideAutomated = localStorage.getItem("gizbit-hide-automated") === "1";
 function isAutomatedExchange(item) {
   const memo = exchangeMemo(item);
   const id = String(item && item.id || "");
-  return memo === "Casino profit share" || memo === "Tax on gaming profits" || id.endsWith("-cut") || id.endsWith("-casino-tax");
+  if (memo === "Casino profit share" || memo === "Tax on gaming profits" || id.endsWith("-cut") || id.endsWith("-casino-tax") || id.includes("-casino-tax-pay-")) return true;
+  const casinoId = state.settings.gamingAccountId;
+  if (!casinoId || !item) return false;
+  const casinoTax = memo === "Income tax invoice" || memo === "Income tax refund";
+  return casinoTax && (item.accountId === casinoId || item.toId === casinoId);
 }
 
 function passesExchangePane(item) {
