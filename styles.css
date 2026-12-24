@@ -3776,12 +3776,36 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   z-index: 40;
   display: grid;
   place-items: center;
-  gap: 12px;
-  padding: 24px;
-  background: rgba(10, 18, 28, 0.88);
+  padding: max(4px, env(safe-area-inset-top)) 4px max(4px, env(safe-area-inset-bottom));
+  background: rgba(8, 12, 18, 0.97);
 }
 .photo-zoom[hidden] { display: none !important; }
-.photo-zoom img { max-width: 100%; max-height: 78vh; border-radius: 12px; }
+.photo-zoom img {
+  width: auto;
+  height: auto;
+  max-width: 98vw;
+  max-height: 98dvh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.photo-zoom-close {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: 8px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
 .photo-crop {
   position: fixed;
   inset: 0;
