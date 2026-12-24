@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.004";
+const VERSION = "2.92.005";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -14495,6 +14495,27 @@ try { sessionStorage.removeItem("gizbit-shell-retry"); } catch { /* Private mode
   if (stuck) stuck.hidden = true;
 }
 
+function versionParts(value) {
+  return String(value || "").split(".").map((part) => Number(part) || 0);
+}
+
+function versionIsNewer(next, current) {
+  const a = versionParts(next);
+  const b = versionParts(current);
+  const len = Math.max(a.length, b.length);
+  for (let index = 0; index < len; index += 1) {
+    if ((a[index] || 0) > (b[index] || 0)) return true;
+    if ((a[index] || 0) < (b[index] || 0)) return false;
+  }
+  return false;
+}
+
+function reloadFreshShell() {
+  const url = new URL("./", location.href);
+  url.searchParams.set("fresh", String(Date.now()));
+  location.replace(url.href);
+}
+
 function refreshAppShell() {
   // Snapshot balances first, then clear Cache API + SW only — never wipe localStorage/IndexedDB data.
   mirrorData();
@@ -14505,7 +14526,9 @@ function refreshAppShell() {
   const dropWorkers = ("serviceWorker" in navigator)
     ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
     : Promise.resolve();
-  return snapshot.then(() => Promise.all([wipeCaches, dropWorkers])).catch(() => {});
+  return snapshot.then(() => Promise.all([wipeCaches, dropWorkers])).then(() => Promise.all(
+    ["./", "./index.html", "./app.js", "./styles.css", "./sw.js", "./link.js"].map((url) => fetch(url, { cache: "reload" }).catch(() => null))
+  )).catch(() => {});
 }
 
 function bindShellUpdates() {
@@ -14541,12 +14564,12 @@ function bindShellUpdates() {
   const pullFreshShell = () => {
     fetch("./app.js", { cache: "no-store" }).then((res) => (res.ok ? res.text() : "")).then((text) => {
       const match = /const VERSION = "([^"]+)"/.exec(text || "");
-      if (!match || !match[1] || match[1] === VERSION) return;
+      if (!match || !match[1] || !versionIsNewer(match[1], VERSION)) return;
       try {
         if (sessionStorage.getItem("gizbit-shell-pull") === match[1]) return;
         sessionStorage.setItem("gizbit-shell-pull", match[1]);
       } catch { /* A blocked store still allows one refresh. */ }
-      refreshAppShell().finally(() => location.reload());
+      refreshAppShell().finally(() => reloadFreshShell());
     }).catch(() => {});
   };
   navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
@@ -14570,7 +14593,7 @@ function bindShellUpdates() {
 bindShellUpdates();
 if ($("repair-phone")) {
   $("repair-phone").addEventListener("click", () => {
-    refreshAppShell().finally(() => location.reload());
+    refreshAppShell().finally(() => reloadFreshShell());
   });
 }
 if ($("backup-export")) {

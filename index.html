@@ -1537,13 +1537,18 @@
               var regs = await navigator.serviceWorker.getRegistrations();
               await Promise.all(regs.map(function (reg) { return reg.unregister(); }));
             }
+            await Promise.all(["./", "./index.html", "./app.js", "./styles.css", "./sw.js", "./link.js"].map(function (url) {
+              return fetch(url, { cache: "reload" }).catch(function () { return null; });
+            }));
           } catch (err) { /* Reload still forces a fresh network shell. */ }
         }
 
         window.__gizbitRepairPhone = function () {
           refreshAppShell().finally(function () {
             sessionStorage.setItem("gizbit-shell-retry", "1");
-            location.reload();
+            var url = new URL("./", location.href);
+            url.searchParams.set("fresh", String(Date.now()));
+            location.replace(url.href);
           });
         };
 
