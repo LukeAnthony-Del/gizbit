@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.90.001";
+const VERSION = "2.91.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2607,17 +2607,18 @@ function exchangeCard(item) {
   const line = document.createElement("span");
   const alleged = formatAmount(item.amount);
   const actual = item.applied ? formatAmount(item.applied) : "";
+  const mover = personAccount(item.accountId, item.name);
   if (item.op === "interest") {
-    paintSearchText(line, `${item.name} paid ${alleged} ₲ interest to ${item.toName || "an account"}`, listSearch.moves);
+    paintPersonLine(line, mover, `${item.name} paid ${alleged} ₲ interest to ${item.toName || "an account"}`, listSearch.moves);
   } else if (item.note) {
-    paintSearchText(line, `${item.name} bought ${item.note} for ${alleged} ₲`, listSearch.moves);
+    paintPersonLine(line, mover, `${item.name} bought ${item.note} for ${alleged} ₲`, listSearch.moves);
   } else if (isTransfer(item)) {
-    paintSearchText(line, item.status === "pending-debt" && actual && actual !== alleged
+    paintPersonLine(line, mover, item.status === "pending-debt" && actual && actual !== alleged
       ? `${item.name} transferred ${actual} ₲ of ${alleged} ₲ to ${item.toName || "another account"}`
       : `${item.name} transferred ${alleged} ₲ to ${item.toName || "another account"}`, listSearch.moves);
   } else {
     const verb = item.op === "withdraw" ? "Withdrawal" : "Deposit";
-    paintSearchText(line, actual && actual !== alleged
+    paintPersonLine(line, mover, actual && actual !== alleged
       ? `${item.name} · ${verb} · ${alleged} ₲ · received ${actual} ₲`
       : `${item.name} · ${verb} · ${alleged} ₲`, listSearch.moves);
   }
@@ -3998,10 +3999,12 @@ function fillSessionBooks(id) {
     if (row.diff > 0n) line.classList.add("is-gain");
     else if (row.diff < 0n) line.classList.add("is-loss");
     const name = document.createElement("span");
-    name.textContent = row.name;
+    name.className = "acct-name";
+    const account = personAccount(row.id, row.name);
+    if (account) paintAccountName(name, account);
+    else name.textContent = row.name;
     const type = document.createElement("span");
     type.className = "acct-type";
-    const account = state.accounts.find((item) => item.name === row.name);
     type.textContent = account ? account.type : "";
     const short = document.createElement("span");
     short.className = "bal-short";
@@ -4213,7 +4216,8 @@ function renderInterestRows() {
     const row = document.createElement("div");
     row.className = "interest-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const due = document.createElement("span");
     if (skip.has(account.id)) due.textContent = "Skipped";
     else if (account.id === state.settings.interestAccountId) due.textContent = "Pays interest";
@@ -4570,9 +4574,12 @@ function renderLoans() {
     card.className = "loan-card";
     const title = document.createElement("p");
     title.className = "loan-title";
-    if (item.status === "review") title.textContent = `${item.name} asked for ${formatAmount(item.amount)} ₲`;
-    else if (item.status === "paid") title.textContent = `${item.name} paid off ${formatAmount(item.amount)} ₲`;
-    else title.textContent = `${item.name} owes ${formatAmount((loanTotal(item) - BigInt(item.paid || "0")).toString())} ₲`;
+    const loanText = item.status === "review"
+      ? `${item.name} asked for ${formatAmount(item.amount)} ₲`
+      : item.status === "paid"
+        ? `${item.name} paid off ${formatAmount(item.amount)} ₲`
+        : `${item.name} owes ${formatAmount((loanTotal(item) - BigInt(item.paid || "0")).toString())} ₲`;
+    paintPersonLine(title, personAccount(item.accountId, item.name), loanText);
     card.append(title);
     if (item.status === "review") {
       const field = document.createElement("label");
@@ -4832,9 +4839,9 @@ function renderContracts() {
     const card = document.createElement("article");
     card.className = "loan-card";
     const title = document.createElement("p");
-    title.textContent = item.paid
+    paintPersonLine(title, personAccount(item.fromId, item.fromName), item.paid
       ? `${item.title}: ${item.fromName} paid ${item.toName} ${formatAmount(item.amount)} ₲`
-      : `${item.title}: ${item.fromName} owes ${item.toName} ${formatAmount(item.amount)} ₲`;
+      : `${item.title}: ${item.fromName} owes ${item.toName} ${formatAmount(item.amount)} ₲`);
     card.append(title);
     if (!item.paid) {
       const button = document.createElement("button");
@@ -5954,7 +5961,8 @@ function assetArchiveRow(item) {
   const who = document.createElement("span");
   paintSearchText(who, item.name || "Asset", listSearch.assets);
   const when = document.createElement("span");
-  paintSearchText(when, item.claimed ? `Claimed · ${item.owner || ""}` : "Unclaimed", listSearch.assets);
+  if (item.claimed) paintPersonLine(when, personAccount(item.ownerId, item.owner), `Claimed · ${item.owner || ""}`, listSearch.assets);
+  else paintSearchText(when, "Unclaimed", listSearch.assets);
   const money = document.createElement("strong");
   money.textContent = `${formatAmount(item.claimed ? (item.paid || item.price) : item.price)} ₲`;
   open.append(who, when, money);
@@ -6291,7 +6299,7 @@ function paintAuctionBoard() {
     history.replaceChildren();
     auctionBids.slice().reverse().forEach((bid) => {
       const li = document.createElement("li");
-      li.textContent = `${bid.name} · ${formatAmount(bid.amount)} ₲`;
+      paintPersonLine(li, personAccount(bid.accountId, bid.name), `${bid.name} · ${formatAmount(bid.amount)} ₲`);
       history.append(li);
     });
   }
@@ -6326,7 +6334,10 @@ function openAssetAuction() {
         if (input.checked) auctionPicks.add(account.id);
         else auctionPicks.delete(account.id);
       });
-      label.append(input, document.createTextNode(account.name));
+      const who = document.createElement("span");
+      who.className = "acct-name";
+      paintAccountName(who, account);
+      label.append(input, who);
       box.append(label);
     });
   }
@@ -6667,7 +6678,8 @@ function renderSpendArchive() {
     open.type = "button";
     open.className = "spend-row";
     const who = document.createElement("span");
-    who.textContent = item.name;
+    if (item.kind === "salary" || item.accountId) paintPersonLine(who, personAccount(item.accountId, item.accountName || item.name), item.name);
+    else who.textContent = item.name;
     const when = document.createElement("span");
     when.textContent = `${spendCategoryName(item)} · ${sessionDateLong(item.ts || Date.now())}`;
     const money = document.createElement("strong");
@@ -6839,7 +6851,8 @@ function renderNotes() {
     const card = document.createElement("article");
     card.className = row.seen ? "note-card" : "note-card is-new";
     const who = document.createElement("strong");
-    who.textContent = row.anonymous ? "Anonymous" : (row.name || "Account");
+    if (row.anonymous) who.textContent = "Anonymous";
+    else paintPersonLine(who, personAccount(row.accountId, row.name), row.name || "Account");
     const when = document.createElement("time");
     when.dateTime = new Date(row.ts).toISOString();
     when.textContent = formatWhen(row.ts);
@@ -7230,6 +7243,43 @@ function paintAccountName(node, account, query) {
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
   });
+}
+
+function accountById(id) {
+  return (state.accounts || []).find((account) => account.id === id) || null;
+}
+
+function accountByName(name) {
+  const needle = String(name || "").trim().toLowerCase();
+  if (!needle) return null;
+  return (state.accounts || []).find((account) => String(account.name || "").trim().toLowerCase() === needle) || null;
+}
+
+function personAccount(id, name) {
+  return accountById(id) || accountByName(name);
+}
+
+function paintPersonLine(node, account, text, query) {
+  if (!node) return;
+  node.classList.add("person-line");
+  node.replaceChildren();
+  const photo = accountPhotoNode(account);
+  if (photo) node.append(photo);
+  const label = document.createElement("span");
+  label.className = "search-text";
+  label.append(highlightMatch(text != null ? String(text) : ((account && account.name) || ""), query || ""));
+  node.append(label);
+}
+
+function paintPickerPerson(node, value, label) {
+  if (!node) return;
+  const account = value ? accountById(value) : null;
+  const person = Boolean(account && (label === account.name || String(label || "").indexOf(account.name) === 0));
+  node.classList.toggle("is-person", person);
+  node.replaceChildren();
+  const photo = person ? accountPhotoNode(account) : null;
+  if (photo) node.append(photo);
+  node.append(document.createTextNode(label || ""));
 }
 
 function accountStatementLines(account) {
@@ -8107,7 +8157,10 @@ function fillCloseSheet() {
     const line = document.createElement("div");
     line.className = "acct";
     const name = document.createElement("span");
-    name.textContent = row.name || personName(row.id, record) || "Account";
+    name.className = "acct-name";
+    const bookAccount = personAccount(row.id, row.name);
+    if (bookAccount) paintAccountName(name, bookAccount);
+    else name.textContent = row.name || personName(row.id, record) || "Account";
     const bal = document.createElement("span");
     bal.className = "bal-short";
     bal.textContent = `${formatAmount(row.bal || "0")} ₲`;
@@ -9817,7 +9870,7 @@ function renderOrderArchive() {
     open.type = "button";
     open.className = "spend-row";
     const who = document.createElement("span");
-    paintSearchText(who, item.accountName, listSearch.charges);
+    paintPersonLine(who, personAccount(item.accountId, item.accountName), item.accountName, listSearch.charges);
     const when = document.createElement("span");
     paintSearchText(when, `${item.charges.map((row) => row.name).join(", ")} · ${sessionDateLong(item.ts || Date.now())}`, listSearch.charges);
     const money = document.createElement("strong");
@@ -10261,7 +10314,7 @@ function renderGovernment() {
     when.textContent = sessionDateLong(item.ts || Date.now());
     const who = document.createElement("span");
     who.className = "who";
-    paintSearchText(who, casinoOwnerName(item), listSearch.taxes);
+    paintPersonLine(who, personAccount(item.ownerId, casinoOwnerName(item)), casinoOwnerName(item), listSearch.taxes);
     const money = document.createElement("span");
     money.className = "sum";
     money.textContent = `${formatAmount(totals.invoice)} ₲`;
@@ -10307,7 +10360,7 @@ function renderGovernment() {
     grid.className = "tax-card";
     const business = document.createElement("strong");
     business.className = "biz";
-    paintSearchText(business, `${casino ? casino.name : "Casino"} (${item.name})`, listSearch.taxes);
+    paintPersonLine(business, personAccount(item.accountId, item.name), `${casino ? casino.name : "Casino"} (${item.name})`, listSearch.taxes);
     const when = document.createElement("span");
     when.className = "when";
     when.textContent = sessionDateLong(item.ts || Date.now());
@@ -11876,7 +11929,8 @@ function openDealerPick(currentId, onPick) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn";
-    button.textContent = account.name;
+    button.classList.add("is-person");
+    paintPickerPerson(button, account.id, account.name);
     button.addEventListener("click", () => {
       sheet.hidden = true;
       onPick(account);
@@ -12039,7 +12093,7 @@ function resortPlayRow(play) {
   open.type = "button";
   open.className = play.status === "review" ? "log-row resort-row is-wait" : "log-row resort-row";
   const who = document.createElement("span");
-  paintSearchText(who, play.name, listSearch.casino);
+  paintPersonLine(who, personAccount(play.accountId, play.name), play.name, listSearch.casino);
   const when = document.createElement("span");
   when.textContent = sessionDateLong(play.ts || Date.now());
   const money = document.createElement("strong");
@@ -12235,7 +12289,7 @@ function renderRequests() {
     time.dateTime = new Date(item.ts).toISOString();
     time.textContent = formatWhen(item.ts);
     const line = document.createElement("span");
-    paintSearchText(line, `${item.name} wants to own ${item.assetName}`, listSearch.moves);
+    paintPersonLine(line, personAccount(item.accountId, item.name), `${item.name} wants to own ${item.assetName}`, listSearch.moves);
     li.append(time, line);
     li.addEventListener("click", () => openAssetBuy(item.id));
     list.append(li);
@@ -12248,7 +12302,7 @@ function renderRequests() {
     time.textContent = formatWhen(item.ts);
     const verb = isTransfer(item) ? "Transfer" : item.op === "withdraw" ? "Withdrawal" : "Deposit";
     const line = document.createElement("span");
-    paintSearchText(line, isTransfer(item) && item.toName
+    paintPersonLine(line, personAccount(item.accountId, item.name), isTransfer(item) && item.toName
       ? `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲ to ${item.toName}`
       : `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲`, listSearch.moves);
     li.append(time, line);
@@ -12285,7 +12339,7 @@ function renderRequests() {
     time.dateTime = new Date(note.ts).toISOString();
     time.textContent = formatWhen(note.ts);
     const line = document.createElement("span");
-    line.textContent = `${note.name} changed their password`;
+    paintPersonLine(line, personAccount(note.accountId, note.name), `${note.name} changed their password`);
     const eye = document.createElement("button");
     eye.type = "button";
     eye.className = "request-eye";
@@ -12492,7 +12546,7 @@ function mountPicker(root, options, value, onPick) {
   button.className = "picker-btn";
   button.setAttribute("aria-haspopup", "listbox");
   button.setAttribute("aria-expanded", "false");
-  button.textContent = current ? current.label : "Choose";
+  paintPickerPerson(button, current ? current.value : "", current ? current.label : "Choose");
   const menu = document.createElement("div");
   menu.className = "picker-menu";
   menu.hidden = true;
@@ -12511,12 +12565,12 @@ function mountPicker(root, options, value, onPick) {
       detail.textContent = item.detail;
       choice.append(title, detail);
     } else {
-      choice.textContent = item.label;
+      paintPickerPerson(choice, item.value, item.label);
     }
     choice.addEventListener("click", (event) => {
       event.stopPropagation();
       root.dataset.value = item.value;
-      button.textContent = item.label;
+      paintPickerPerson(button, item.value, item.label);
       menu.hidden = true;
       button.setAttribute("aria-expanded", "false");
       if (onPick) onPick(item.value);
@@ -12583,7 +12637,8 @@ function fillMarkRows(fromSaved) {
     const row = document.createElement("div");
     row.className = "mark-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const boardBox = document.createElement("input");
     boardBox.type = "checkbox";
     boardBox.dataset.board = "1";
@@ -12611,7 +12666,8 @@ function fillDealerRows() {
     const row = document.createElement("div");
     row.className = "dealer-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const dealer = document.createElement("label");
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -14072,7 +14128,8 @@ function fillLockRows() {
     const row = document.createElement("div");
     row.className = "lock-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const toggle = document.createElement("button");
     toggle.type = "button";
     const on = locked.has(account.id);
@@ -14628,7 +14685,8 @@ function fillDeviceRows() {
     status.textContent = seenAt ? `Last seen ${lastSeenText(seenAt)}` : "Last seen —";
     const login = document.createElement("span");
     login.className = "device-login";
-    login.textContent = seen[id]?.accountName ? `Logged in as ${seen[id].accountName}` : "Not logged in";
+    if (seen[id]?.accountName) paintPersonLine(login, personAccount(seen[id].accountId, seen[id].accountName), `Logged in as ${seen[id].accountName}`);
+    else login.textContent = "Not logged in";
     const on = locked.has(id) || terminalLocked;
     const lock = document.createElement("button");
     lock.type = "button";
@@ -14687,7 +14745,8 @@ function fillBlockRows() {
     const row = document.createElement("div");
     row.className = "lock-row";
     const name = document.createElement("span");
-    name.textContent = account.name;
+    name.className = "acct-name";
+    paintAccountName(name, account);
     const toggle = document.createElement("button");
     toggle.type = "button";
     const on = blocked.has(account.id);

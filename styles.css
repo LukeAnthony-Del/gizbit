@@ -3746,6 +3746,23 @@ body.theme-fading .app::after {
   font-size: 11px;
   font-weight: 800;
 }
+.person-line,
+.picker-btn.is-person,
+.picker-item.is-person,
+.btn.is-person,
+.note-card strong.person-line,
+.tax-card .who.person-line,
+.tax-card .biz.person-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.picker-btn.is-person,
+.picker-item.is-person,
+.btn.is-person { display: flex; }
+.spend-row > .person-line,
+.resort-row > .person-line { display: inline-flex; }
 img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .session-exchanges-back {
   display: block;
@@ -3850,6 +3867,7 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .account-view-transfers, #account-view-transfers { width: 100%; margin: 0 0 8px; }
 .day-head .day-total { margin-left: auto; font-size: 13px; font-weight: 800; }
 .device-login { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
+.device-login.person-line { display: inline-flex; }
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #12181f;
