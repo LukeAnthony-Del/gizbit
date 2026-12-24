@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.88.002";
+const VERSION = "2.89.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -328,8 +328,8 @@ async function importBackupFile(file) {
   }
 }
 
-const ACCOUNT_PHOTO_EDGE = 192;
-const ACCOUNT_PHOTO_CHARS = 48000;
+const ACCOUNT_PHOTO_EDGE = 256;
+const ACCOUNT_PHOTO_CHARS = 64000;
 
 restoreFromMirror();
 loadVaultSnapshot().then((bag) => {
@@ -2019,9 +2019,11 @@ function openSessionExchanges() {
   closedDays.delete(key);
   saveDayFolds();
   sessionExchangeReturn = record.id;
+  accountExchangeReturn = "";
   closeSessionSides();
   showTab("moves");
   paintSessionExchangeReturn();
+  paintAccountExchangeReturn();
   renderActivity();
   const heads = [...document.querySelectorAll("#activity .day-group")];
   const match = heads.find((node) => node.querySelector(".day-head span")?.textContent === dayLabel(record.started));
@@ -2037,6 +2039,45 @@ function paintSessionExchangeReturn() {
     date.hidden = !record;
     date.textContent = record ? dayLabel(record.started) : "";
   }
+}
+
+function paintAccountExchangeReturn() {
+  const back = $("account-exchanges-back");
+  if (back) back.hidden = !accountExchangeReturn || Boolean(sessionExchangeReturn);
+}
+
+function openAccountTransfers() {
+  const account = state.accounts.find((item) => item.id === viewingAccountId);
+  if (!account) return;
+  accountExchangeReturn = account.id;
+  sessionExchangeReturn = "";
+  setSide("account-page", false);
+  viewingAccountId = "";
+  showTab("moves");
+  const input = $("exchange-search");
+  if (input) {
+    input.value = account.name;
+    listSearch.moves = account.name;
+    const box = input.closest(".pull-search");
+    if (box) box.hidden = false;
+  }
+  paintSessionExchangeReturn();
+  paintAccountExchangeReturn();
+  renderRequests();
+  renderActivity();
+}
+
+function returnToAccountFromExchanges() {
+  const id = accountExchangeReturn;
+  accountExchangeReturn = "";
+  paintAccountExchangeReturn();
+  const input = $("exchange-search");
+  if (input) input.value = "";
+  listSearch.moves = "";
+  hideIdlePullSearches();
+  renderRequests();
+  renderActivity();
+  if (id) openAccountPage(id);
 }
 
 function eyeMarkup() {
@@ -2280,6 +2321,7 @@ const closedCasinoDays = new Set();
 const openedCasinoDays = new Map();
 const listSearch = { accounts: "", sessions: "", moves: "", casino: "", taxes: "", assets: "", charges: "" };
 let sessionExchangeReturn = "";
+let accountExchangeReturn = "";
 let lastCasinoCashOut = null;
 
 function loadDayFolds() {
@@ -4870,6 +4912,7 @@ function showTab(name) {
     markDebtsSeen();
     paintExchangeSwitch();
     paintSessionExchangeReturn();
+    paintAccountExchangeReturn();
   }
   if (tab === "settings") paintLastBackup();
   paintFabs();
@@ -14653,6 +14696,105 @@ function askAccountPhoto(accountId) {
   $("account-photo-file")?.click();
 }
 
+const photoCrop = {
+  accountId: "",
+  img: null,
+  scale: 1,
+  minScale: 1,
+  x: 0,
+  y: 0,
+  pointers: new Map(),
+  pinch: 0,
+  drag: null,
+};
+
+function paintPhotoCrop() {
+  const img = $("photo-crop-img");
+  if (!img || !photoCrop.img) return;
+  img.style.width = `${photoCrop.img.width}px`;
+  img.style.height = `${photoCrop.img.height}px`;
+  img.style.transform = `translate(-50%, -50%) translate(${photoCrop.x}px, ${photoCrop.y}px) scale(${photoCrop.scale})`;
+  const zoom = $("photo-crop-zoom");
+  if (zoom) zoom.value = String(photoCrop.scale / photoCrop.minScale);
+}
+
+function clampPhotoCrop() {
+  const stage = $("photo-crop-stage");
+  if (!stage || !photoCrop.img) return;
+  const box = stage.getBoundingClientRect();
+  const w = photoCrop.img.width * photoCrop.scale;
+  const h = photoCrop.img.height * photoCrop.scale;
+  const maxX = Math.max(0, (w - box.width) / 2);
+  const maxY = Math.max(0, (h - box.height) / 2);
+  photoCrop.x = Math.max(-maxX, Math.min(maxX, photoCrop.x));
+  photoCrop.y = Math.max(-maxY, Math.min(maxY, photoCrop.y));
+}
+
+function setPhotoCropScale(next) {
+  const stage = $("photo-crop-stage");
+  if (!stage || !photoCrop.img) return;
+  const box = stage.getBoundingClientRect();
+  photoCrop.minScale = Math.max(box.width / photoCrop.img.width, box.height / photoCrop.img.height);
+  photoCrop.scale = Math.max(photoCrop.minScale, Math.min(photoCrop.minScale * 3, next));
+  clampPhotoCrop();
+  paintPhotoCrop();
+}
+
+function closePhotoCrop() {
+  const box = $("photo-crop");
+  if (box) box.hidden = true;
+  photoCrop.accountId = "";
+  photoCrop.img = null;
+  photoCrop.pointers.clear();
+  photoCrop.drag = null;
+}
+
+function openPhotoCrop(src, accountId) {
+  const box = $("photo-crop");
+  const img = $("photo-crop-img");
+  if (!box || !img || !src || !accountId) return;
+  const picture = new Image();
+  picture.onload = () => {
+    photoCrop.accountId = accountId;
+    photoCrop.img = picture;
+    photoCrop.x = 0;
+    photoCrop.y = 0;
+    img.src = src;
+    box.hidden = false;
+    requestAnimationFrame(() => {
+      setPhotoCropScale(0);
+    });
+  };
+  picture.onerror = () => toast("That picture could not be saved.");
+  picture.src = src;
+}
+
+function croppedAccountPhoto() {
+  const stage = $("photo-crop-stage");
+  if (!stage || !photoCrop.img) return "";
+  const box = stage.getBoundingClientRect();
+  const canvas = document.createElement("canvas");
+  canvas.width = ACCOUNT_PHOTO_EDGE;
+  canvas.height = ACCOUNT_PHOTO_EDGE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  const view = ACCOUNT_PHOTO_EDGE / box.width;
+  const drawW = photoCrop.img.width * photoCrop.scale * view;
+  const drawH = photoCrop.img.height * photoCrop.scale * view;
+  const dx = (ACCOUNT_PHOTO_EDGE - drawW) / 2 + photoCrop.x * view;
+  const dy = (ACCOUNT_PHOTO_EDGE - drawH) / 2 + photoCrop.y * view;
+  ctx.fillStyle = "#1f4d76";
+  ctx.fillRect(0, 0, ACCOUNT_PHOTO_EDGE, ACCOUNT_PHOTO_EDGE);
+  ctx.drawImage(photoCrop.img, dx, dy, drawW, drawH);
+  let quality = 0.72;
+  let data = canvas.toDataURL("image/jpeg", quality);
+  while (data.length > ACCOUNT_PHOTO_CHARS && quality > 0.4) {
+    quality -= 0.08;
+    data = canvas.toDataURL("image/jpeg", quality);
+  }
+  return cleanAccountPhoto(data);
+}
+
 async function setAccountPhotoFrom(input) {
   const file = input && input.files && input.files[0];
   if (input) input.value = "";
@@ -14661,9 +14803,7 @@ async function setAccountPhotoFrom(input) {
   if (!file || !accountId) return;
   try {
     const raw = await compressOrderPhoto(file);
-    const packed = cleanAccountPhoto(await recompressDataUrl(raw, ACCOUNT_PHOTO_EDGE, ACCOUNT_PHOTO_CHARS));
-    if (!packed) throw new Error("large");
-    saveAccountPhoto(packed, accountId);
+    openPhotoCrop(raw, accountId);
   } catch {
     toast("That picture could not be saved.");
   }
@@ -14775,6 +14915,8 @@ if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("c
   paintSessionExchangeReturn();
   if (id) openSessionView(id);
 });
+if ($("account-exchanges-back")) $("account-exchanges-back").addEventListener("click", returnToAccountFromExchanges);
+if ($("account-view-transfers")) $("account-view-transfers").addEventListener("click", openAccountTransfers);
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });
 if ($("account-photo")) $("account-photo").addEventListener("click", () => {
   const account = state.accounts.find((item) => item.id === viewingAccountId);
@@ -14783,6 +14925,64 @@ if ($("account-photo")) $("account-photo").addEventListener("click", () => {
 });
 if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));
 if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
+if ($("photo-crop-cancel")) $("photo-crop-cancel").addEventListener("click", closePhotoCrop);
+if ($("photo-crop-save")) $("photo-crop-save").addEventListener("click", () => {
+  const packed = croppedAccountPhoto();
+  const accountId = photoCrop.accountId;
+  closePhotoCrop();
+  if (!packed || !accountId) {
+    toast("That picture could not be saved.");
+    return;
+  }
+  saveAccountPhoto(packed, accountId);
+});
+if ($("photo-crop-zoom")) $("photo-crop-zoom").addEventListener("input", () => {
+  const zoom = Number($("photo-crop-zoom").value) || 1;
+  setPhotoCropScale(photoCrop.minScale * zoom);
+});
+if ($("photo-crop-stage")) {
+  const stage = $("photo-crop-stage");
+  stage.addEventListener("pointerdown", (event) => {
+    stage.setPointerCapture(event.pointerId);
+    photoCrop.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (photoCrop.pointers.size === 1) photoCrop.drag = { x: event.clientX, y: event.clientY, ox: photoCrop.x, oy: photoCrop.y };
+    if (photoCrop.pointers.size === 2) {
+      const pts = [...photoCrop.pointers.values()];
+      photoCrop.pinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      photoCrop.drag = null;
+    }
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (!photoCrop.pointers.has(event.pointerId)) return;
+    photoCrop.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (photoCrop.pointers.size === 2) {
+      const pts = [...photoCrop.pointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (photoCrop.pinch) setPhotoCropScale(photoCrop.scale * (dist / photoCrop.pinch));
+      photoCrop.pinch = dist;
+      return;
+    }
+    if (!photoCrop.drag) return;
+    photoCrop.x = photoCrop.drag.ox + (event.clientX - photoCrop.drag.x);
+    photoCrop.y = photoCrop.drag.oy + (event.clientY - photoCrop.drag.y);
+    clampPhotoCrop();
+    paintPhotoCrop();
+  });
+  const endPointer = (event) => {
+    photoCrop.pointers.delete(event.pointerId);
+    photoCrop.pinch = 0;
+    if (photoCrop.pointers.size === 1) {
+      const pt = [...photoCrop.pointers.values()][0];
+      photoCrop.drag = { x: pt.x, y: pt.y, ox: photoCrop.x, oy: photoCrop.y };
+    } else photoCrop.drag = null;
+  };
+  stage.addEventListener("pointerup", endPointer);
+  stage.addEventListener("pointercancel", endPointer);
+  stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    setPhotoCropScale(photoCrop.scale * (event.deltaY < 0 ? 1.06 : 0.94));
+  }, { passive: false });
+}
 bindListSearch("account-search", "accounts", renderRows);
 bindListSearch("session-search", "sessions", paintSessions);
 bindListSearch("exchange-search", "moves", () => { renderRequests(); renderActivity(); });
