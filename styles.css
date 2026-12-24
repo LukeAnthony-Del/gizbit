@@ -2056,8 +2056,8 @@ body.gov-theme .gov-detail td,
 #resort-list.is-bin .log-row { animation: none; transform: translateX(56px); }
 .resort-row { width: 100%; border: 0; background: #fff; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px; text-align: left; font: inherit; color: var(--navy); transition: transform 0.18s ease; }
 .resort-row .person-line,
-.resort-row .person-line .search-text { font-size: 22px; font-weight: 800; }
-.resort-row .acct-photo { width: 32px; height: 32px; font-size: 12px; }
+.resort-row .person-line .search-text { font-size: 15px; font-weight: 800; }
+.resort-row .acct-photo { width: 28px; height: 28px; font-size: 11px; }
 .resort-row span:nth-child(2) { grid-column: 1; color: var(--muted); font-size: 13px; }
 .resort-row strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .resort-row strong.is-win { color: #1e8c45; }
