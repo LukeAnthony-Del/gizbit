@@ -32,12 +32,6 @@
           <div class="page-head">
             <h1>Registered Accounts</h1>
             <div class="head-tools">
-              <button type="button" id="home-notes" class="icon-btn head-filter" aria-label="Messages">
-                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                  <path d="M4 6h16v10H8l-4 3V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                </svg>
-                <span id="home-notes-count" class="head-count" hidden></span>
-              </button>
               <button type="button" id="account-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                   <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -46,7 +40,7 @@
             </div>
           </div>
           <hr />
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search accounts</span>
             <input id="account-search" type="search" placeholder="Search accounts" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -78,7 +72,7 @@
             </div>
           </div>
           <hr />
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search sessions</span>
             <input id="session-search" type="search" placeholder="Search sessions" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -110,7 +104,7 @@
             </div>
           </div>
           <hr />
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search exchanges</span>
             <input id="exchange-search" type="search" placeholder="Search exchanges" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -122,6 +116,10 @@
             <button type="button" role="tab" data-pane="cash" aria-selected="false">Withdrawals and deposits</button>
             <button type="button" role="tab" data-pane="transfers" aria-selected="false">Transfers</button>
           </div>
+          <label class="hide-auto">
+            <input id="hide-automated" type="checkbox" />
+            Hide Automated Exchanges
+          </label>
           <ul id="request-list" class="feed"></ul>
           <p id="activity-empty" class="empty">Reviewed exchanges and transfers show up here.</p>
           <ul id="activity" class="feed"></ul>
@@ -160,31 +158,14 @@
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="open-roles" class="settings-row">
-              <span>Bank roles</span>
-              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <button type="button" id="open-marks" class="settings-row">
-              <span>Leaderboard and roll call</span>
+              <span>Account selection</span>
               <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <button type="button" id="repair-phone" class="settings-row">
-              <span>Update app files</span>
-              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Refresh Files</span>
             </button>
           </nav>
           <p id="settings-error" class="error panel" role="status"></p>
-          <div class="panel settings-danger">
-            <button type="button" id="delete-all" class="settings-row is-danger">
-              <span>Delete everything</span>
-              <svg class="settings-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <div id="delete-confirm" hidden>
-              <p class="settings-tip">Type DELETE below, then confirm. This removes every account, password, and balance. It cannot be undone.</p>
-              <label class="field"><span>Type DELETE</span><input id="delete-verify" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
-              <button type="button" id="delete-yes" class="btn danger" disabled>Yes, delete all</button>
-              <button type="button" id="delete-no" class="btn ghost">Cancel</button>
-            </div>
-          </div>
           <div class="hint" id="install-hint">
             <p id="install-note" hidden></p>
             <button type="button" id="install-go" class="btn slim">Install</button>
@@ -203,13 +184,13 @@
             </div>
           </div>
           <hr />
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search casino players</span>
             <input id="casino-search" type="search" placeholder="Search players" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
-          <p class="resort-kicker">Total profit</p>
+          <p class="resort-kicker">Gross profit</p>
           <button type="button" id="resort-profit" class="resort-figure">0 ₲</button>
           <div id="resort-bar" class="tax-bar" hidden></div>
           <table id="resort-stats" class="facts-table resort-stats"></table>
@@ -299,6 +280,7 @@
       <button type="button" id="pair-add" class="btn fab" aria-label="Add a terminal" hidden>+</button>
       <button type="button" id="backup-export" class="btn fab backup-fab" aria-label="Create a backup" hidden>+</button>
       <button type="button" id="backup-import" class="btn fab backup-fab restore" aria-label="Restore a backup" hidden>↥</button>
+      <button type="button" id="preset-add" class="btn fab" aria-label="Add amount" hidden>+</button>
 
 
       <div id="gov-centre-tabs" role="tablist" aria-label="Government centre">
@@ -531,7 +513,7 @@
             </svg>
             Back
           </button>
-          <h1>Total profit</h1>
+          <h1>Gross profit</h1>
         </div>
         <div class="archive-body">
           <div id="resort-pie-chart" class="pie" hidden></div>
@@ -579,16 +561,6 @@
           </div>
           <h1 id="account-page-title">Account</h1>
           <table id="account-page-facts" class="facts-table"></table>
-          <p id="account-page-balance" class="account-hero"></p>
-          <p id="account-page-euro" class="account-euro"></p>
-          <section class="account-block">
-            <div id="account-flow-chart" class="account-flow" aria-label="Money received and spent"></div>
-          </section>
-          <section id="account-growth-block" class="account-block">
-            <h2>Since last session</h2>
-            <p id="account-growth-text" class="account-growth-text"></p>
-            <div id="account-growth-chart" class="flow-chart" aria-label="Balance since last session"></div>
-          </section>
           <button type="button" id="account-view-transfers" class="btn account-pass-btn">View all transfers</button>
           <button type="button" id="account-view-pass" class="btn account-pass-btn">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -666,7 +638,7 @@
           </div>
         </div>
         <div class="archive-body">
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search tax returns</span>
             <input id="tax-search" type="search" placeholder="Search tax returns" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -730,7 +702,7 @@
           </div>
         </div>
         <div class="archive-body">
-          <label class="pull-search" hidden>
+          <label class="pull-search">
             <span class="sr-only">Search assets</span>
             <input id="asset-search" type="search" placeholder="Search assets" autocomplete="off" />
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -1031,7 +1003,7 @@
         </div>
       </div>
       <div class="archive-body">
-        <label class="pull-search" hidden>
+        <label class="pull-search">
           <span class="sr-only">Search charges</span>
           <input id="charge-search" type="search" placeholder="Search charges" autocomplete="off" />
           <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
@@ -1274,7 +1246,6 @@
       </div>
       <div class="archive-body">
         <div id="preset-fields"></div>
-        <button type="button" id="preset-add" class="btn slim">Add amount</button>
         <label class="field"><span>Minimum amount (₲)</span><input id="min-amount" inputmode="numeric" autocomplete="off" /></label>
         <p id="preset-error" class="error" role="status"></p>
       </div>
@@ -1330,29 +1301,14 @@
           </svg>
           Back
         </button>
-        <h1>Bank roles</h1>
+        <h1>Account selection</h1>
       </div>
       <div class="archive-body">
-        <div class="field"><span>Tax payments go to</span><div id="tax-account" class="picker" data-value=""></div></div>
-        <div class="field"><span>Gaming cash goes to</span><div id="gaming-account" class="picker" data-value=""></div></div>
+        <div class="field"><span>Government Account</span><div id="tax-account" class="picker" data-value=""></div></div>
+        <div class="field"><span>Casino Account</span><div id="gaming-account" class="picker" data-value=""></div></div>
         <label class="field"><span>Casino profit share (%)</span><input id="casino-cut" inputmode="numeric" autocomplete="off" /></label>
-        <div class="field"><span>Casino profit share goes to</span><div id="casino-cut-account" class="picker" data-value=""></div></div>
-        <h2>Dealers</h2>
-        <div id="dealer-rows"></div>
-      </div>
-    </section>
-    <section id="set-marks" class="side-page" aria-hidden="true">
-      <div class="archive-head">
-        <button type="button" id="marks-back" class="side-back">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          Back
-        </button>
-        <h1>Leaderboard and roll call</h1>
-      </div>
-      <div class="archive-body">
-        <div class="mark-head"><span>Account</span><span>Not on leaderboard</span><span>Exclude from attending</span></div>
+        <div class="field"><span>Casino Owner Account</span><div id="casino-cut-account" class="picker" data-value=""></div></div>
+        <h2>Exclude from sessions</h2>
         <div id="mark-rows"></div>
       </div>
     </section>
@@ -1367,16 +1323,12 @@
       </div>
       <div class="archive-body">
         <h1>Connections</h1>
-        <button type="button" id="sync-go" class="btn">Sync the bank</button>
-        <p id="sync-when" class="quiet">Last sync: —</p>
         <p id="pair-code" class="pair-code" hidden></p>
         <p id="pair-error" class="error" role="status"></p>
         <button type="button" id="pair-new" class="btn" hidden>Show pairing code</button>
         <div id="device-rows" class="device-rows"></div>
         <h2>Account locks</h2>
         <div id="lock-rows"></div>
-        <h2>Message blocks</h2>
-        <div id="block-rows"></div>
       </div>
     </section>
     <section id="set-backups" class="side-page" aria-hidden="true">
@@ -1397,18 +1349,17 @@
         <article class="backup-panel">
           <p class="backup-kicker">Remind me</p>
           <p id="backup-remind-label" class="backup-when">Every 5 days</p>
-          <input id="backup-remind" class="backup-slider" type="range" min="0" max="3" step="1" value="1" aria-label="Backup reminder" />
-          <div class="backup-slider-marks" aria-hidden="true">
-            <span>Daily</span>
-            <span>5 Days</span>
-            <span>Weekly</span>
-            <span>Monthly</span>
+          <div id="backup-remind" class="exchange-switch backup-remind-switch" role="tablist" aria-label="Backup reminder" data-pane="5">
+            <span class="exchange-switch-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-pane="1" aria-selected="false">Daily</button>
+            <button type="button" role="tab" data-pane="5" aria-selected="true">5 Days</button>
+            <button type="button" role="tab" data-pane="7" aria-selected="false">Weekly</button>
+            <button type="button" role="tab" data-pane="30" aria-selected="false">Monthly</button>
           </div>
-          <button type="button" id="backup-snooze" class="btn ghost">Snooze reminder</button>
         </article>
         <article class="backup-panel">
-          <p class="backup-kicker">Photos</p>
-          <p id="photo-storage" class="backup-when">Photos use 0 KB</p>
+          <p class="backup-kicker">Storage</p>
+          <p id="photo-storage" class="backup-when">Total storage used: 0 KB</p>
           <button type="button" id="photo-compress" class="btn">Compress old photos</button>
         </article>
       </div>

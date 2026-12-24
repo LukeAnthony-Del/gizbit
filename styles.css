@@ -402,6 +402,8 @@ input, select {
   transition: transform 0.35s ease, visibility 0s;
 }
 .archive.above { z-index: 8; }
+#tax-sheet.archive.above,
+#gaming-tax-sheet.archive.above { z-index: 9; }
 .interest-page {
   position: absolute;
   inset: 0;
@@ -587,7 +589,7 @@ body.gov-theme #gov-centre-tabs {
 .gov-subhead {
   margin: 0;
   color: #fff;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -1453,7 +1455,7 @@ body.show-exchange-trash .interest-stack:not(.is-split) .swipe-actions { display
   min-height: 40px;
   padding: 8px 12px;
 }
-.preset-fields { display: grid; gap: 8px; }
+.preset-fields { display: grid; gap: 16px; }
 textarea {
   width: 100%;
   border: 1px solid var(--line);
@@ -2053,6 +2055,7 @@ body.gov-theme .gov-detail td,
 #resort-list.is-bin .swipe-actions { display: flex; }
 #resort-list.is-bin .log-row { animation: none; transform: translateX(56px); }
 .resort-row { width: 100%; border: 0; background: #fff; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px; text-align: left; font: inherit; color: var(--navy); transition: transform 0.18s ease; }
+.resort-row .person-line { font-size: 18px; font-weight: 800; }
 .resort-row span:nth-child(2) { grid-column: 1; color: var(--muted); font-size: 13px; }
 .resort-row strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .resort-row strong.is-win { color: #1e8c45; }
@@ -3249,7 +3252,7 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 .roster-mark { width: 18px; height: 18px; }
 .preset-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .preset-title-row h1 { margin: 8px 0 0; }
-.preset-row { display: flex; align-items: center; gap: 8px; }
+.preset-row { display: flex; align-items: center; gap: 8px; min-height: 52px; }
 .preset-row input { flex: 1; min-width: 0; }
 .preset-row .preset-bin {
   display: none;
@@ -3492,7 +3495,7 @@ body.theme-fading .app::after {
 .device-rows { display: grid; gap: 8px; margin: 12px 0; }
 .device-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   gap: 8px;
   align-items: center;
   padding: 12px;
@@ -3537,7 +3540,8 @@ body.theme-fading .app::after {
 .lock-row .icon-lock { width: 40px; padding: 0; }
 #pair-add,
 #backup-export,
-#backup-import {
+#backup-import,
+#preset-add {
   position: fixed;
   z-index: 12;
   width: 58px;
@@ -3549,7 +3553,7 @@ body.theme-fading .app::after {
   background: var(--navy);
   color: #fff;
   right: var(--edge);
-  bottom: calc(68px + 2mm + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   box-shadow: 0 10px 24px rgba(23, 58, 90, 0.28);
 }
 #backup-import {
@@ -3629,16 +3633,10 @@ body.theme-fading .app::after {
   font-size: 28px;
   line-height: 1;
 }
-.play-tax-link {
-  display: inline;
+.play-tax-btn {
+  display: block;
+  width: 100%;
   margin: 8px 0 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #2a6fdb;
-  font: inherit;
-  font-weight: 800;
-  text-decoration: underline;
 }
 .play-sheet-head {
   display: flex;
@@ -3651,7 +3649,24 @@ body.theme-fading .app::after {
 #set-connections h2, #set-backups h2 { margin: 18px 0 8px; }
 .gov-subhead-row { justify-content: space-between; }
 #tax-print-go.tax-print-go { margin-left: auto; }
-.pull-search { display: block; position: relative; margin: 0 0 10px; }
+.pull-search {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  margin: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+  transition: max-height 0.28s ease, opacity 0.28s ease, margin 0.28s ease, transform 0.28s ease;
+}
+.pull-search.is-open {
+  max-height: 56px;
+  opacity: 1;
+  margin: 0 0 10px;
+  transform: none;
+  pointer-events: auto;
+}
 .pull-search[hidden] { display: none !important; }
 .pull-search input {
   width: 100%;
@@ -3785,7 +3800,26 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .session-exchanges-back[hidden] { display: none !important; }
 .session-exchanges-date { margin: 0; color: #d5e2ee; font-size: 13px; font-weight: 700; }
 .session-exchanges-date[hidden] { display: none !important; }
-#moves .page-head { flex-wrap: wrap; height: auto; min-height: calc(env(safe-area-inset-top) + 68px); align-items: flex-end; overflow: visible; }
+#moves .page-head { align-items: center; }
+.hide-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.hide-auto input { width: 16px; height: 16px; margin: 0; }
+.backup-remind-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0 0; }
+.backup-remind-switch .exchange-switch-pill { width: calc(25% - 4px); }
+.backup-remind-switch[data-pane="5"] .exchange-switch-pill { transform: translateX(100%); }
+.backup-remind-switch[data-pane="7"] .exchange-switch-pill { transform: translateX(200%); }
+.backup-remind-switch[data-pane="30"] .exchange-switch-pill { transform: translateX(300%); }
+.device-sync { min-width: 64px; }
+.resort-stats tr.is-link { cursor: pointer; }
+.acct-name { flex-wrap: nowrap; }
+#rows .acct-name { align-items: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .photo-zoom {
   position: fixed;

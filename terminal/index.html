@@ -57,7 +57,11 @@
             <div class="pane-home">
               <div class="home-top">
                 <h1 id="welcome">Welcome</h1>
-                <button type="button" id="open-prefs" class="home-pass" aria-label="Password">Password</button>
+                <button type="button" id="open-prefs" class="home-pass" aria-label="Settings">
+                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+                    <path fill="currentColor" fill-rule="evenodd" d="M10.1 1.6h3.8l.4 2.3a6.8 6.8 0 0 1 1.7.7l2.1-1.2 2.7 2.7-1.2 2.1c.3.5.5 1.1.7 1.7l2.3.4v3.8l-2.3.4a6.8 6.8 0 0 1-.7 1.7l1.2 2.1-2.7 2.7-2.1-1.2a6.8 6.8 0 0 1-1.7.7l-.4 2.3h-3.8l-.4-2.3a6.8 6.8 0 0 1-1.7-.7l-2.1 1.2-2.7-2.7 1.2-2.1a6.8 6.8 0 0 1-.7-1.7l-2.3-.4V10.3l2.3-.4c.2-.6.4-1.2.7-1.7L3.5 6.1 6.2 3.4l2.1 1.2c.5-.3 1.1-.5 1.7-.7l.1-2.3zM12 9.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z"/>
+                  </svg>
+                </button>
               </div>
               <label class="field" id="account-pick-wrap" hidden>
                 <span>Account</span>
@@ -267,11 +271,11 @@
                   <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
                 </span>
               </label>
-              <div id="activity-filters" class="activity-filters" role="tablist" aria-label="Activity type">
-                <button type="button" data-filter="all" class="is-on" aria-selected="true">All</button>
-                <button type="button" data-filter="deposit" aria-selected="false">Deposits</button>
-                <button type="button" data-filter="withdraw" aria-selected="false">Withdrawals</button>
-                <button type="button" data-filter="transfer" aria-selected="false">Transfers</button>
+              <div id="activity-filters" class="exchange-switch" role="tablist" aria-label="Activity type" data-pane="all">
+                <span class="exchange-switch-pill" aria-hidden="true"></span>
+                <button type="button" role="tab" data-pane="all" aria-selected="true">All</button>
+                <button type="button" role="tab" data-pane="cash" aria-selected="false">Withdrawals and deposits</button>
+                <button type="button" role="tab" data-pane="transfers" aria-selected="false">Transfers</button>
               </div>
               <p id="activity-empty" class="quiet">Withdrawals, deposits, and transfers show up here.</p>
               <ul id="history" class="history"></ul>
@@ -384,7 +388,7 @@
                 Back
               </button>
               <h1>Inbox</h1>
-              <button type="button" id="open-note" class="btn">Send message</button>
+              <button type="button" id="open-note" class="btn" hidden>Send message</button>
               <span id="note-blocked" class="note-blocked" hidden>Messages blocked</span>
               <p id="inbox-empty" class="quiet">Network replies show up here.</p>
               <div id="inbox-list" class="inbox-list"></div>

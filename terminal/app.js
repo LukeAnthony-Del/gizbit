@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.70.000";
+const VERSION = "2.71.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -327,7 +327,7 @@ function accountByName(name) {
 }
 
 function accountPhotoNode(account) {
-  if (!account || isClosedAccount(account)) return null;
+  if (!account) return null;
   if (account.photo) {
     const img = document.createElement("img");
     img.className = "acct-photo";
@@ -1795,6 +1795,13 @@ document.addEventListener("scroll", (event) => {
   closeAccountMenus();
 }, true);
 
+const WELCOME_LINES = ["Welcome back", "What's Up?", "Hello", "Good to see you"];
+let welcomePick = 0;
+
+function welcomeLine() {
+  return WELCOME_LINES[welcomePick % WELCOME_LINES.length];
+}
+
 function paintAccount() {
   const list = matching(sessionPh);
   const account = currentAccount();
@@ -1823,9 +1830,7 @@ function paintAccount() {
   pick.value = account.id;
   refreshAccountMenu(pick);
   $("welcome").replaceChildren();
-  const welcomePhoto = accountPhotoNode(account);
-  if (welcomePhoto) $("welcome").append(welcomePhoto);
-  $("welcome").append(document.createTextNode(`Welcome, ${account.name}`));
+  $("welcome").append(document.createTextNode(`${welcomeLine()}, ${account.name}`));
   if (isBirthdayToday(account)) $("welcome").insertAdjacentHTML("beforeend", cakeMarkup());
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
   if ($("balance-full")) $("balance-full").textContent = `${formatFull(account.bal)} GZBT`;
@@ -1845,17 +1850,9 @@ function paintLowBalance(account) {
   if (on) warn.textContent = `Low balance. This account is at or under ${formatFull(low.toString())} GZBT.`;
 }
 
-function paintAttendance(account) {
+function paintAttendance() {
   const node = $("attend-status");
-  if (!node) return;
-  const session = String(ledger?.sessionNo || "").replace(/\D/g, "");
-  if (!account || !session) {
-    node.hidden = true;
-    return;
-  }
-  node.hidden = false;
-  const present = Array.isArray(ledger?.sessionPresent) && ledger.sessionPresent.includes(account.id);
-  node.textContent = present ? `Present in session ${session}` : `Not marked present in session ${session}`;
+  if (node) node.hidden = true;
 }
 
 function paintExchangeWait() {
@@ -2053,9 +2050,13 @@ function renderBoard() {
   const outTitle = $("board-out-title");
   if (!top || !rest || !out) return;
   const accounts = ledger?.accounts || [];
-  const skip = new Set(activeSettings().boardSkip || []);
-  const playing = accounts.filter((account) => !skip.has(account.id)).sort(byRichest);
-  const aside = accounts.filter((account) => skip.has(account.id)).sort(byRichest);
+  const skip = new Set([
+    ...(activeSettings().boardSkip || []),
+    activeSettings().taxAccountId,
+    activeSettings().gamingAccountId,
+  ].filter(Boolean));
+  const playing = accounts.filter((account) => !skip.has(account.id) && !isClosedAccount(account)).sort(byRichest);
+  const aside = accounts.filter((account) => skip.has(account.id) || isClosedAccount(account)).sort(byRichest);
   const places = ["1st", "2nd", "3rd"];
   top.replaceChildren();
   if (!playing.length) {
@@ -2175,6 +2176,27 @@ function paintSearchText(node, text, query) {
   node.append(label);
 }
 
+function setActivityPane(pane) {
+  const next = pane === "cash" || pane === "transfers" ? pane : "all";
+  const box = $("activity-filters");
+  if (!box) return;
+  box.dataset.pane = next;
+  box.querySelectorAll("button").forEach((button) => {
+    const on = button.dataset.pane === next;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const pill = box.querySelector(".exchange-switch-pill");
+  const on = box.querySelector(`button[data-pane="${next}"]`) || box.querySelector("button");
+  if (pill && on && on.offsetWidth) {
+    pill.style.left = "4px";
+    pill.style.width = `${on.offsetWidth}px`;
+    pill.style.height = `${on.offsetHeight}px`;
+    pill.style.transform = `translate(${on.offsetLeft - 4}px, ${on.offsetTop - 4}px)`;
+  }
+  renderHistory();
+}
+
 function renderHistory() {
   const list = $("history");
   const empty = $("activity-empty");
@@ -2190,10 +2212,11 @@ function renderHistory() {
   // Network list is the record; pending overlays are wait-state only until Network confirms.
   const query = ($("activity-search")?.value || "").trim();
   const needle = query.toLowerCase();
-  const filter = document.querySelector("#activity-filters button.is-on")?.dataset.filter || "all";
+  const filter = document.querySelector("#activity-filters button[aria-selected='true']")?.dataset.pane || "all";
   const items = pendingRows.concat(networkRows).filter((item) => {
     const kind = item.op === "send" || item.op === "transfer" ? "transfer" : item.op;
-    if (filter !== "all" && kind !== filter) return false;
+    if (filter === "cash" && kind !== "deposit" && kind !== "withdraw") return false;
+    if (filter === "transfers" && kind !== "transfer") return false;
     const hay = `${item.name || ""} ${item.toName || ""} ${item.note || ""} ${item.op || ""}`.toLowerCase();
     return !needle || hay.includes(needle);
   }).slice(0, 40);
@@ -2907,6 +2930,7 @@ async function login(password) {
     }
     sessionPh = account.ph;
     accountId = account.id;
+    welcomePick = Math.floor(Math.random() * WELCOME_LINES.length);
     document.body.classList.add("is-bank");
     $("settings").hidden = true;
     $("login").hidden = true;
@@ -3349,6 +3373,9 @@ $("peek").addEventListener("click", () => {
 });
 $("logout").addEventListener("click", () => {
   sessionPh = "";
+  accountId = "";
+  lastPing = 0;
+  publishPing().catch(() => {});
   showHome();
   showLogin();
   $("login-msg").textContent = "";
@@ -3363,7 +3390,7 @@ $("exchange-back").addEventListener("click", () => {
   showHome();
 });
 $("open-activity").addEventListener("click", () => {
-  renderHistory();
+  setActivityPane($("activity-filters")?.dataset.pane || "all");
   showSide("activity");
 });
 $("activity-back").addEventListener("click", () => showHome());
@@ -5727,12 +5754,7 @@ if ($("activity-search")) $("activity-search").addEventListener("input", renderH
 if ($("activity-filters")) $("activity-filters").addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  $("activity-filters").querySelectorAll("button").forEach((item) => {
-    const on = item === button;
-    item.classList.toggle("is-on", on);
-    item.setAttribute("aria-selected", on ? "true" : "false");
-  });
-  renderHistory();
+  setActivityPane(button.dataset.pane || "all");
 });
 ["euro-input", "giz-input"].forEach((id) => {
   if ($(id)) $(id).addEventListener("input", saveCalculator);

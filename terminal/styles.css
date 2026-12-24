@@ -86,9 +86,7 @@ button:focus-visible, input:focus-visible {
   font-weight: 700;
   font-size: 14px;
 }
-body.is-bank .brand .vmark,
-body.is-bank .brand .ver,
-body.is-bank #open-settings { display: none; }
+body.is-bank .top { display: none; }
 .sat {
   flex: none;
   width: 8px;
@@ -380,6 +378,8 @@ main {
   font-weight: 700;
   padding: 4px 0;
   min-height: 36px;
+  display: grid;
+  place-items: center;
 }
 .app-row {
   display: grid;
@@ -1883,18 +1883,42 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
 }
 .attend-status { background: #e7eef5; color: var(--navy); }
 .offline-banner { background: #f8dcd8; color: #8e3a3a; }
-.activity-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-.activity-filters button {
+.exchange-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.72fr 1.56fr 0.92fr;
+  margin: 10px 0 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #e7eef4;
+  touch-action: pan-y;
+  user-select: none;
+}
+.exchange-switch-pill {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(22.5% - 3px);
+  height: calc(100% - 8px);
+  border-radius: 999px;
+  background: var(--navy);
+  transition: transform 0.22s ease, width 0.22s ease, left 0.22s ease;
+  pointer-events: none;
+}
+.exchange-switch button {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
   border: 0;
   border-radius: 999px;
-  min-height: 36px;
-  padding: 6px 12px;
-  background: #e7eef5;
+  background: transparent;
   color: var(--navy);
-  font: inherit;
   font-weight: 700;
+  font-size: 12px;
+  line-height: 1.15;
+  padding: 6px 8px;
 }
-.activity-filters button.is-on { background: var(--navy); color: #fff; }
+.exchange-switch button[aria-selected="true"] { color: #fff; }
 .app-icon { width: 68px; height: 68px; }
 .app-tile { min-height: 92px; padding: 8px 2px; }
 .sign-zoom { overflow: auto; touch-action: pinch-zoom; }
@@ -1976,8 +2000,10 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   }
   input, textarea, select { background: #12181f; color: var(--ink); }
   .home-btn, .app-tile, .who, .bal, h1, .brand, .account-row, .inbox-card p { color: #d5e4f2; }
-  .empty-card, .attend-status, .activity-filters button { background: #243140; color: #d5e4f2; }
-  .activity-filters button.is-on { background: #1f4d76; color: #fff; }
+  .empty-card, .attend-status { background: #243140; color: #d5e4f2; }
+  .exchange-switch { background: #243140; }
+  .exchange-switch button { color: #d5e4f2; }
+  .exchange-switch button[aria-selected="true"] { color: #fff; }
   .btn.ghost { background: #243140; color: #d5e4f2; }
   .search-hit { background: #8a6d1f; color: #fff6d8; }
   .offline-banner { background: #3d2424; color: #f0c2c2; }

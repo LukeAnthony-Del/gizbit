@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.91.000";
+const VERSION = "2.92.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1115,7 +1115,7 @@ function accountInitials(account) {
 }
 
 function accountPhotoNode(account, className) {
-  if (!account || isClosedAccount(account)) return null;
+  if (!account) return null;
   if (account?.photo) {
     const img = document.createElement("img");
     img.className = className || "acct-photo";
@@ -1513,7 +1513,7 @@ function ledgerPayload(applied, answered) {
       bal: account.bal,
       ph: account.ph,
       birth: cleanBirth(account.birth),
-      photo: isClosedAccount(account) ? "" : cleanAccountPhoto(account.photo),
+      photo: cleanAccountPhoto(account.photo),
     })),
     settings: state.settings,
     locked: terminalLocked,
@@ -1811,7 +1811,7 @@ function messageIcon(blocked) {
 
 function lastSeenText(ts) {
   const age = Date.now() - Number(ts || 0);
-  if (age < 90000) return "just now";
+  if (age < 90000) return "now";
   if (age < 3600000) return `${Math.max(1, Math.round(age / 60000))} min ago`;
   if (age < 86400000) return `${Math.max(1, Math.round(age / 3600000))} hr ago`;
   return formatWhen(ts);
@@ -1830,17 +1830,29 @@ function backupRemindLabel(days) {
 }
 
 function paintBackupRemind() {
-  const slider = $("backup-remind");
+  const box = $("backup-remind");
   const label = $("backup-remind-label");
-  const days = backupRemindDays();
-  const index = days === 1 ? 0 : days === 7 ? 2 : days === 30 ? 3 : 1;
-  if (slider && document.activeElement !== slider) slider.value = String(index);
-  if (label) label.textContent = backupRemindLabel(days);
+  const days = String(backupRemindDays());
+  if (box) {
+    box.dataset.pane = days;
+    box.querySelectorAll("button").forEach((button) => {
+      const on = button.dataset.pane === days;
+      button.classList.toggle("is-on", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const pill = box.querySelector(".exchange-switch-pill");
+    const on = box.querySelector(`button[data-pane="${days}"]`) || box.querySelector("button");
+    if (pill && on && on.offsetWidth) {
+      pill.style.left = "4px";
+      pill.style.width = `${on.offsetWidth}px`;
+      pill.style.height = `${on.offsetHeight}px`;
+      pill.style.transform = `translate(${on.offsetLeft - 4}px, ${on.offsetTop - 4}px)`;
+    }
+  }
+  if (label) label.textContent = backupRemindLabel(Number(days));
 }
 
 function checkBackupRemind() {
-  const snooze = Number(localStorage.getItem("gizbit-backup-snooze") || "0");
-  if (snooze && Date.now() < snooze) return;
   const last = Number(localStorage.getItem("gizbit-last-backup") || "0");
   const days = backupRemindDays();
   const due = !last || Date.now() - last >= days * 86400000;
@@ -2412,7 +2424,7 @@ function groupByDay(items, stamp) {
   return groups;
 }
 
-function makeDayGroup(group, store, fill, tag) {
+function makeDayGroup(group, store, fill, tag, first) {
   const body = document.createElement(tag === "li" ? "ul" : "div");
   body.className = "day-body";
   fill(body, group.items);
@@ -2422,7 +2434,7 @@ function makeDayGroup(group, store, fill, tag) {
   const block = document.createElement(tag === "li" ? "li" : "div");
   block.className = "day-group";
   block.dataset.day = group.key;
-  if (dayStartsShut(group.ts, group.key, store.closed, store.opened)) block.classList.add("is-shut");
+  if (!first && dayStartsShut(group.ts, group.key, store.closed, store.opened)) block.classList.add("is-shut");
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "day-head";
@@ -2560,7 +2572,7 @@ function pullSearchHasQuery(box) {
 
 function hideIdlePullSearches() {
   document.querySelectorAll(".pull-search").forEach((box) => {
-    box.hidden = !pullSearchHasQuery(box);
+    box.classList.toggle("is-open", pullSearchHasQuery(box));
     const input = box.querySelector("input");
     if (input) paintSearchClear(input);
   });
@@ -2626,10 +2638,6 @@ function exchangeCard(item) {
   memo.className = "log-memo";
   paintSearchText(memo, exchangeMemo(item), listSearch.moves);
   row.append(time, line, memo);
-  row.addEventListener("click", () => {
-    if (showExchangeTrash) return;
-    if (item.accountId) openAccountPage(item.accountId);
-  });
   if (item.status === "denied") {
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -2725,8 +2733,16 @@ function appendDayItems(body, items) {
 }
 
 const exchangeFilter = { time: "all", type: "all", account: "", min: "", max: "" };
+let hideAutomated = localStorage.getItem("gizbit-hide-automated") === "1";
+
+function isAutomatedExchange(item) {
+  const memo = exchangeMemo(item);
+  const id = String(item && item.id || "");
+  return memo === "Casino profit share" || memo === "Tax on gaming profits" || id.endsWith("-cut") || id.endsWith("-casino-tax");
+}
 
 function passesExchangePane(item) {
+  if (hideAutomated && isAutomatedExchange(item)) return false;
   if (exchangePane === "transfers") return isTransfer(item);
   if (exchangePane === "cash") return !isTransfer(item);
   return true;
@@ -2823,7 +2839,7 @@ function renderActivity() {
     const key = dayKey(sessionRecord.started);
     if (!groups.find((entry) => entry.key === key)) groups.unshift({ key, ts: sessionRecord.started, items: [] });
   }
-  groups.forEach((group) => {
+  groups.forEach((group, index) => {
     const body = document.createElement("ul");
     body.className = "day-body";
     appendDayItems(body, group.items);
@@ -2841,7 +2857,7 @@ function renderActivity() {
       back.addEventListener("click", returnToSessionFromExchanges);
       block.append(back);
     }
-    if (dayStartsShut(group.ts, group.key, closedDays, openedDays)) block.classList.add("is-shut");
+    if (index > 0 && dayStartsShut(group.ts, group.key, closedDays, openedDays)) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "day-head";
@@ -3050,7 +3066,6 @@ function renderRows() {
     row.append(name, type, short, full);
     row.addEventListener("click", () => {
       if (balanceEdit || showAccountTrash) return;
-      if (isClosedAccount(account)) return;
       openAccountPage(account.id);
     });
     if (isClosedAccount(account)) row.classList.add("is-closed");
@@ -4944,7 +4959,7 @@ function settleContract(id) {
 function render() {
   if (dropOrphanCasinoRequests()) saveRequests();
   [
-    clearClosedAccountPhotos, renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
+    renderRows, renderAccounts, renderActivity, renderRequests, renderGovernment,
     fillTaxAccount, fillGamingAccount,
     () => fillMarkRows(false), paintSessions, renderResort,
     paintTabBadges, sweepNotifications, renderNotes, checkLowBalanceSounds, checkBirthdays, checkBackupRemind,
@@ -5168,7 +5183,10 @@ async function handleMessage(data, bucket) {
     lastHear = Date.now();
     paintLink();
   }
-  if (data && data.from) noteDevice(data.from, "Terminal", body.accountId || body.account || "");
+  if (data && data.from) {
+    if (body.kind === "ping") noteDevice(data.from, "Terminal", typeof body.accountId === "string" ? body.accountId : "");
+    else noteDevice(data.from, "Terminal");
+  }
   if (body.kind === "ping") {
     if (!state.accounts.length) return;
     const age = Number.isFinite(Number(data.age)) ? Number(data.age) : Math.max(0, Date.now() - Number(body.ts || 0));
@@ -5934,12 +5952,12 @@ function renderAssetsArchive() {
   empty.hidden = shown.length > 0;
   empty.textContent = assetPane === "claimed" ? "No claimed assets yet." : assetPane === "unclaimed" ? "No unclaimed assets." : "No assets listed yet.";
   const assetDays = groupByDay(shown, (item) => item.ts || item.soldAt || Date.now());
-  assetDays.forEach((group) => {
+  assetDays.forEach((group, index) => {
     list.append(makeDayGroup(group, listFolds.assets, (body, items) => {
       items.forEach((item) => {
         body.append(assetArchiveRow(item));
       });
-    }));
+    }, undefined, index === 0));
   });
 }
 
@@ -6660,7 +6678,7 @@ function renderSpendArchive() {
   let ordered = spends.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   if (spendPane !== "all") ordered = ordered.filter((item) => spendCategoryName(item) === spendPane);
   empty.hidden = ordered.length > 0;
-  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group) => {
+  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group, index) => {
     list.append(makeDayGroup(group, listFolds.spends, (body, items) => {
       items.forEach((item) => {
     const swipe = document.createElement("div");
@@ -6692,7 +6710,7 @@ function renderSpendArchive() {
     swipe.append(actions, open);
     body.append(swipe);
       });
-    }));
+    }, undefined, index === 0));
   });
 }
 
@@ -7009,9 +7027,8 @@ function ordinalPlace(n) {
 }
 
 function leaderboardPlace(account) {
-  const skip = state.settings.boardSkip || [];
-  if (skip.includes(account.id)) return "";
-  const ranked = state.accounts.filter((item) => !skip.includes(item.id)).sort((a, b) => {
+  if (isClosedAccount(account)) return "";
+  const ranked = state.accounts.filter((item) => !isClosedAccount(item)).sort((a, b) => {
     const left = BigInt(b.bal || "0");
     const right = BigInt(a.bal || "0");
     if (left > right) return 1;
@@ -7230,7 +7247,7 @@ function accountOpenedText(account) {
   return first ? sessionDateLong(first) : "Not recorded";
 }
 
-function paintAccountName(node, account, query) {
+function paintAccountName(node, account, query, showFlags) {
   if (!node || !account) return;
   node.replaceChildren();
   const photo = accountPhotoNode(account);
@@ -7240,6 +7257,7 @@ function paintAccountName(node, account, query) {
   label.append(highlightMatch(account.name, query));
   node.append(label);
   if (isBirthdayToday(account)) node.insertAdjacentHTML("beforeend", cakeMarkup());
+  if (showFlags === false) return;
   accountFlagKinds(account).forEach((kind) => {
     node.insertAdjacentHTML("beforeend", flagMarkup(kind));
   });
@@ -7314,17 +7332,12 @@ function fillAccountStatement(account) {
   const facts = document.createElement("table");
   facts.className = "exchange-print-table statement-facts";
   const factHead = document.createElement("tr");
-  const factLabels = ["Balance", "Euro", "Money received", "Money spent"];
+  const factLabels = ["Balance", "Money received", "Money spent"];
   const factValues = [
     `${formatFull(account.bal)} GZBT`,
-    euroOf(BigInt(account.bal || "0")),
     `${formatFull(flow.received.toString())} GZBT`,
     `${formatFull(flow.spent.toString())} GZBT`,
   ];
-  if (!isTaxSink(account)) {
-    factLabels.push("Tax paid");
-    factValues.push(`${formatFull(accountTaxPaid(account).toString())} GZBT`);
-  }
   factLabels.forEach((label) => {
     const cell = document.createElement("th");
     cell.textContent = withColon(label);
@@ -7356,7 +7369,7 @@ function fillAccountStatement(account) {
     empty.textContent = "No transfers or exchanges yet.";
     box.append(empty);
   } else {
-    appendPrintDays(box, lines);
+    appendPrintDays(box, lines, true);
   }
 }
 
@@ -7487,7 +7500,7 @@ function exchangePrintTo(item) {
   return item.toName || item.name || "Account";
 }
 
-function appendPrintDays(box, lines) {
+function appendPrintDays(box, lines, statement) {
   const groups = [];
   lines.forEach((item) => {
     const key = dayKey(item.ts);
@@ -7506,7 +7519,9 @@ function appendPrintDays(box, lines) {
     const table = document.createElement("table");
     table.className = "exchange-print-table";
     const header = document.createElement("tr");
-    ["When", "Type", "From", "To", "Amount", "Note", "Status", "Signature"].forEach((label) => {
+    (statement
+      ? ["Time", "Type", "From", "To", "Amount", "Note", "Signature"]
+      : ["When", "Type", "From", "To", "Amount", "Note", "Status", "Signature"]).forEach((label) => {
       const cell = document.createElement("th");
       cell.textContent = withColon(label);
       header.append(cell);
@@ -7514,15 +7529,24 @@ function appendPrintDays(box, lines) {
     table.append(header);
     group.items.forEach((item) => {
       const row = document.createElement("tr");
-      [
-        formatWhen(item.ts),
-        statementKind(item),
-        exchangePrintFrom(item),
-        exchangePrintTo(item),
-        `${formatFull(item.amount || "0")} GZBT`,
-        exchangeMemo(item) || "—",
-        exchangePrintStatus(item),
-      ].forEach((value) => {
+      (statement
+        ? [
+          sessionClockTime(item.ts),
+          statementKind(item),
+          exchangePrintFrom(item),
+          exchangePrintTo(item),
+          `${formatFull(item.amount || "0")} GZBT`,
+          exchangeMemo(item) || "—",
+        ]
+        : [
+          formatWhen(item.ts),
+          statementKind(item),
+          exchangePrintFrom(item),
+          exchangePrintTo(item),
+          `${formatFull(item.amount || "0")} GZBT`,
+          exchangeMemo(item) || "—",
+          exchangePrintStatus(item),
+        ]).forEach((value) => {
         const cell = document.createElement("td");
         cell.textContent = value;
         row.append(cell);
@@ -7909,12 +7933,6 @@ function fillAccountPage(id) {
       title.insertAdjacentHTML("beforeend", flagMarkup(kind));
     });
   }
-  const balance = $("account-page-balance");
-  const euro = $("account-page-euro");
-  if (balance) balance.textContent = `${formatFull(account.bal)} ₲`;
-  if (euro) euro.textContent = euroOf(BigInt(account.bal || "0"));
-  const flow = accountMoneyFlow(account);
-  paintAccountFlow($("account-flow-chart"), flow.received, flow.spent);
   const facts = [];
   const place = leaderboardPlace(account);
   if (place) facts.push(["Leaderboard", place]);
@@ -7930,27 +7948,10 @@ function fillAccountPage(id) {
   facts.push(["Withdrawals", String(counts.withdrawals)]);
   facts.push(["Transfers", String(counts.transfers)]);
   facts.push(["Share of bank capacity", accountBankShare(account)]);
-  const owned = assets.filter((item) => item.claimed && (item.ownerId === account.id || item.owner === account.name));
-  const paid = owned.reduce((sum, item) => sum + looseBig(item.paid || item.price || "0"), 0n);
-  facts.push(["Assets owned", String(owned.length)]);
-  facts.push(["Paid for assets", `${formatFull(paid.toString())} GZBT`]);
   const flags = accountFlagKinds(account).map((kind) => kind === "spend" ? "High spend" : kind === "report" ? "Reported" : "Low balance");
   if (flags.length) facts.push(["Flags", flags.join(", ")]);
   if (isBirthdayToday(account)) facts.push(["Today", "Birthday"]);
   fillFacts($("account-page-facts"), facts);
-  const growthBlock = $("account-growth-block");
-  const last = lastSessionBooks().find((item) => item.id === account.id);
-  if (growthBlock) growthBlock.hidden = !last;
-  if (last) {
-    const then = BigInt(last.bal || "0");
-    const now = BigInt(account.bal || "0");
-    const text = $("account-growth-text");
-    if (text) text.textContent = accountGrowthText(account);
-    paintAccountBars($("account-growth-chart"), [
-      { label: "Last session", amount: then, color: "#8d99a6", text: `${formatAmount(then.toString())} ₲` },
-      { label: "Now", amount: now, color: now >= then ? "#1f8a4c" : "#a33b3b", text: `${formatAmount(now.toString())} ₲` },
-    ]);
-  }
   paintAccountRecent(account);
   paintAccountPhoto(account);
 }
@@ -7997,15 +7998,7 @@ function paintAccountPhoto(account) {
   paintPhotoButton($("account-photo"), account);
 }
 
-function clearClosedAccountPhotos() {
-  let changed = false;
-  state.accounts.forEach((account) => {
-    if (!isClosedAccount(account) || !account.photo) return;
-    delete account.photo;
-    changed = true;
-  });
-  if (changed) saveAccounts();
-}
+function clearClosedAccountPhotos() {}
 
 function paintAccountRecent(account) {
   const list = $("account-recent");
@@ -8034,7 +8027,7 @@ function paintAccountRecent(account) {
 
 function openAccountPage(id) {
   const account = state.accounts.find((item) => item.id === id);
-  if (isClosedAccount(account)) return;
+  if (!account) return;
   fillAccountPage(id);
   setSide("account-page", true);
   const body = $("account-page") && $("account-page").querySelector(".archive-body");
@@ -8117,10 +8110,24 @@ function paintResortSessionStats() {
     const amount = looseBig(play.cashOut);
     return !best || amount > looseBig(best.cashOut) ? play : best;
   }, null);
-  fillFacts(sessionTable, [
-    ["Biggest cash-in", biggestIn ? `${biggestIn.name || "Account"} · ${formatAmount(biggestIn.amount)} ₲` : "None yet"],
-    ["Biggest cash-out", biggestOut ? `${biggestOut.name || "Account"} · ${formatAmount(biggestOut.cashOut)} ₲` : "None yet"],
-  ]);
+  if (sessionTable) {
+    sessionTable.replaceChildren();
+    [
+      ["Biggest cash-in", biggestIn, biggestIn ? `${formatAmount(biggestIn.amount)} ₲` : "None yet"],
+      ["Biggest cash-out", biggestOut, biggestOut ? `${formatAmount(biggestOut.cashOut)} ₲` : "None yet"],
+    ].forEach(([label, play, value]) => {
+      const row = document.createElement("tr");
+      if (play) row.className = "is-link";
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = withColon(label);
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(name, cell);
+      if (play) row.addEventListener("click", () => openPlayDetail(play.id));
+      sessionTable.append(row);
+    });
+  }
   if (bySession) bySession.replaceChildren();
 }
 
@@ -9852,7 +9859,7 @@ function renderOrderArchive() {
   list.replaceChildren();
   const ordered = orders.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((item) => searchMatch(`${item.accountName} ${(item.charges || []).map((row) => row.name).join(" ")}`, listSearch.charges));
   empty.hidden = ordered.length > 0;
-  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group) => {
+  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group, index) => {
     list.append(makeDayGroup(group, listFolds.orders, (body, items) => {
       items.forEach((item) => {
     const swipe = document.createElement("div");
@@ -9883,7 +9890,7 @@ function renderOrderArchive() {
     swipe.append(actions, open);
     body.append(swipe);
       });
-    }));
+    }, undefined, index === 0));
   });
 }
 
@@ -10275,7 +10282,7 @@ function renderGovernment() {
   const taxBinBtn = $("tax-bin");
   if (taxBinBtn) taxBinBtn.classList.toggle("is-on", taxBin);
   list.replaceChildren();
-  groupByDay(incomeTaxes, (item) => item.ts || Date.now()).forEach((group) => {
+  groupByDay(incomeTaxes, (item) => item.ts || Date.now()).forEach((group, index) => {
     list.append(makeDayGroup(group, listFolds.taxes, (body, items) => {
       items.forEach((item) => {
     const totals = item.totals || { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0", invoice: "0" };
@@ -10329,7 +10336,7 @@ function renderGovernment() {
     swipe.append(actions, card);
     body.append(swipe);
       });
-    }));
+    }, undefined, index === 0));
   });
   if (taxSheetId && !taxEditing && !taxReviewStep) fillTaxSheet();
   if (!gamingList) return;
@@ -10337,7 +10344,7 @@ function renderGovernment() {
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
   const gamingTaxes = listedPlays().filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n)
     .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
-  groupByDay(gamingTaxes, (item) => item.ts || Date.now()).forEach((group) => {
+  groupByDay(gamingTaxes, (item) => item.ts || Date.now()).forEach((group, index) => {
     gamingList.append(makeDayGroup(group, listFolds.gaming, (body, items) => {
       items.forEach((item) => {
     const swipe = document.createElement("div");
@@ -10378,7 +10385,7 @@ function renderGovernment() {
     swipe.append(actions, card);
     body.append(swipe);
       });
-    }));
+    }, undefined, index === 0));
   });
   // Tax reviews are handled on this tab, so the red dot has to follow the list.
   paintTabBadges();
@@ -11890,9 +11897,10 @@ function fillPlaySheet(id) {
     const taxId = `${play.id}-casino-tax`;
     const taxLink = document.createElement("button");
     taxLink.type = "button";
-    taxLink.className = "play-tax-link";
+    taxLink.className = "btn play-tax-btn";
     taxLink.textContent = "Open casino tax return";
     taxLink.addEventListener("click", () => {
+      setSide("play-sheet", false);
       if (taxes.some((item) => item.id === taxId)) openTaxSheet(taxId);
       else openGamingTax(play.id);
     });
@@ -11951,6 +11959,11 @@ function houseNet(play) {
   return looseBig(play.amount) - looseBig(play.cashOut);
 }
 
+function houseGross(play) {
+  if (!play || play.status !== "out") return 0n;
+  return houseNet(play) - looseBig(play.tax);
+}
+
 function moneySize(amount) {
   return amount < 0n ? -amount : amount;
 }
@@ -11963,11 +11976,11 @@ function renderResort() {
   const empty = $("resort-empty");
   if (!figure || !bar || !rows || !list || !empty) return;
   const finished = listedPlays().filter((play) => play.status === "out");
-  const profit = finished.reduce((sum, play) => sum + houseNet(play), 0n);
+  const profit = finished.reduce((sum, play) => sum + houseGross(play), 0n);
   figure.textContent = `${formatFunds(profit)} ₲`;
   const byName = new Map();
   finished.forEach((play) => {
-    const net = houseNet(play);
+    const net = houseGross(play);
     if (net === 0n) return;
     const key = play.accountId || play.name;
     const current = byName.get(key) || { name: play.name || "Account", amount: 0n };
@@ -12034,7 +12047,7 @@ function renderResort() {
     }
     group.items.push(play);
   });
-  groups.forEach((group) => {
+  groups.forEach((group, index) => {
     const body = document.createElement("div");
     body.className = "day-body";
     group.items.forEach((play) => body.append(resortPlayRow(play)));
@@ -12043,7 +12056,7 @@ function renderResort() {
     fold.append(body);
     const block = document.createElement("div");
     block.className = "day-group casino-day";
-    if (dayStartsShut(group.ts, group.key, closedCasinoDays, openedCasinoDays)) block.classList.add("is-shut");
+    if (index > 0 && dayStartsShut(group.ts, group.key, closedCasinoDays, openedCasinoDays)) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "day-head";
@@ -12095,7 +12108,7 @@ function resortPlayRow(play) {
   const who = document.createElement("span");
   paintPersonLine(who, personAccount(play.accountId, play.name), play.name, listSearch.casino);
   const when = document.createElement("span");
-  when.textContent = sessionDateLong(play.ts || Date.now());
+  when.textContent = sessionClockTime(play.ts || Date.now());
   const money = document.createElement("strong");
   if (play.status === "out") {
     const delta = looseBig(play.cashOut) - looseBig(play.amount);
@@ -12123,7 +12136,7 @@ function openResortPie() {
   if (!pie || !key || !empty) return;
   const byName = new Map();
   listedPlays().forEach((play) => {
-    const net = houseNet(play);
+    const net = houseGross(play);
     if (net === 0n) return;
     const id = play.accountId || play.name;
     const current = byName.get(id) || { name: play.name || "Account", amount: 0n };
@@ -12616,42 +12629,25 @@ function fillInterestAccount() { fillRole("interest-account", state.settings.int
 function fillMarkRows(fromSaved) {
   const box = $("mark-rows");
   if (!box) return;
-  const skip = new Set(fromSaved || !box.childElementCount
-    ? (state.settings.skipInterest || [])
-    : [...box.querySelectorAll("[data-skip]:checked")].map((input) => input.value));
-  const board = new Set(fromSaved || !box.childElementCount
-    ? (state.settings.boardSkip || [])
-    : [...box.querySelectorAll("[data-board]:checked")].map((input) => input.value));
   const attend = new Set(fromSaved || !box.childElementCount
     ? (state.settings.skipAttend || [])
     : [...box.querySelectorAll("[data-attend]:checked")].map((input) => input.value));
-  const ranked = state.accounts.slice().sort((a, b) => {
-    const left = BigInt(b.bal || "0");
-    const right = BigInt(a.bal || "0");
-    if (left > right) return 1;
-    if (left < right) return -1;
-    return a.name.localeCompare(b.name);
-  });
+  const ranked = state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   box.replaceChildren();
   ranked.forEach((account) => {
+    if (isClosedAccount(account)) return;
     const row = document.createElement("div");
     row.className = "mark-row";
     const name = document.createElement("span");
     name.className = "acct-name";
-    paintAccountName(name, account);
-    const boardBox = document.createElement("input");
-    boardBox.type = "checkbox";
-    boardBox.dataset.board = "1";
-    boardBox.value = account.id;
-    boardBox.checked = board.has(account.id);
+    paintAccountName(name, account, "", false);
     const attendBox = document.createElement("input");
     attendBox.type = "checkbox";
     attendBox.dataset.attend = "1";
     attendBox.value = account.id;
     attendBox.checked = attend.has(account.id);
-    boardBox.addEventListener("change", commitSettings);
     attendBox.addEventListener("change", commitSettings);
-    row.append(name, boardBox, attendBox);
+    row.append(name, attendBox);
     box.append(row);
   });
 }
@@ -12835,17 +12831,9 @@ function commitSettings() {
     next.spendFlag = amount;
   }
   if ($("mark-rows") && $("mark-rows").childElementCount) {
-    if (document.querySelector("[data-skip]")) {
-      next.skipInterest = [...document.querySelectorAll("[data-skip]:checked")].map((input) => input.value);
-    }
-    next.boardSkip = [...document.querySelectorAll("[data-board]:checked")].map((input) => input.value);
     next.skipAttend = [...document.querySelectorAll("[data-attend]:checked")].map((input) => input.value);
   }
-  if ($("dealer-rows") && $("dealer-rows").childElementCount) {
-    next.dealerIds = [...document.querySelectorAll("[data-dealer-id]:checked")].map((input) => input.value);
-    const chosen = document.querySelector("[data-default-dealer]:checked");
-    next.defaultDealerId = chosen && next.dealerIds.includes(chosen.value) ? chosen.value : (next.dealerIds[0] || "");
-  }
+  next.boardSkip = state.accounts.filter((account) => isClosedAccount(account)).map((account) => account.id);
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
   saveAccounts();
@@ -12883,7 +12871,6 @@ function fillSettings() {
   fillInterestAccount();
   fillLoanAccount();
   fillMarkRows(true);
-  fillDealerRows();
   fillLockRows();
 }
 
@@ -13224,7 +13211,7 @@ try {
 document.querySelectorAll(".tabs button").forEach((button) => {
   button.addEventListener("click", () => {
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(() => renderRequests());
-    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "order-archive", "order-new", "order-view", "order-law", "law-view", "law-edit", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "set-connections", "set-backups", "set-blocks", "account-page", "notes-page"].forEach((id) => {
+    ["tax-archive", "tax-split", "earnings", "assets-archive", "gaming-archive", "gaming-tax-sheet", "resort-pie", "loans-page", "contracts-page", "spend-archive", "spend-new", "spend-view", "order-archive", "order-new", "order-view", "order-law", "law-view", "law-edit", "asset-sheet", "asset-detail", "asset-assign-choice", "asset-assign", "asset-auction", "asset-auction-sign", "set-presets", "set-taxes", "set-terms", "set-roles", "set-lock", "set-connections", "set-backups", "set-blocks", "account-page", "notes-page"].forEach((id) => {
       const node = $(id);
       if (!node) return;
       node.classList.remove("is-open");
@@ -13451,7 +13438,7 @@ function deleteEverything() {
   publish("Balances cleared", wipe)
     .catch(() => setStatus("Deleted on this phone. The terminal clears when the connection is back."));
 }
-$("delete-all").addEventListener("click", () => {
+if ($("delete-all")) $("delete-all").addEventListener("click", () => {
   const box = $("delete-confirm");
   const verify = $("delete-verify");
   const yes = $("delete-yes");
@@ -13459,7 +13446,7 @@ $("delete-all").addEventListener("click", () => {
   if (verify) verify.value = "";
   if (yes) yes.disabled = true;
 });
-$("delete-no").addEventListener("click", () => {
+if ($("delete-no")) $("delete-no").addEventListener("click", () => {
   if ($("delete-confirm")) $("delete-confirm").hidden = true;
 });
 if ($("delete-verify")) {
@@ -13468,7 +13455,7 @@ if ($("delete-verify")) {
     if (yes) yes.disabled = $("delete-verify").value.trim() !== "DELETE";
   });
 }
-$("delete-yes").addEventListener("click", () => {
+if ($("delete-yes")) $("delete-yes").addEventListener("click", () => {
   if ($("delete-verify") && $("delete-verify").value.trim() !== "DELETE") return;
   deleteEverything();
 });
@@ -13554,7 +13541,7 @@ async function publishTaxSnapshot() {
 
 async function runFullSync() {
   const button = $("sync-go");
-  button.disabled = true;
+  if (button) button.disabled = true;
   const steps = [() => publishLedger([]), () => publishActivity(true)];
   for (let index = 0; index < requests.length; index += 8) {
     const slice = requests.slice(index, index + 8).map(thinSyncRow);
@@ -13606,13 +13593,13 @@ async function runFullSync() {
     if (left) left.textContent = "Could not finish. Try again.";
     publish("Sync finished", { v: 1, kind: "sync", done: true, failed: true, ts: Date.now() }).catch(() => {});
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
     setTimeout(() => {
       if ($("syncing")) $("syncing").hidden = true;
     }, 900);
   }
 }
-$("sync-go").addEventListener("click", () => {
+if ($("sync-go")) $("sync-go").addEventListener("click", () => {
   if (!state.accounts.length) {
     lastLedgerAsk = 0;
     askLedgerRestore();
@@ -13622,39 +13609,40 @@ $("sync-go").addEventListener("click", () => {
   runFullSync();
 });
 function openSetting(id) {
-  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-marks", "set-lock", "set-connections", "set-backups", "set-blocks"].forEach((name) => setSide(name, name === id));
+  ["set-presets", "set-taxes", "set-terms", "set-roles", "set-lock", "set-connections", "set-backups", "set-blocks"].forEach((name) => setSide(name, name === id));
   fillSettings();
   paintSettingFabs();
   if (id === "set-connections") {
     paintPair();
-    paintSyncWhen();
     paintLock();
     fillLockRows();
     fillDeviceRows();
-    fillBlockRows();
     startDeviceWatch();
   }
-  if (id === "set-backups") paintLastBackup();
+  if (id === "set-backups") {
+    paintLastBackup();
+    paintBackupRemind();
+    paintPhotoStorage();
+  }
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
 $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
 $("open-terms").addEventListener("click", () => openSetting("set-terms"));
 $("open-roles").addEventListener("click", () => openSetting("set-roles"));
-$("open-marks").addEventListener("click", () => openSetting("set-marks"));
 [
   ["presets-back", "set-presets"],
   ["taxes-back", "set-taxes"],
   ["terms-back", "set-terms"],
   ["roles-back", "set-roles"],
-  ["marks-back", "set-marks"],
 ].forEach(([id, page]) => {
   if (!$(id)) return;
   $(id).addEventListener("click", () => {
     commitSettings();
     setSide(page, false);
+    paintSettingFabs();
   });
 });
-$("preset-add").addEventListener("click", () => {
+if ($("preset-add")) $("preset-add").addEventListener("click", () => {
   $("preset-fields").append(presetRow(state.settings.minAmount || DEFAULT_MIN));
   queueSettings();
 });
@@ -13763,6 +13751,15 @@ if ($("spend-hourly")) $("spend-hourly").addEventListener("input", () => {
   paintSalaryPay();
 });
 if ($("spend-hours")) $("spend-hours").addEventListener("input", paintSalaryPay);
+if ($("hide-automated")) {
+  $("hide-automated").checked = hideAutomated;
+  $("hide-automated").addEventListener("change", () => {
+    hideAutomated = $("hide-automated").checked;
+    localStorage.setItem("gizbit-hide-automated", hideAutomated ? "1" : "0");
+    renderRequests();
+    renderActivity();
+  });
+}
 if ($("exchange-switch")) {
   const box = $("exchange-switch");
   let dragging = false;
@@ -14125,11 +14122,12 @@ function fillLockRows() {
   const locked = new Set(lockedAccountIds());
   const ranked = state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   ranked.forEach((account) => {
+    if (isClosedAccount(account)) return;
     const row = document.createElement("div");
     row.className = "lock-row";
     const name = document.createElement("span");
     name.className = "acct-name";
-    paintAccountName(name, account);
+    paintAccountName(name, account, "", false);
     const toggle = document.createElement("button");
     toggle.type = "button";
     const on = locked.has(account.id);
@@ -14337,7 +14335,6 @@ $("tax-split-back").addEventListener("click", () => setSide("tax-split", false))
 if ($("gov-funds")) $("gov-funds").addEventListener("click", openFundsSplit);
 if ($("funds-split-back")) $("funds-split-back").addEventListener("click", () => setSide("funds-split", false));
 if ($("open-notes")) $("open-notes").addEventListener("click", openNotes);
-if ($("home-notes")) $("home-notes").addEventListener("click", openNotes);
 if ($("notes-back")) $("notes-back").addEventListener("click", () => setSide("notes-page", false));
 if ($("account-page-back")) $("account-page-back").addEventListener("click", () => {
   viewingAccountId = "";
@@ -14623,11 +14620,12 @@ function noteDevice(id, appName, accountId) {
   }
   const seen = loadDeviceMap(DEVICE_SEEN);
   const account = state.accounts.find((item) => item.id === accountId);
+  const loggedOut = accountId === "";
   seen[id] = {
     t: Date.now(),
     app: String(appName || seen[id]?.app || "Terminal").slice(0, 24),
-    accountId: account ? account.id : (seen[id]?.accountId || ""),
-    accountName: account ? account.name : (seen[id]?.accountName || ""),
+    accountId: loggedOut ? "" : (account ? account.id : (seen[id]?.accountId || "")),
+    accountName: loggedOut ? "" : (account ? account.name : (seen[id]?.accountName || "")),
   };
   saveDeviceMap(DEVICE_SEEN, seen);
   if ($("set-connections") && $("set-connections").classList.contains("is-open")) fillDeviceRows();
@@ -14637,7 +14635,7 @@ function startDeviceWatch() {
   if (deviceWatchOn || !cloud || !cloud.watchDevices) return;
   deviceWatchOn = true;
   cloud.watchDevices((rows) => {
-    rows.forEach((row) => noteDevice(row.id, "Terminal"));
+    rows.forEach((row) => noteDevice(row.id, "Terminal", undefined));
   });
 }
 
@@ -14687,6 +14685,19 @@ function fillDeviceRows() {
     login.className = "device-login";
     if (seen[id]?.accountName) paintPersonLine(login, personAccount(seen[id].accountId, seen[id].accountName), `Logged in as ${seen[id].accountName}`);
     else login.textContent = "Not logged in";
+    const sync = document.createElement("button");
+    sync.type = "button";
+    sync.className = "device-sync";
+    sync.textContent = "Sync";
+    sync.addEventListener("click", () => {
+      if (!state.accounts.length) {
+        lastLedgerAsk = 0;
+        askLedgerRestore();
+        toast("Asking the terminal for accounts…");
+        return;
+      }
+      runFullSync();
+    });
     const on = locked.has(id) || terminalLocked;
     const lock = document.createElement("button");
     lock.type = "button";
@@ -14703,7 +14714,7 @@ function fillDeviceRows() {
     const meta = document.createElement("div");
     meta.className = "device-meta";
     meta.append(name, status, login);
-    row.append(meta, lock, drop);
+    row.append(meta, sync, lock, drop);
     box.append(row);
   });
 }
@@ -14771,9 +14782,11 @@ function fillBlockRows() {
 function paintSettingFabs() {
   const connections = $("set-connections") && $("set-connections").classList.contains("is-open");
   const backups = $("set-backups") && $("set-backups").classList.contains("is-open");
+  const presets = $("set-presets") && $("set-presets").classList.contains("is-open");
   if ($("pair-add")) $("pair-add").hidden = !connections;
   if ($("backup-export")) $("backup-export").hidden = !backups;
   if ($("backup-import")) $("backup-import").hidden = !backups;
+  if ($("preset-add")) $("preset-add").hidden = !presets;
 }
 
 // Pairing: this phone shows a short code once, the Terminal types it, and both move to the Firebase link.
@@ -14821,7 +14834,7 @@ function bindPullSearch() {
     let startTop = 0;
     const reveal = (host) => {
       const box = host && host.querySelector(".pull-search");
-      if (box) box.hidden = false;
+      if (box) box.classList.add("is-open");
     };
     root.addEventListener("touchstart", (event) => {
       startY = event.touches[0]?.clientY || 0;
@@ -14863,12 +14876,24 @@ function photoBytes() {
   return Math.round(chars * 0.75);
 }
 
+function appStorageBytes() {
+  let chars = 0;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index) || "";
+      if (!key.startsWith("gizbit")) continue;
+      chars += key.length + String(localStorage.getItem(key) || "").length;
+    }
+  } catch { /* A blocked store still reports photo bytes. */ }
+  return Math.max(photoBytes(), chars * 2);
+}
+
 function paintPhotoStorage() {
   const line = $("photo-storage");
   if (!line) return;
-  const bytes = photoBytes();
+  const bytes = appStorageBytes();
   const text = bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  line.textContent = bytes ? `Photos use ${text}` : "Photos use 0 KB";
+  line.textContent = `Total storage used: ${bytes ? text : "0 KB"}`;
 }
 
 function recompressDataUrl(src, edge, limit) {
@@ -14924,7 +14949,7 @@ let photoAccountId = "";
 
 function askAccountPhoto(accountId) {
   const account = state.accounts.find((item) => item.id === accountId);
-  if (!account || isClosedAccount(account)) return;
+  if (!account) return;
   photoAccountId = accountId;
   $("account-photo-file")?.click();
 }
@@ -15125,15 +15150,12 @@ if ($("backups-back")) $("backups-back").addEventListener("click", () => {
   setSide("set-backups", false);
   paintSettingFabs();
 });
-if ($("backup-remind")) $("backup-remind").addEventListener("input", () => {
-  const index = Number($("backup-remind").value) || 0;
-  state.settings.backupRemind = ["1", "5", "7", "30"][index] || "5";
+if ($("backup-remind")) $("backup-remind").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-pane]");
+  if (!button) return;
+  state.settings.backupRemind = button.dataset.pane || "5";
   saveAccounts();
   paintBackupRemind();
-});
-if ($("backup-snooze")) $("backup-snooze").addEventListener("click", () => {
-  localStorage.setItem("gizbit-backup-snooze", String(Date.now() + backupRemindDays() * 86400000));
-  toast("Backup reminder snoozed");
 });
 if ($("photo-compress")) $("photo-compress").addEventListener("click", () => {
   compressOldPhotos().then((count) => {
@@ -15220,7 +15242,6 @@ bindListSearch("charge-search", "charges", renderOrderArchive);
 bindPullSearch();
 paintPhotoStorage();
 paintCasinoUndo();
-paintSyncWhen();
 if ($("pair-add")) $("pair-add").addEventListener("click", () => {
   makePairCode();
   const code = $("pair-code");
