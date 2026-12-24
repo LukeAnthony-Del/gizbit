@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.69.000";
+const VERSION = "2.70.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -303,8 +303,51 @@ function sanitize(account) {
   const birth = String(account.birth || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(birth)) clean.birth = birth;
   const photo = String(account.photo || "");
-  if (/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo) && photo.length < 48000) clean.photo = photo;
+  if (/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo) && photo.length <= 64000) clean.photo = photo;
   return clean;
+}
+
+function isClosedAccount(account) {
+  if (!account) return false;
+  return account.id === ledger?.settings?.taxAccountId || account.id === ledger?.settings?.gamingAccountId;
+}
+
+function accountInitials(account) {
+  return String(account?.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
+}
+
+function accountById(id) {
+  return (ledger?.accounts || []).find((account) => account.id === id) || null;
+}
+
+function accountByName(name) {
+  const needle = String(name || "").trim().toLowerCase();
+  if (!needle) return null;
+  return (ledger?.accounts || []).find((account) => String(account.name || "").trim().toLowerCase() === needle) || null;
+}
+
+function accountPhotoNode(account) {
+  if (!account || isClosedAccount(account)) return null;
+  if (account.photo) {
+    const img = document.createElement("img");
+    img.className = "acct-photo";
+    img.src = account.photo;
+    img.alt = "";
+    return img;
+  }
+  const badge = document.createElement("span");
+  badge.className = "acct-photo";
+  badge.textContent = accountInitials(account);
+  badge.setAttribute("aria-hidden", "true");
+  return badge;
+}
+
+function paintPersonName(node, account, text) {
+  if (!node) return;
+  node.replaceChildren();
+  const photo = accountPhotoNode(account);
+  if (photo) node.append(photo);
+  node.append(document.createTextNode(text != null ? text : (account?.name || "")));
 }
 
 function isBirthdayToday(account) {
@@ -1466,7 +1509,10 @@ function settingsOpen() {
 
 function paintHeader(name) {
   const brand = $("brand-name");
-  if (brand) brand.textContent = name || "Gizbit Terminal";
+  if (!brand) return;
+  const account = name && name !== "Gizbit Terminal" ? currentAccount() : null;
+  if (account) paintPersonName(brand, account, account.name);
+  else brand.textContent = name || "Gizbit Terminal";
 }
 
 function showLogin(keepKeyboard) {
@@ -1502,7 +1548,7 @@ function renderSettingsAccounts() {
     item.className = "account-row";
     const name = document.createElement("p");
     name.className = "who";
-    name.textContent = account.name || "Account";
+    paintPersonName(name, account, account.name || "Account");
     const type = document.createElement("p");
     type.className = "quiet";
     type.textContent = account.type || "Account";
@@ -1642,7 +1688,11 @@ function bindAccountMenu(select) {
   select.after(menu);
   function refresh() {
     const selected = [...select.options].find((option) => option.value === select.value) || select.options[0];
-    button.textContent = selected ? selected.textContent : "Choose an account";
+    const selectedAccount = (select.id === "account-pick" || select.id === "send-account") && selected?.value
+      ? accountById(selected.value)
+      : null;
+    if (selectedAccount) paintPersonName(button, selectedAccount, selected.textContent);
+    else button.textContent = selected ? selected.textContent : "Choose an account";
     list.replaceChildren();
     [...select.options].forEach((option) => {
       const item = document.createElement("button");
@@ -1658,6 +1708,8 @@ function bindAccountMenu(select) {
         const label = document.createElement("span");
         label.textContent = "Add new";
         item.append(plus, label);
+      } else if ((select.id === "account-pick" || select.id === "send-account") && option.value) {
+        paintPersonName(item, accountById(option.value), option.textContent);
       } else item.textContent = option.textContent;
       let dragged = false;
       item.addEventListener("click", () => {
@@ -1771,6 +1823,8 @@ function paintAccount() {
   pick.value = account.id;
   refreshAccountMenu(pick);
   $("welcome").replaceChildren();
+  const welcomePhoto = accountPhotoNode(account);
+  if (welcomePhoto) $("welcome").append(welcomePhoto);
   $("welcome").append(document.createTextNode(`Welcome, ${account.name}`));
   if (isBirthdayToday(account)) $("welcome").insertAdjacentHTML("beforeend", cakeMarkup());
   $("balance").textContent = `${formatAmount(account.bal)} ₲`;
@@ -1974,14 +2028,8 @@ function boardLine(account, moving) {
   const name = document.createElement("span");
   const arrow = moving ? boardArrow(account) : null;
   if (arrow) name.append(arrow);
-  const closed = account.id === ledger?.settings?.taxAccountId || account.id === ledger?.settings?.gamingAccountId;
-  if (account.photo && !closed) {
-    const img = document.createElement("img");
-    img.className = "acct-photo";
-    img.src = account.photo;
-    img.alt = "";
-    name.append(img);
-  }
+  const photo = accountPhotoNode(account);
+  if (photo) name.append(photo);
   name.append(document.createTextNode(account.name));
   if (isBirthdayToday(account)) name.insertAdjacentHTML("beforeend", cakeMarkup());
   const money = document.createElement("span");
@@ -2026,6 +2074,8 @@ function renderBoard() {
     name.className = "who";
     const arrow = boardArrow(account);
     if (arrow) name.append(arrow);
+    const photo = accountPhotoNode(account);
+    if (photo) name.append(photo);
     name.append(document.createTextNode(account.name));
     if (isBirthdayToday(account)) name.insertAdjacentHTML("beforeend", cakeMarkup());
     const money = document.createElement("p");
@@ -2167,6 +2217,13 @@ function renderHistory() {
     else if (item.note) paintSearchText(kind, incoming ? `Sold ${item.note}` : `Bought ${item.note}`, query);
     else if (item.op === "send" || item.op === "transfer") paintSearchText(kind, incoming ? `Received from ${item.name}` : `Transferred to ${item.toName || "another account"}`, query);
     else paintSearchText(kind, item.op === "withdraw" ? "Withdrawal" : "Deposit", query);
+    if (item.op === "send" || item.op === "transfer") {
+      const person = incoming
+        ? (accountById(item.accountId) || accountByName(item.name))
+        : (accountById(item.toId) || accountByName(item.toName));
+      const photo = accountPhotoNode(person);
+      if (photo) kind.prepend(photo);
+    }
     const money = document.createElement("p");
     money.className = "quiet";
     const alleged = formatAmount(item.amount);
@@ -4483,7 +4540,21 @@ function openTaxForm() {
   $("tax-msg").textContent = "";
   $("tax-biz-msg").textContent = "";
   $("tax-product-msg").textContent = "";
-  $("tax-owner").value = account.name;
+  const ownerInput = $("tax-owner") || document.querySelector(".tax-owner-row input");
+  if (ownerInput) ownerInput.value = account.name;
+  const ownerField = ownerInput && ownerInput.closest(".field");
+  if (ownerField && ownerInput) {
+    ownerField.querySelectorAll(".acct-photo").forEach((node) => node.remove());
+    let wrap = ownerField.querySelector(".tax-owner-row");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "tax-owner-row";
+      ownerInput.replaceWith(wrap);
+      wrap.append(ownerInput);
+    }
+    const photo = accountPhotoNode(account);
+    if (photo) wrap.insertBefore(photo, ownerInput);
+  }
   $("tax-session").value = filingSessionNo();
   $("tax-sheet").value = nextSheet();
   fillBusinesses("");

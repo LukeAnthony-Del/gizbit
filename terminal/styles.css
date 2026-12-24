@@ -443,6 +443,7 @@ main {
 }
 .board-rank { margin: 0; color: var(--navy); font-size: 13px; font-weight: 800; }
 .board-place .who, .board-place .bal { margin: 0; }
+.board-place .who { display: flex; align-items: center; gap: 8px; }
 .board-move { display: inline-block; width: 1em; margin-right: 4px; font-weight: 800; }
 .board-move.up { color: #1f7a3a; }
 .board-move.down { color: #c0392b; }
@@ -1921,8 +1922,22 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   color: #fff;
   font-size: 11px;
   font-weight: 800;
-  margin-right: 6px;
+  flex: none;
 }
+.who, .brand, #brand-name, #welcome, .account-menu-btn, .account-menu-item, .board-rest li span:first-child, .board-out li span:first-child, .account-row .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+#brand-name { min-width: 0; }
+#welcome { display: flex; }
+.account-menu-btn, .account-menu-item { display: flex; }
+.tax-owner-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tax-owner-row input { flex: 1; min-width: 0; }
 .search-wrap { position: relative; display: block; }
 .search-wrap input { padding-right: 40px; }
 .search-wrap input::-webkit-search-decoration,
