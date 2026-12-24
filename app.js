@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.88.001";
+const VERSION = "2.88.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2367,6 +2367,15 @@ function highlightMatch(text, query) {
   return frag;
 }
 
+function paintSearchText(node, text, query) {
+  if (!node) return;
+  node.replaceChildren();
+  const label = document.createElement("span");
+  label.className = "search-text";
+  label.append(highlightMatch(text, query));
+  node.append(label);
+}
+
 function listedPlays() {
   return plays.filter((play) => play && typeof play.id === "string");
 }
@@ -2474,22 +2483,22 @@ function exchangeCard(item) {
   const alleged = formatAmount(item.amount);
   const actual = item.applied ? formatAmount(item.applied) : "";
   if (item.op === "interest") {
-    line.textContent = `${item.name} paid ${alleged} ₲ interest to ${item.toName || "an account"}`;
+    paintSearchText(line, `${item.name} paid ${alleged} ₲ interest to ${item.toName || "an account"}`, listSearch.moves);
   } else if (item.note) {
-    line.textContent = `${item.name} bought ${item.note} for ${alleged} ₲`;
+    paintSearchText(line, `${item.name} bought ${item.note} for ${alleged} ₲`, listSearch.moves);
   } else if (isTransfer(item)) {
-    line.textContent = item.status === "pending-debt" && actual && actual !== alleged
+    paintSearchText(line, item.status === "pending-debt" && actual && actual !== alleged
       ? `${item.name} transferred ${actual} ₲ of ${alleged} ₲ to ${item.toName || "another account"}`
-      : `${item.name} transferred ${alleged} ₲ to ${item.toName || "another account"}`;
+      : `${item.name} transferred ${alleged} ₲ to ${item.toName || "another account"}`, listSearch.moves);
   } else {
     const verb = item.op === "withdraw" ? "Withdrawal" : "Deposit";
-    line.textContent = actual && actual !== alleged
+    paintSearchText(line, actual && actual !== alleged
       ? `${item.name} · ${verb} · ${alleged} ₲ · received ${actual} ₲`
-      : `${item.name} · ${verb} · ${alleged} ₲`;
+      : `${item.name} · ${verb} · ${alleged} ₲`, listSearch.moves);
   }
   const memo = document.createElement("span");
   memo.className = "log-memo";
-  memo.textContent = exchangeMemo(item);
+  paintSearchText(memo, exchangeMemo(item), listSearch.moves);
   row.append(time, line, memo);
   row.addEventListener("click", () => {
     if (showExchangeTrash) return;
@@ -2883,7 +2892,7 @@ function renderRows() {
     paintAccountName(name, account, listSearch.accounts);
     const type = document.createElement("span");
     type.className = "acct-type";
-    type.append(highlightMatch(account.type, listSearch.accounts), document.createTextNode(` · ${accountOpenedText(account)}`));
+    paintSearchText(type, `${account.type} · ${accountOpenedText(account)}`, listSearch.accounts);
     const short = document.createElement(balanceEdit ? "input" : "span");
     short.className = balanceEdit ? "bal-short bal-edit" : "bal-short";
     short.dataset.pw = account.pw || "";
@@ -3480,9 +3489,9 @@ function sessionListing(item) {
   const copy = document.createElement("span");
   copy.className = "session-copy";
   const name = document.createElement("strong");
-  name.textContent = item.live
+  paintSearchText(name, item.live
     ? `Session ${sessionNumber(item.id)} (Active)`
-    : `Session ${sessionNumber(item.id)}`;
+    : `Session ${sessionNumber(item.id)}`, listSearch.sessions);
   const when = document.createElement("span");
   when.className = "session-when-line";
   when.textContent = sessionStartedLine(item.started);
@@ -5788,9 +5797,9 @@ function renderAssetsArchive() {
     open.type = "button";
     open.className = item.claimed ? "spend-row" : "spend-row is-unclaimed";
     const who = document.createElement("span");
-    who.textContent = item.name || "Asset";
+    paintSearchText(who, item.name || "Asset", listSearch.assets);
     const when = document.createElement("span");
-    when.textContent = item.claimed ? `Claimed · ${item.owner || ""}` : "Unclaimed";
+    paintSearchText(when, item.claimed ? `Claimed · ${item.owner || ""}` : "Unclaimed", listSearch.assets);
     const money = document.createElement("strong");
     money.textContent = `${formatAmount(item.claimed ? (item.paid || item.price) : item.price)} ₲`;
     open.append(who, when, money);
@@ -9648,9 +9657,9 @@ function renderOrderArchive() {
     open.type = "button";
     open.className = "spend-row";
     const who = document.createElement("span");
-    who.textContent = item.accountName;
+    paintSearchText(who, item.accountName, listSearch.charges);
     const when = document.createElement("span");
-    when.textContent = `${item.charges.map((row) => row.name).join(", ")} · ${sessionDateLong(item.ts || Date.now())}`;
+    paintSearchText(when, `${item.charges.map((row) => row.name).join(", ")} · ${sessionDateLong(item.ts || Date.now())}`, listSearch.charges);
     const money = document.createElement("strong");
     money.textContent = `${formatAmount(item.fine)} ₲`;
     open.append(who, when, money);
@@ -10055,7 +10064,7 @@ function renderGovernment() {
     grid.className = "tax-card";
     const business = document.createElement("strong");
     business.className = "biz";
-    business.textContent = item.business || "Tax return";
+    paintSearchText(business, item.business || "Tax return", listSearch.taxes);
     if (item.status === "review") {
       const lock = document.createElement("span");
       lock.className = "tax-lock";
@@ -10068,7 +10077,7 @@ function renderGovernment() {
     when.textContent = sessionDateLong(item.ts || Date.now());
     const who = document.createElement("span");
     who.className = "who";
-    who.textContent = casinoOwnerName(item);
+    paintSearchText(who, casinoOwnerName(item), listSearch.taxes);
     const money = document.createElement("span");
     money.className = "sum";
     money.textContent = `${formatAmount(totals.invoice)} ₲`;
@@ -10108,7 +10117,7 @@ function renderGovernment() {
     grid.className = "tax-card";
     const business = document.createElement("strong");
     business.className = "biz";
-    business.textContent = `${casino ? casino.name : "Casino"} (${item.name})`;
+    paintSearchText(business, `${casino ? casino.name : "Casino"} (${item.name})`, listSearch.taxes);
     const when = document.createElement("span");
     when.className = "when";
     when.textContent = sessionDateLong(item.ts || Date.now());
@@ -11838,7 +11847,7 @@ function resortPlayRow(play) {
   open.type = "button";
   open.className = play.status === "review" ? "log-row resort-row is-wait" : "log-row resort-row";
   const who = document.createElement("span");
-  who.textContent = play.name;
+  paintSearchText(who, play.name, listSearch.casino);
   const when = document.createElement("span");
   when.textContent = sessionDateLong(play.ts || Date.now());
   const money = document.createElement("strong");
@@ -12034,7 +12043,7 @@ function renderRequests() {
     time.dateTime = new Date(item.ts).toISOString();
     time.textContent = formatWhen(item.ts);
     const line = document.createElement("span");
-    line.textContent = `${item.name} wants to own ${item.assetName}`;
+    paintSearchText(line, `${item.name} wants to own ${item.assetName}`, listSearch.moves);
     li.append(time, line);
     li.addEventListener("click", () => openAssetBuy(item.id));
     list.append(li);
@@ -12047,9 +12056,9 @@ function renderRequests() {
     time.textContent = formatWhen(item.ts);
     const verb = isTransfer(item) ? "Transfer" : item.op === "withdraw" ? "Withdrawal" : "Deposit";
     const line = document.createElement("span");
-    line.textContent = isTransfer(item) && item.toName
+    paintSearchText(line, isTransfer(item) && item.toName
       ? `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲ to ${item.toName}`
-      : `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲`;
+      : `${item.name} · ${verb} · ${formatAmount(item.amount)} ₲`, listSearch.moves);
     li.append(time, line);
     if (item.status === "denied") {
       const tag = document.createElement("span");

@@ -1922,6 +1922,14 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   font-weight: 800;
   margin-right: 6px;
 }
+.search-text { display: inline; color: inherit; font: inherit; }
+.search-hit {
+  background: #ffe08a;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
+}
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #12181f;
@@ -1941,6 +1949,7 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   .empty-card, .attend-status, .activity-filters button { background: #243140; color: #d5e4f2; }
   .activity-filters button.is-on { background: #1f4d76; color: #fff; }
   .btn.ghost { background: #243140; color: #d5e4f2; }
+  .search-hit { background: #8a6d1f; color: #fff6d8; }
   .offline-banner { background: #3d2424; color: #f0c2c2; }
   .account-menu-btn, .account-menu-list { background: #1b242e; color: var(--ink); border-color: var(--line); }
   .account-menu-item { color: var(--ink); }

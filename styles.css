@@ -3167,7 +3167,7 @@ body.gov-theme #tax-split .side-back { color: #fff; }
   text-align: left;
 }
 .tax-fold-main strong { font-size: 16px; }
-.tax-fold-main span { color: #c8c8c8; font-size: 13px; font-weight: 700; }
+.tax-fold-main span:not(.search-text) { color: #c8c8c8; font-size: 13px; font-weight: 700; }
 .tax-pen {
   flex: none;
   width: 36px;
@@ -3661,7 +3661,7 @@ body.theme-fading .app::after {
   background: var(--card);
   color: var(--ink);
 }
-.acct-name-text { display: inline; }
+.acct-name-text, .search-text { display: inline; color: inherit; font: inherit; }
 .search-hit {
   background: #ffe08a;
   color: inherit;

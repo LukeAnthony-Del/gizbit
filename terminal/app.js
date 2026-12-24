@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.68.003";
+const VERSION = "2.68.004";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2087,6 +2087,44 @@ function exchangeStatus(item) {
   return "Done";
 }
 
+function highlightMatch(text, query) {
+  const raw = String(text || "");
+  const needle = String(query || "").trim();
+  const frag = document.createDocumentFragment();
+  if (!needle) {
+    frag.append(document.createTextNode(raw));
+    return frag;
+  }
+  const lower = raw.toLowerCase();
+  const find = needle.toLowerCase();
+  let start = 0;
+  let index = lower.indexOf(find);
+  if (index < 0) {
+    frag.append(document.createTextNode(raw));
+    return frag;
+  }
+  while (index >= 0) {
+    if (index > start) frag.append(document.createTextNode(raw.slice(start, index)));
+    const mark = document.createElement("mark");
+    mark.className = "search-hit";
+    mark.textContent = raw.slice(index, index + needle.length);
+    frag.append(mark);
+    start = index + needle.length;
+    index = lower.indexOf(find, start);
+  }
+  if (start < raw.length) frag.append(document.createTextNode(raw.slice(start)));
+  return frag;
+}
+
+function paintSearchText(node, text, query) {
+  if (!node) return;
+  node.replaceChildren();
+  const label = document.createElement("span");
+  label.className = "search-text";
+  label.append(highlightMatch(text, query));
+  node.append(label);
+}
+
 function renderHistory() {
   const list = $("history");
   const empty = $("activity-empty");
@@ -2100,13 +2138,14 @@ function renderHistory() {
   const networkRows = (ledger?.requests || []).filter(forAccount);
   const pendingRows = pendingLocalRequests.filter((item) => forAccount(item) && !networkRows.some((row) => row.id === item.id));
   // Network list is the record; pending overlays are wait-state only until Network confirms.
-  const query = ($("activity-search")?.value || "").trim().toLowerCase();
+  const query = ($("activity-search")?.value || "").trim();
+  const needle = query.toLowerCase();
   const filter = document.querySelector("#activity-filters button.is-on")?.dataset.filter || "all";
   const items = pendingRows.concat(networkRows).filter((item) => {
     const kind = item.op === "send" || item.op === "transfer" ? "transfer" : item.op;
     if (filter !== "all" && kind !== filter) return false;
     const hay = `${item.name || ""} ${item.toName || ""} ${item.note || ""} ${item.op || ""}`.toLowerCase();
-    return !query || hay.includes(query);
+    return !needle || hay.includes(needle);
   }).slice(0, 40);
   list.replaceChildren();
   if (empty) empty.hidden = items.length > 0;
@@ -2124,10 +2163,10 @@ function renderHistory() {
     const ownSign = !incoming;
     const kind = document.createElement("p");
     kind.className = "who";
-    if (item.op === "interest") kind.textContent = "Interest";
-    else if (item.note) kind.textContent = incoming ? `Sold ${item.note}` : `Bought ${item.note}`;
-    else if (item.op === "send" || item.op === "transfer") kind.textContent = incoming ? `Received from ${item.name}` : `Transferred to ${item.toName || "another account"}`;
-    else kind.textContent = item.op === "withdraw" ? "Withdrawal" : "Deposit";
+    if (item.op === "interest") paintSearchText(kind, "Interest", query);
+    else if (item.note) paintSearchText(kind, incoming ? `Sold ${item.note}` : `Bought ${item.note}`, query);
+    else if (item.op === "send" || item.op === "transfer") paintSearchText(kind, incoming ? `Received from ${item.name}` : `Transferred to ${item.toName || "another account"}`, query);
+    else paintSearchText(kind, item.op === "withdraw" ? "Withdrawal" : "Deposit", query);
     const money = document.createElement("p");
     money.className = "quiet";
     const alleged = formatAmount(item.amount);
@@ -2142,7 +2181,7 @@ function renderHistory() {
     if (memoText && memoText !== kind.textContent) {
       const memo = document.createElement("p");
       memo.className = "memo";
-      memo.textContent = memoText;
+      paintSearchText(memo, memoText, query);
       main.append(memo);
     }
     row.append(main);
