@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.89.000";
+const VERSION = "2.90.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -510,6 +510,7 @@ let attendReasons = new Map();
 let viewingSession = "";
 let terminalLocked = localStorage.getItem(TERM_LOCK) === "1";
 let taxPane = "income";
+let taxSource = "all";
 let taxSheetId = "";
 let taxEditing = false;
 let taxReviewStep = 0;
@@ -2025,20 +2026,21 @@ function openSessionExchanges() {
   paintSessionExchangeReturn();
   paintAccountExchangeReturn();
   renderActivity();
-  const heads = [...document.querySelectorAll("#activity .day-group")];
-  const match = heads.find((node) => node.querySelector(".day-head span")?.textContent === dayLabel(record.started));
+  const match = document.querySelector(`#activity .day-group[data-day="${key}"]`);
   if (match) match.scrollIntoView({ block: "start" });
 }
 
 function paintSessionExchangeReturn() {
-  const back = $("session-exchanges-back");
   const date = $("session-exchanges-date");
-  const record = sessionExchangeReturn ? sessionById(sessionExchangeReturn) : null;
-  if (back) back.hidden = !record;
-  if (date) {
-    date.hidden = !record;
-    date.textContent = record ? dayLabel(record.started) : "";
-  }
+  if (date) date.hidden = true;
+}
+
+function returnToSessionFromExchanges() {
+  const id = sessionExchangeReturn;
+  sessionExchangeReturn = "";
+  paintSessionExchangeReturn();
+  renderActivity();
+  if (id) openSessionView(id);
 }
 
 function paintAccountExchangeReturn() {
@@ -2060,6 +2062,7 @@ function openAccountTransfers() {
     listSearch.moves = account.name;
     const box = input.closest(".pull-search");
     if (box) box.hidden = false;
+    paintSearchClear(input);
   }
   paintSessionExchangeReturn();
   paintAccountExchangeReturn();
@@ -2319,6 +2322,13 @@ const closedDays = new Set();
 const openedDays = new Map();
 const closedCasinoDays = new Set();
 const openedCasinoDays = new Map();
+const listFolds = {
+  taxes: { closed: new Set(), opened: new Map() },
+  gaming: { closed: new Set(), opened: new Map() },
+  assets: { closed: new Set(), opened: new Map() },
+  spends: { closed: new Set(), opened: new Map() },
+  orders: { closed: new Set(), opened: new Map() },
+};
 const listSearch = { accounts: "", sessions: "", moves: "", casino: "", taxes: "", assets: "", charges: "" };
 let sessionExchangeReturn = "";
 let accountExchangeReturn = "";
@@ -2331,6 +2341,12 @@ function loadDayFolds() {
     Object.entries(saved.opened || {}).forEach(([key, ts]) => openedDays.set(key, Number(ts) || 0));
     (saved.closedCasino || []).forEach((key) => closedCasinoDays.add(key));
     Object.entries(saved.openedCasino || {}).forEach(([key, ts]) => openedCasinoDays.set(key, Number(ts) || 0));
+    Object.entries(saved.lists || {}).forEach(([name, pack]) => {
+      const store = listFolds[name];
+      if (!store || !pack) return;
+      (pack.closed || []).forEach((key) => store.closed.add(key));
+      Object.entries(pack.opened || {}).forEach(([key, ts]) => store.opened.set(key, Number(ts) || 0));
+    });
   } catch {
     /* A bad fold record just starts the days shut again. */
   }
@@ -2341,11 +2357,18 @@ function saveDayFolds() {
   openedDays.forEach((ts, key) => { opened[key] = ts; });
   const openedCasino = {};
   openedCasinoDays.forEach((ts, key) => { openedCasino[key] = ts; });
+  const lists = {};
+  Object.entries(listFolds).forEach(([name, store]) => {
+    const openedList = {};
+    store.opened.forEach((ts, key) => { openedList[key] = ts; });
+    lists[name] = { closed: [...store.closed], opened: openedList };
+  });
   localStorage.setItem(DAY_FOLD_KEY, JSON.stringify({
     closed: [...closedDays],
     opened,
     closedCasino: [...closedCasinoDays],
     openedCasino,
+    lists,
   }));
 }
 
@@ -2372,6 +2395,63 @@ function dayStartsShut(ts, key, shutSet, openSet) {
   if (shutSet.has(key)) return true;
   const today = dayKey(Date.now());
   return key !== today && key !== yesterdayKey();
+}
+
+function groupByDay(items, stamp) {
+  const groups = [];
+  items.forEach((item) => {
+    const ts = Number(stamp(item)) || Date.now();
+    const key = dayKey(ts);
+    let group = groups.find((entry) => entry.key === key);
+    if (!group) {
+      group = { key, ts, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  });
+  return groups;
+}
+
+function makeDayGroup(group, store, fill, tag) {
+  const body = document.createElement(tag === "li" ? "ul" : "div");
+  body.className = "day-body";
+  fill(body, group.items);
+  const fold = document.createElement("div");
+  fold.className = "day-fold";
+  fold.append(body);
+  const block = document.createElement(tag === "li" ? "li" : "div");
+  block.className = "day-group";
+  block.dataset.day = group.key;
+  if (dayStartsShut(group.ts, group.key, store.closed, store.opened)) block.classList.add("is-shut");
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "day-head";
+  const label = document.createElement("span");
+  label.textContent = dayLabel(group.ts);
+  toggle.append(label);
+  toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+  toggle.addEventListener("click", () => {
+    block.classList.toggle("is-shut");
+    if (block.classList.contains("is-shut")) {
+      store.closed.add(group.key);
+      store.opened.delete(group.key);
+    } else {
+      store.closed.delete(group.key);
+      store.opened.set(group.key, Date.now());
+    }
+    saveDayFolds();
+  });
+  block.append(toggle, fold);
+  return block;
+}
+
+function paintSearchClear(input) {
+  const box = input && input.closest(".pull-search");
+  if (!box) return;
+  const clear = box.querySelector(".search-clear");
+  const armed = document.activeElement === input || Boolean(String(input.value || "").length);
+  if (clear) clear.hidden = !armed;
+  box.classList.toggle("is-armed", armed);
 }
 
 function searchMatch(text, query) {
@@ -2481,6 +2561,8 @@ function pullSearchHasQuery(box) {
 function hideIdlePullSearches() {
   document.querySelectorAll(".pull-search").forEach((box) => {
     box.hidden = !pullSearchHasQuery(box);
+    const input = box.querySelector("input");
+    if (input) paintSearchClear(input);
   });
 }
 
@@ -2488,6 +2570,7 @@ function dayLabel(ts) {
   const date = new Date(ts);
   const now = new Date();
   if (date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) return "Today";
+  if (dayKey(ts) === yesterdayKey()) return "Yesterday";
   const day = date.getDate();
   const teen = day % 100;
   const suffix = teen >= 11 && teen <= 13 ? "th" : ["th", "st", "nd", "rd"][day % 10] || "th";
@@ -2734,6 +2817,11 @@ function renderActivity() {
     }
     group.items.push(item);
   });
+  const sessionRecord = sessionExchangeReturn ? sessionById(sessionExchangeReturn) : null;
+  if (sessionRecord) {
+    const key = dayKey(sessionRecord.started);
+    if (!groups.find((entry) => entry.key === key)) groups.unshift({ key, ts: sessionRecord.started, items: [] });
+  }
   groups.forEach((group) => {
     const body = document.createElement("ul");
     body.className = "day-body";
@@ -2743,6 +2831,15 @@ function renderActivity() {
     fold.append(body);
     const block = document.createElement("li");
     block.className = "day-group";
+    block.dataset.day = group.key;
+    if (sessionRecord && dayKey(sessionRecord.started) === group.key) {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "session-exchanges-back";
+      back.textContent = "Back to session";
+      back.addEventListener("click", returnToSessionFromExchanges);
+      block.append(back);
+    }
     if (dayStartsShut(group.ts, group.key, closedDays, openedDays)) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
@@ -2771,7 +2868,7 @@ function renderActivity() {
     : exchangePane === "cash"
       ? "Reviewed withdrawals and deposits show up here."
       : "Reviewed exchanges and transfers show up here.";
-  empty.hidden = done.length > 0;
+  empty.hidden = done.length > 0 || Boolean(sessionRecord);
 }
 
 function bindReveal(row, openRight, openLeft) {
@@ -4908,11 +5005,16 @@ function showTab(name) {
   const add = $("add-account");
   if (add) add.hidden = tab !== "balances";
   setGovTheme(tab === "government");
+  if (tab !== "moves") {
+    sessionExchangeReturn = "";
+    accountExchangeReturn = "";
+  }
   if (tab === "moves") {
     markDebtsSeen();
     paintExchangeSwitch();
     paintSessionExchangeReturn();
     paintAccountExchangeReturn();
+    renderActivity();
   }
   if (tab === "settings") paintLastBackup();
   paintFabs();
@@ -5821,38 +5923,47 @@ function renderAssetsArchive() {
     if (assetPane === "claimed" && !item.claimed) return false;
     if (assetPane === "unclaimed" && item.claimed) return false;
     return searchMatch(`${item.name} ${item.note || ""} ${item.owner || ""}`, listSearch.assets);
-  });
+  }).sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   empty.hidden = shown.length > 0;
   empty.textContent = assetPane === "claimed" ? "No claimed assets yet." : assetPane === "unclaimed" ? "No unclaimed assets." : "No assets listed yet.";
-  shown.forEach((item) => {
-    const swipe = document.createElement("div");
-    swipe.className = "swipe tax-swipe";
-    const actions = document.createElement("div");
-    actions.className = "swipe-actions one";
-    const trash = document.createElement("button");
-    trash.type = "button";
-    trash.className = "swipe-trash";
-    trash.setAttribute("aria-label", `Delete ${item.name || "asset"}`);
-    trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-    trash.addEventListener("click", () => deleteAsset(item.id));
-    actions.append(trash);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = item.claimed ? "spend-row" : "spend-row is-unclaimed";
-    const who = document.createElement("span");
-    paintSearchText(who, item.name || "Asset", listSearch.assets);
-    const when = document.createElement("span");
-    paintSearchText(when, item.claimed ? `Claimed · ${item.owner || ""}` : "Unclaimed", listSearch.assets);
-    const money = document.createElement("strong");
-    money.textContent = `${formatAmount(item.claimed ? (item.paid || item.price) : item.price)} ₲`;
-    open.append(who, when, money);
-    open.addEventListener("click", () => {
-      if (assetBin) return;
-      openAssetDetail(item.id);
-    });
-    swipe.append(actions, open);
-    list.append(swipe);
+  const assetDays = groupByDay(shown, (item) => item.ts || item.soldAt || Date.now());
+  assetDays.forEach((group) => {
+    list.append(makeDayGroup(group, listFolds.assets, (body, items) => {
+      items.forEach((item) => {
+        body.append(assetArchiveRow(item));
+      });
+    }));
   });
+}
+
+function assetArchiveRow(item) {
+  const swipe = document.createElement("div");
+  swipe.className = "swipe tax-swipe";
+  const actions = document.createElement("div");
+  actions.className = "swipe-actions one";
+  const trash = document.createElement("button");
+  trash.type = "button";
+  trash.className = "swipe-trash";
+  trash.setAttribute("aria-label", `Delete ${item.name || "asset"}`);
+  trash.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  trash.addEventListener("click", () => deleteAsset(item.id));
+  actions.append(trash);
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = item.claimed ? "spend-row" : "spend-row is-unclaimed";
+  const who = document.createElement("span");
+  paintSearchText(who, item.name || "Asset", listSearch.assets);
+  const when = document.createElement("span");
+  paintSearchText(when, item.claimed ? `Claimed · ${item.owner || ""}` : "Unclaimed", listSearch.assets);
+  const money = document.createElement("strong");
+  money.textContent = `${formatAmount(item.claimed ? (item.paid || item.price) : item.price)} ₲`;
+  open.append(who, when, money);
+  open.addEventListener("click", () => {
+    if (assetBin) return;
+    openAssetDetail(item.id);
+  });
+  swipe.append(actions, open);
+  return swipe;
 }
 
 function openAssetDetail(id) {
@@ -6538,7 +6649,9 @@ function renderSpendArchive() {
   let ordered = spends.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   if (spendPane !== "all") ordered = ordered.filter((item) => spendCategoryName(item) === spendPane);
   empty.hidden = ordered.length > 0;
-  ordered.forEach((item) => {
+  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group) => {
+    list.append(makeDayGroup(group, listFolds.spends, (body, items) => {
+      items.forEach((item) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
     const actions = document.createElement("div");
@@ -6565,7 +6678,9 @@ function renderSpendArchive() {
       openSpend(item.id);
     });
     swipe.append(actions, open);
-    list.append(swipe);
+    body.append(swipe);
+      });
+    }));
   });
 }
 
@@ -9684,7 +9799,9 @@ function renderOrderArchive() {
   list.replaceChildren();
   const ordered = orders.slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0)).filter((item) => searchMatch(`${item.accountName} ${(item.charges || []).map((row) => row.name).join(" ")}`, listSearch.charges));
   empty.hidden = ordered.length > 0;
-  ordered.forEach((item) => {
+  groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group) => {
+    list.append(makeDayGroup(group, listFolds.orders, (body, items) => {
+      items.forEach((item) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
     const actions = document.createElement("div");
@@ -9711,7 +9828,9 @@ function renderOrderArchive() {
       openOrder(item.id);
     });
     swipe.append(actions, open);
-    list.append(swipe);
+    body.append(swipe);
+      });
+    }));
   });
 }
 
@@ -10073,8 +10192,28 @@ function renderGovernment() {
   const gamingTab = $("tax-tab-gaming");
   if (incomeTab) incomeTab.setAttribute("aria-selected", taxPane === "income" ? "true" : "false");
   if (gamingTab) gamingTab.setAttribute("aria-selected", taxPane === "gaming" ? "true" : "false");
+  const sourceBox = $("tax-source");
+  if (sourceBox) {
+    sourceBox.hidden = taxPane !== "income";
+    sourceBox.dataset.pane = taxSource;
+    sourceBox.querySelectorAll("button").forEach((button) => {
+      button.setAttribute("aria-selected", button.dataset.pane === taxSource ? "true" : "false");
+    });
+  }
+  const incomeTaxes = taxes.filter((item) => {
+    if (taxSource === "manual" && isCasinoFiledTax(item)) return false;
+    if (taxSource === "auto" && !isCasinoFiledTax(item)) return false;
+    return searchMatch(`${item.business} ${casinoOwnerName(item)} ${item.owner || ""} ${item.sheet || ""}`, listSearch.taxes);
+  }).sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
   if (list) list.hidden = taxPane !== "income";
-  if (empty) empty.hidden = taxPane !== "income" || taxes.length > 0;
+  if (empty) {
+    empty.hidden = taxPane !== "income" || incomeTaxes.length > 0;
+    empty.textContent = taxSource === "manual"
+      ? "No terminal tax returns yet."
+      : taxSource === "auto"
+        ? "No automatic casino tax returns yet."
+        : "Tax returns filed from a terminal show up here.";
+  }
   if (gamingList) gamingList.hidden = taxPane !== "gaming";
   if (gamingEmpty) gamingEmpty.hidden = taxPane !== "gaming" || listedPlays().some((item) => item.status === "out" && BigInt(item.tax || "0") > 0n);
   if (!list) return;
@@ -10083,7 +10222,9 @@ function renderGovernment() {
   const taxBinBtn = $("tax-bin");
   if (taxBinBtn) taxBinBtn.classList.toggle("is-on", taxBin);
   list.replaceChildren();
-  taxes.filter((item) => searchMatch(`${item.business} ${casinoOwnerName(item)} ${item.owner || ""} ${item.sheet || ""}`, listSearch.taxes)).forEach((item) => {
+  groupByDay(incomeTaxes, (item) => item.ts || Date.now()).forEach((group) => {
+    list.append(makeDayGroup(group, listFolds.taxes, (body, items) => {
+      items.forEach((item) => {
     const totals = item.totals || { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0", invoice: "0" };
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
@@ -10133,13 +10274,19 @@ function renderGovernment() {
     bar.append(main);
     card.append(bar);
     swipe.append(actions, card);
-    list.append(swipe);
+    body.append(swipe);
+      });
+    }));
   });
   if (taxSheetId && !taxEditing && !taxReviewStep) fillTaxSheet();
   if (!gamingList) return;
   gamingList.replaceChildren();
   const casino = state.accounts.find((account) => account.id === state.settings.gamingAccountId);
-  listedPlays().filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n).forEach((item) => {
+  const gamingTaxes = listedPlays().filter((item) => item.status === "out" && BigInt(item.tax || "0") > 0n)
+    .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  groupByDay(gamingTaxes, (item) => item.ts || Date.now()).forEach((group) => {
+    gamingList.append(makeDayGroup(group, listFolds.gaming, (body, items) => {
+      items.forEach((item) => {
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
     const actions = document.createElement("div");
@@ -10176,7 +10323,9 @@ function renderGovernment() {
     });
     card.append(main);
     swipe.append(actions, card);
-    gamingList.append(swipe);
+    body.append(swipe);
+      });
+    }));
   });
   // Tax reviews are handled on this tab, so the red dot has to follow the list.
   paintTabBadges();
@@ -14178,6 +14327,12 @@ if ($("tax-tab-gaming")) $("tax-tab-gaming").addEventListener("click", () => {
   taxPane = "gaming";
   renderGovernment();
 });
+if ($("tax-source")) $("tax-source").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-pane]");
+  if (!button) return;
+  taxSource = button.dataset.pane || "all";
+  renderGovernment();
+});
 if ($("dealer-pick-close")) $("dealer-pick-close").addEventListener("click", () => {
   $("dealer-pick").hidden = true;
 });
@@ -14573,11 +14728,30 @@ function bindListSearch(id, key, paint) {
     listSearch[key] = input.value || "";
     paint();
   };
-  input.addEventListener("input", apply);
+  input.addEventListener("input", () => {
+    apply();
+    paintSearchClear(input);
+  });
   input.addEventListener("search", () => {
     apply();
+    paintSearchClear(input);
     if (!input.value) input.blur();
   });
+  input.addEventListener("focus", () => paintSearchClear(input));
+  input.addEventListener("blur", () => {
+    window.setTimeout(() => paintSearchClear(input), 0);
+  });
+  const clear = input.closest(".pull-search")?.querySelector(".search-clear");
+  if (clear) {
+    clear.addEventListener("mousedown", (event) => event.preventDefault());
+    clear.addEventListener("click", () => {
+      input.value = "";
+      apply();
+      paintSearchClear(input);
+      input.focus();
+    });
+  }
+  paintSearchClear(input);
 }
 
 function bindPullSearch() {
@@ -14909,12 +15083,6 @@ if ($("photo-compress")) $("photo-compress").addEventListener("click", () => {
   }).catch(() => toast("Could not compress the photos"));
 });
 if ($("casino-undo")) $("casino-undo").addEventListener("click", undoCasinoCashOut);
-if ($("session-exchanges-back")) $("session-exchanges-back").addEventListener("click", () => {
-  const id = sessionExchangeReturn;
-  sessionExchangeReturn = "";
-  paintSessionExchangeReturn();
-  if (id) openSessionView(id);
-});
 if ($("account-exchanges-back")) $("account-exchanges-back").addEventListener("click", returnToAccountFromExchanges);
 if ($("account-view-transfers")) $("account-view-transfers").addEventListener("click", openAccountTransfers);
 if ($("photo-zoom-close")) $("photo-zoom-close").addEventListener("click", () => { $("photo-zoom").hidden = true; });

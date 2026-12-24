@@ -1092,10 +1092,11 @@ body.standalone .hint { display: none; }
   padding: 14px 12px;
   min-height: 64px;
   font-size: 20px;
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 16px;
   margin: 0 0 10px;
+  color: var(--ink);
 }
 #session-attend .attend-cols {
   font-size: 14px;
@@ -2246,7 +2247,7 @@ body.gov-theme .gov-detail td,
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--card);
   font-weight: 700;
   font-size: 14px;
   text-align: left;
@@ -2258,7 +2259,7 @@ body.gov-theme .gov-detail td,
 .pl-mark { margin-right: 6px; font-weight: 800; }
 .session-extremes { margin: 8px 0 0; color: var(--muted); font-size: 14px; font-weight: 700; white-space: pre-line; }
 .session-stats { width: 100%; border-collapse: collapse; margin: 0 0 10px; }
-.session-stats td { border: 1px solid #d5dde6; padding: 8px 10px; color: var(--navy); font-weight: 800; }
+.session-stats td { border: 1px solid var(--line); padding: 8px 10px; color: var(--ink); font-weight: 800; }
 .session-stats td:last-child { text-align: right; }
 .session-rule { height: 0; margin: 0 0 12px; border: 0; border-top: 1px solid #c5d0db; }
 .session-icon { width: 42px; height: 42px; display: grid; place-items: center; color: var(--navy); background: #e7eef5; border-radius: 12px; flex: none; }
@@ -3662,6 +3663,26 @@ body.theme-fading .app::after {
   background: var(--card);
   color: var(--ink);
 }
+.pull-search.is-armed input { padding-right: 64px; }
+.search-clear {
+  position: absolute;
+  right: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.search-clear[hidden] { display: none !important; }
 .pull-search input::-webkit-search-decoration,
 .pull-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .search-icon {
@@ -3738,6 +3759,12 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   padding: 0;
   text-align: left;
 }
+.day-group .session-exchanges-back {
+  color: #2a6fdb;
+  margin: 10px 2px 0;
+}
+.tax-source { margin-top: -4px; }
+.tax-files .day-group { display: grid; gap: 8px; }
 .session-exchanges-back[hidden] { display: none !important; }
 .session-exchanges-date { margin: 0; color: #d5e2ee; font-size: 13px; font-weight: 700; }
 .session-exchanges-date[hidden] { display: none !important; }
@@ -3847,4 +3874,6 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   .picker-detail { color: var(--muted); }
   .picker-btn::after { border-right-color: #d5e4f2; border-bottom-color: #d5e4f2; }
   .account-photo-edit { background: #243140; color: #d5e4f2; }
+  .attend-panel, #session-attend .attend-row, .attend-row { background: var(--card); color: var(--ink); }
+  .day-group .session-exchanges-back { color: #9ec1e6; }
 }

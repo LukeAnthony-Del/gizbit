@@ -49,6 +49,7 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search accounts</span>
             <input id="account-search" type="search" placeholder="Search accounts" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <div id="bank-capacity" class="acct bank-capacity">
@@ -80,6 +81,7 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search sessions</span>
             <input id="session-search" type="search" placeholder="Search sessions" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <table class="session-stats">
@@ -96,7 +98,6 @@
 
         <section id="moves" class="page" role="tabpanel" hidden>
           <div class="page-head">
-            <button type="button" id="session-exchanges-back" class="session-exchanges-back" hidden>Back to session</button>
             <button type="button" id="account-exchanges-back" class="session-exchanges-back" hidden>Back to account</button>
             <h1>Registered Exchanges</h1>
             <p id="session-exchanges-date" class="session-exchanges-date" hidden></p>
@@ -112,6 +113,7 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search exchanges</span>
             <input id="exchange-search" type="search" placeholder="Search exchanges" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <div id="exchange-switch" class="exchange-switch" role="tablist" aria-label="Exchange type" data-pane="all">
@@ -204,6 +206,7 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search casino players</span>
             <input id="casino-search" type="search" placeholder="Search players" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <p class="resort-kicker">Total profit</p>
@@ -666,12 +669,19 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search tax returns</span>
             <input id="tax-search" type="search" placeholder="Search tax returns" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <div id="tax-switch" class="tax-switch" role="tablist" aria-label="Tax return type">
             <span class="tax-switch-pill" aria-hidden="true"></span>
             <button type="button" id="tax-tab-income" role="tab" aria-selected="true">Income tax</button>
             <button type="button" id="tax-tab-gaming" role="tab" aria-selected="false">Tax on gaming profits</button>
+          </div>
+          <div id="tax-source" class="asset-switch tax-source" role="tablist" aria-label="Tax return source" data-pane="all">
+            <span class="asset-switch-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-pane="all" aria-selected="true">All</button>
+            <button type="button" role="tab" data-pane="manual" aria-selected="false">Manual</button>
+            <button type="button" role="tab" data-pane="auto" aria-selected="false">Auto</button>
           </div>
           <p id="gov-empty" class="empty">Tax returns filed from a terminal show up here.</p>
           <div id="gov-list" class="tax-files"></div>
@@ -723,6 +733,7 @@
           <label class="pull-search" hidden>
             <span class="sr-only">Search assets</span>
             <input id="asset-search" type="search" placeholder="Search assets" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
           <div id="asset-switch" class="asset-switch" role="tablist" aria-label="Asset status" data-pane="all">
@@ -1023,6 +1034,7 @@
         <label class="pull-search" hidden>
           <span class="sr-only">Search charges</span>
           <input id="charge-search" type="search" placeholder="Search charges" autocomplete="off" />
+          <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
           <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
         </label>
         <p id="order-archive-empty" class="empty">No judicial orders yet.</p>
