@@ -1,37 +1,37 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "177";
+const SHELL = "178";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
-  "index.html",
-  "styles.css",
-  "app.js",
-  "link.js",
-  "vendor/firebase-app-compat.js",
-  "vendor/firebase-auth-compat.js",
-  "vendor/firebase-database-compat.js",
-  "manifest.json",
-  "icon-192.png",
-  "icon-512.png",
-  "apple-touch-icon.png",
-  "sign-pen.png",
-  "mark-in.png",
-  "mark-out.png",
-  "fonts/outfit-latin.woff2",
-  "success.mp3",
-  "ringtone.mp3",
-  "cash-in.mp3",
-  "tax-stamp.mp3",
-  "vault-lock.mp3",
-  "session-bell.mp3",
-  "low-balance.mp3",
-  "tab-sessions.png",
-  "tab-documents.png",
-  "casino-tab.png",
-  "gov-funds.png",
-  "gov-tax.png",
-  "gov-safe.png",
-  "gov-law.png",
+  "network.html",
+  "network.css",
+  "network.js",
+  "network-link.js",
+  "vendor/network-firebase-app-compat.js",
+  "vendor/network-firebase-auth-compat.js",
+  "vendor/network-firebase-database-compat.js",
+  "network-manifest.json",
+  "network-icon-192.png",
+  "network-icon-512.png",
+  "network-apple-touch-icon.png",
+  "network-sign-pen.png",
+  "network-mark-in.png",
+  "network-mark-out.png",
+  "fonts/network-outfit-latin.woff2",
+  "network-success.mp3",
+  "network-ringtone.mp3",
+  "network-cash-in.mp3",
+  "network-tax-stamp.mp3",
+  "network-vault-lock.mp3",
+  "network-session-bell.mp3",
+  "network-low-balance.mp3",
+  "network-tab-sessions.png",
+  "network-tab-documents.png",
+  "network-casino-tab.png",
+  "network-gov-funds.png",
+  "network-gov-tax.png",
+  "network-gov-safe.png",
+  "network-gov-law.png",
 ];
 
 async function precache() {
@@ -141,7 +141,7 @@ self.addEventListener("fetch", (event) => {
     }
     try {
       // App files get longer so a slow GitHub Pages fetch does not leave the phone on yesterday's code.
-      const shellFile = /(?:^|\/)(?:app\.js|link\.js|sw\.js|index\.html)?$/.test(url.pathname);
+      const shellFile = /(?:^|\/)(?:network\.js|network-link\.js|network-sw\.js|network\.html)?$/.test(url.pathname);
       const fresh = await Promise.race([
         network,
         new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), shellFile ? 8000 : 2500)),

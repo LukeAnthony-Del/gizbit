@@ -3,7 +3,7 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("../fonts/outfit-latin.woff2") format("woff2");
+  src: url("../Network/fonts/network-outfit-latin.woff2") format("woff2");
 }
 
 :root {
@@ -1822,8 +1822,8 @@ body.print-taxes .tax-print-sign {
   -webkit-mask-size: contain;
   mask-size: contain;
 }
-.gov-tax { -webkit-mask-image: url("../gov-tax.png"); mask-image: url("../gov-tax.png"); }
-.gov-safe { -webkit-mask-image: url("../gov-safe.png"); mask-image: url("../gov-safe.png"); }
+.gov-tax { -webkit-mask-image: url("../Network/network-gov-tax.png"); mask-image: url("../Network/network-gov-tax.png"); }
+.gov-safe { -webkit-mask-image: url("../Network/network-gov-safe.png"); mask-image: url("../Network/network-gov-safe.png"); }
 .asset-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .asset-stat {
   padding: 12px;

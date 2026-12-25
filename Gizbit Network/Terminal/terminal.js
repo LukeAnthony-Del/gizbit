@@ -1,4 +1,4 @@
-// Other phone. Keep TOPIC, encode, and decode identical in ../app.js.
+// Other phone. Keep TOPIC, encode, and decode identical in ../Network/network.js.
 const TOPIC = "gizbit-net-m3p8k2w7q9n4";
 const PAIR_KEY = "gizbit-pair-topic";
 const NTFY = "https://ntfy.envs.net";
@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.71.001";
+const VERSION = "2.71.002";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -117,7 +117,7 @@ const reasons = new Map();
 
 const $ = (id) => document.getElementById(id);
 
-// Firebase link (../link.js). It stays idle until this phone is paired; until then the old relay carries everything.
+// Firebase link (../Network/network-link.js). It stays idle until this phone is paired; until then the old relay carries everything.
 const CLOUD_PAIR = "gizbit-terminal-cloud-pair";
 const CLOUD_CURSOR = "gizbit-terminal-cloud-cursor";
 const CLOUD_DEVICE = "gizbit-terminal-cloud-device";
@@ -126,7 +126,7 @@ const cloud = (() => {
   try {
     if (typeof GizbitLink === "undefined") return null;
     return GizbitLink.setup({
-      base: "../",
+      base: "../Network/",
       pairKey: CLOUD_PAIR,
       cursorKey: CLOUD_CURSOR,
       deviceKey: CLOUD_DEVICE,
@@ -2601,7 +2601,7 @@ function audioContext() {
 function loadSound() {
   const ctx = audioContext();
   if (!ctx || soundBuffer || soundLoading) return soundLoading;
-  soundLoading = fetch("success.mp3")
+  soundLoading = fetch("terminal-success.mp3")
     .then((res) => res.arrayBuffer())
     .then((buf) => ctx.decodeAudioData(buf))
     .then((decoded) => {
@@ -5866,7 +5866,7 @@ showLogin();
 setInterval(refreshStatus, 5000);
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+  navigator.serviceWorker.register("./terminal-sw.js", { updateViaCache: "none" });
 }
 
 catchUp().catch(() => refreshStatus()).finally(() => {

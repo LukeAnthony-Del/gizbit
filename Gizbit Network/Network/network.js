@@ -1,4 +1,4 @@
-// Main bank. Keep TOPIC, encode, and decode identical in terminal/app.js.
+// Main bank. Keep TOPIC, encode, and decode identical in ../Terminal/terminal.js.
 const TOPIC = "gizbit-net-m3p8k2w7q9n4";
 const PAIR_KEY = "gizbit-pair-topic";
 const NTFY = "https://ntfy.envs.net";
@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.007";
+const VERSION = "2.92.008";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -641,7 +641,7 @@ let toastTimer = 0;
 
 const $ = (id) => document.getElementById(id);
 
-// Firebase link (link.js). It stays idle until the phones are paired; until then the old relay carries everything.
+// Firebase link (network-link.js). It stays idle until the phones are paired; until then the old relay carries everything.
 const cloud = (() => {
   try {
     if (typeof GizbitLink === "undefined") return null;
@@ -2119,7 +2119,7 @@ function penMarkup() {
 }
 
 function signMarkup() {
-  return `<img class="sign-mark" src="sign-pen.png" alt="" />`;
+  return `<img class="sign-mark" src="network-sign-pen.png" alt="" />`;
 }
 
 function cleanSign(value) {
@@ -14555,7 +14555,7 @@ function refreshAppShell() {
     ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
     : Promise.resolve();
   return snapshot.then(() => Promise.all([wipeCaches, dropWorkers])).then(() => Promise.all(
-    ["./", "./index.html", "./app.js", "./styles.css", "./sw.js", "./link.js"].map((url) => fetch(url, { cache: "reload" }).catch(() => null))
+    ["./", "./network.html", "./network.js", "./network.css", "./network-sw.js", "./network-link.js"].map((url) => fetch(url, { cache: "reload" }).catch(() => null))
   )).catch(() => {});
 }
 
@@ -14590,7 +14590,7 @@ function bindShellUpdates() {
     }).catch(() => {});
   };
   const pullFreshShell = () => {
-    fetch("./app.js", { cache: "no-store" }).then((res) => (res.ok ? res.text() : "")).then((text) => {
+    fetch("./network.js", { cache: "no-store" }).then((res) => (res.ok ? res.text() : "")).then((text) => {
       const match = /const VERSION = "([^"]+)"/.exec(text || "");
       if (!match || !match[1] || !versionIsNewer(match[1], VERSION)) return;
       try {
@@ -14600,7 +14600,7 @@ function bindShellUpdates() {
       refreshAppShell().finally(() => reloadFreshShell());
     }).catch(() => {});
   };
-  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+  navigator.serviceWorker.register("./network-sw.js", { updateViaCache: "none" })
     .then(() => checkUpdate())
     .catch(() => {});
   pullFreshShell();

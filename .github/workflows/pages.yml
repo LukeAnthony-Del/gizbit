@@ -22,10 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Assemble the live Network and Terminal site
+        run: python3 scripts/publish-site.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - run: sleep 8
       - id: deployment
         uses: actions/deploy-pages@v4

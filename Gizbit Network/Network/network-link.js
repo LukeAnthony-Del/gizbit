@@ -13,7 +13,7 @@
     projectId: "gizbit-3a90e",
     appId: "1:582415183834:web:392e6a9ca622c7e1005ae3",
   };
-  const VENDOR = ["firebase-app-compat.js", "firebase-auth-compat.js", "firebase-database-compat.js"];
+  const VENDOR = ["network-firebase-app-compat.js", "network-firebase-auth-compat.js", "network-firebase-database-compat.js"];
   const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const ID_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
   const INVITE_MS = 10 * 60 * 1000;
