@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.008";
+const VERSION = "2.92.009";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2630,7 +2630,7 @@ function exchangeCard(item) {
   row.className = "log-row";
   const time = document.createElement("time");
   time.dateTime = new Date(item.ts).toISOString();
-  time.textContent = formatWhen(item.ts);
+  time.textContent = sessionClockTime(item.ts);
   const line = document.createElement("span");
   const alleged = formatAmount(item.amount);
   const actual = item.applied ? formatAmount(item.applied) : "";
@@ -12332,7 +12332,7 @@ function renderRequests() {
     li.className = "request is-pending";
     const time = document.createElement("time");
     time.dateTime = new Date(item.ts).toISOString();
-    time.textContent = formatWhen(item.ts);
+    time.textContent = sessionClockTime(item.ts);
     const line = document.createElement("span");
     paintPersonLine(line, personAccount(item.accountId, item.name), `${item.name} wants to own ${item.assetName}`, listSearch.moves);
     li.append(time, line);
@@ -12344,7 +12344,7 @@ function renderRequests() {
     li.className = item.status === "pending-debt" ? "request is-debt" : `request is-${item.status}`;
     const time = document.createElement("time");
     time.dateTime = new Date(item.ts).toISOString();
-    time.textContent = formatWhen(item.ts);
+    time.textContent = sessionClockTime(item.ts);
     const verb = isTransfer(item) ? "Transfer" : item.op === "withdraw" ? "Withdrawal" : "Deposit";
     const line = document.createElement("span");
     paintPersonLine(line, personAccount(item.accountId, item.name), isTransfer(item) && item.toName
@@ -12382,7 +12382,7 @@ function renderRequests() {
     li.className = "request is-password";
     const time = document.createElement("time");
     time.dateTime = new Date(note.ts).toISOString();
-    time.textContent = formatWhen(note.ts);
+    time.textContent = sessionClockTime(note.ts);
     const line = document.createElement("span");
     paintPersonLine(line, personAccount(note.accountId, note.name), `${note.name} changed their password`);
     const eye = document.createElement("button");
