@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.93.000";
+const VERSION = "2.93.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2100,9 +2100,15 @@ function openAccountTransfers() {
     input.value = account.name;
     listSearch.moves = account.name;
     const box = input.closest(".pull-search");
-    if (box) box.hidden = false;
+    if (box) {
+      box.hidden = false;
+      box.classList.add("is-open");
+    }
     paintSearchClear(input);
   }
+  if ($("main")) $("main").scrollTop = 0;
+  const moves = $("moves");
+  if (moves) moves.scrollTop = 0;
   paintSessionExchangeReturn();
   paintAccountExchangeReturn();
   renderRequests();
@@ -3037,7 +3043,10 @@ function renderRows() {
   if (balanceEdit && document.activeElement && document.activeElement.classList.contains("bal-edit")) return;
   const body = $("rows");
   body.replaceChildren();
+  const sort = localStorage.getItem("gizbit-account-sort") || "balance";
   const ranked = state.accounts.slice().sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    if (sort === "opened") return (Number(a.opened) || 0) - (Number(b.opened) || 0) || a.name.localeCompare(b.name);
     const left = BigInt(b.bal);
     const right = BigInt(a.bal);
     if (left > right) return 1;

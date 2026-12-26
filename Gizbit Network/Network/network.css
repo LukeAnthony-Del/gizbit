@@ -3992,9 +3992,9 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .display-tick { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-weight: 700; }
 .display-tick input { width: 22px; height: 22px; }
 #set-display .field, #set-recycle .recycle-row { margin: 12px 0; }
-.account-sort { display: flex; gap: 8px; margin: 8px 0 12px; }
-.account-sort button { flex: 1; min-height: 40px; border: 0; border-radius: 12px; background: #e7eef4; color: var(--navy); font: inherit; font-weight: 700; }
-.account-sort button.is-on { background: var(--navy); color: #fff; }
+.account-filter-list { display: grid; gap: 8px; margin: 8px 0 14px; }
+.account-filter-list button { min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; text-align: left; padding: 0 16px; }
+.account-filter-list button.is-on { background: var(--navy); color: #fff; border-color: var(--navy); }
 .icon-freeze.is-locked { background: #1f6f8b; color: #fff; }
 .wait-age { display: block; color: var(--muted); font-size: 13px; }
 .session-next-day { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #f4e4c8; color: #5c4314; }

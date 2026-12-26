@@ -493,19 +493,9 @@
 
   const baseRows = renderRows;
   renderRows = function () {
-    const sort = localStorage.getItem(SORT_KEY) || "balance";
     const held = state.accounts;
     const closed = held.filter((account) => account.closed);
     state.accounts = held.filter((account) => !account.closed);
-    state.accounts.sort((a, b) => {
-      if (sort === "name") return a.name.localeCompare(b.name);
-      if (sort === "opened") return (Number(a.opened) || 0) - (Number(b.opened) || 0) || a.name.localeCompare(b.name);
-      const left = BigInt(b.bal);
-      const right = BigInt(a.bal);
-      if (left > right) return 1;
-      if (left < right) return -1;
-      return a.name.localeCompare(b.name);
-    });
     try {
       baseRows();
     } finally {
@@ -970,12 +960,23 @@
   };
 
   function paintSort() {
-    const box = $("account-sort");
-    if (!box) return;
     const sort = localStorage.getItem(SORT_KEY) || "balance";
-    box.querySelectorAll("button").forEach((button) => {
-      button.classList.toggle("is-on", button.dataset.sort === sort);
+    const filter = $("account-filter");
+    if (filter) filter.classList.toggle("is-on", sort !== "balance");
+    document.querySelectorAll("#account-filter-sheet [data-sort]").forEach((button) => {
+      const on = button.dataset.sort === sort;
+      button.classList.toggle("is-on", on);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
     });
+  }
+
+  function setAccountSort(id) {
+    localStorage.setItem(SORT_KEY, id);
+    renderRows();
+    const sheet = $("account-filter-sheet");
+    if (sheet) sheet.hidden = true;
+    const filter = $("account-filter");
+    if (filter) filter.setAttribute("aria-pressed", "false");
   }
 
   function paintHiddenBalances() {
@@ -1137,24 +1138,47 @@
   }
 
   function mountUi() {
-    const balances = $("balances");
-    if (balances && !$("account-sort")) {
-      const sort = document.createElement("div");
-      sort.id = "account-sort";
-      sort.className = "account-sort";
+    if (!$("account-filter-sheet")) {
+      const sheet = document.createElement("div");
+      sheet.id = "account-filter-sheet";
+      sheet.className = "sheet";
+      sheet.hidden = true;
+      sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-labelledby="account-filter-title"><h2 id="account-filter-title">Sort accounts</h2><div class="account-filter-list"></div><button type="button" id="account-filter-close" class="btn ghost">Close</button></div>`;
+      document.body.append(sheet);
+      const list = sheet.querySelector(".account-filter-list");
       [["name", "Name"], ["balance", "Balance"], ["opened", "Opened"]].forEach(([id, label]) => {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.sort = id;
         button.textContent = label;
-        button.addEventListener("click", () => {
-          localStorage.setItem(SORT_KEY, id);
-          renderRows();
-        });
-        sort.append(button);
+        button.addEventListener("click", () => setAccountSort(id));
+        list.append(button);
       });
-      $("account-search")?.closest(".pull-search")?.after(sort);
+      sheet.addEventListener("click", (event) => {
+        if (event.target === sheet) {
+          sheet.hidden = true;
+          const filter = $("account-filter");
+          if (filter) filter.setAttribute("aria-pressed", "false");
+        }
+      });
+      $("account-filter-close").addEventListener("click", () => {
+        sheet.hidden = true;
+        const filter = $("account-filter");
+        if (filter) filter.setAttribute("aria-pressed", "false");
+      });
     }
+    if ($("account-filter") && !$("account-filter").dataset.bound) {
+      $("account-filter").dataset.bound = "1";
+      $("account-filter").addEventListener("click", () => {
+        const sheet = $("account-filter-sheet");
+        if (!sheet) return;
+        const open = sheet.hidden;
+        sheet.hidden = !open;
+        $("account-filter").setAttribute("aria-pressed", open ? "true" : "false");
+        paintSort();
+      });
+    }
+    $("account-sort")?.remove();
 
     const accountBody = $("account-page") && $("account-page").querySelector(".archive-body");
     if (accountBody && !$("statement-range")) {
