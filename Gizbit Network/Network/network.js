@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.92.009";
+const VERSION = "2.93.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -580,6 +580,12 @@ function markDebtsSeen() {
 }
 
 function buzz(ms) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE) || "");
+    if (saved && saved.settings && saved.settings.vibrationOn === false) return;
+  } catch {
+    /* A missing setting still allows the usual buzz. */
+  }
   const duration = Math.max(36, Number(ms) || 36);
   let shook = false;
   try {
@@ -1734,6 +1740,12 @@ let pingCtx = null;
 let bannerTimer = 0;
 
 function playPing() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE) || "");
+    if (saved && saved.settings && saved.settings.soundOn === false) return;
+  } catch {
+    /* A missing setting still allows the ping. */
+  }
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const dot = $("ping-dot");
   if (dot) {
@@ -10857,7 +10869,15 @@ function playClip(id, options) {
     audio.pause();
     audio.currentTime = 0;
     audio.playbackRate = rate;
-    audio.volume = 1;
+    let volume = 1;
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE) || "");
+      if (saved && saved.settings && saved.settings.soundOn === false) return;
+      if (saved && saved.settings && saved.settings.soundVolume != null) volume = Math.max(0, Math.min(1, Number(saved.settings.soundVolume) / 100));
+    } catch {
+      volume = 1;
+    }
+    audio.volume = volume;
   } catch {
     /* The file may still be loading. */
   }
@@ -14555,7 +14575,7 @@ function refreshAppShell() {
     ? navigator.serviceWorker.getRegistrations().then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
     : Promise.resolve();
   return snapshot.then(() => Promise.all([wipeCaches, dropWorkers])).then(() => Promise.all(
-    ["./", "./network.html", "./network.js", "./network.css", "./network-sw.js", "./network-link.js"].map((url) => fetch(url, { cache: "reload" }).catch(() => null))
+    ["./", "./network.html", "./network.js", "./network-features.js", "./network.css", "./network-sw.js", "./network-link.js"].map((url) => fetch(url, { cache: "reload" }).catch(() => null))
   )).catch(() => {});
 }
 

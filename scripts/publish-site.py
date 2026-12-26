@@ -12,6 +12,7 @@ TERMINAL = ROOT / "Gizbit Network" / "Terminal"
 NETWORK_FILES = {
     "network.html": "index.html",
     "network.js": "app.js",
+    "network-features.js": "network-features.js",
     "network.css": "styles.css",
     "network-sw.js": "sw.js",
     "network-manifest.json": "manifest.json",
@@ -50,6 +51,7 @@ NETWORK_FILES = {
 TERMINAL_FILES = {
     "terminal.html": "index.html",
     "terminal.js": "app.js",
+    "terminal-features.js": "terminal-features.js",
     "terminal.css": "styles.css",
     "terminal-sw.js": "sw.js",
     "terminal-manifest.json": "manifest.json",

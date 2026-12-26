@@ -2021,6 +2021,21 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   .gfg-tabs button { background: #243140; color: #d5e4f2; }
   .gfg-tabs button.is-on { background: #1f4d76; color: #fff; }
 }
+.bal-extra, .home-duties, .quiet { margin: 6px 0; color: var(--muted); }
+.home-duties { padding: 10px 12px; border-radius: 14px; background: var(--card); }
+.history-day { list-style: none; margin: 12px 0 4px; color: var(--muted); font-weight: 700; }
+.recent-sends { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.board-place.is-me, .board-rest li.is-me, .board-out li.is-me { outline: 2px solid var(--navy); border-radius: 12px; }
+body.text-large { font-size: 18px; }
+body.high-contrast { --ink: #000; --paper: #fff; --card: #fff; --muted: #111; --line: #000; }
+body.high-contrast .btn { background: #000; color: #fff; }
+body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation: none !important; transition: none !important; }
+#court-notice { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(16, 28, 40, 0.55); padding: 20px; }
+#court-notice[hidden] { display: none; }
+@media (min-width: 800px) {
+  .app { max-width: 760px; }
+  .home-quiet, .app-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+}
 .head-count {
   display: inline-grid;
   place-items: center;

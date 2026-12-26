@@ -3989,3 +3989,27 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   .day-group .session-exchanges-back { color: #9ec1e6; }
   .hide-auto input { background: #243140; accent-color: #9ec1e6; }
 }
+.display-tick { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-weight: 700; }
+.display-tick input { width: 22px; height: 22px; }
+#set-display .field, #set-recycle .recycle-row { margin: 12px 0; }
+.account-sort { display: flex; gap: 8px; margin: 8px 0 12px; }
+.account-sort button { flex: 1; min-height: 40px; border: 0; border-radius: 12px; background: #e7eef4; color: var(--navy); font: inherit; font-weight: 700; }
+.account-sort button.is-on { background: var(--navy); color: #fff; }
+.icon-freeze.is-locked { background: #1f6f8b; color: #fff; }
+.wait-age { display: block; color: var(--muted); font-size: 13px; }
+.session-next-day { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #f4e4c8; color: #5c4314; }
+.statement-range, .order-served-form, .late-tax-box, .recycle-row { display: grid; gap: 8px; margin: 12px 0; }
+.spend-receipt { width: 100%; max-height: 240px; object-fit: contain; border-radius: 12px; background: #eef3f7; }
+.pass-lock { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(16, 28, 40, 0.72); padding: 20px; }
+.pass-lock[hidden] { display: none; }
+.toast { display: flex; gap: 12px; align-items: center; justify-content: center; }
+.toast-undo { border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; text-decoration: underline; }
+body.text-large { font-size: 18px; }
+body.text-xlarge { font-size: 20px; }
+body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none; }
+#order-print-sheet { display: none; }
+@media print {
+  body.print-order * { visibility: hidden; }
+  body.print-order #order-print-sheet, body.print-order #order-print-sheet * { visibility: visible; }
+  body.print-order #order-print-sheet { display: block; position: absolute; inset: 0; padding: 24px; background: #fff; color: #111; }
+}

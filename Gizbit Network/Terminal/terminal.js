@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.71.002";
+const VERSION = "2.72.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -736,6 +736,12 @@ function setLink(on) {
 }
 
 function buzz(ms) {
+  try {
+    const prefs = JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
+    if (prefs && prefs.vibration === false) return;
+  } catch {
+    /* A missing setting still allows the usual buzz. */
+  }
   const duration = Math.max(36, Number(ms) || 36);
   let shook = false;
   try {
@@ -2624,6 +2630,12 @@ function playBuffer() {
 }
 
 function playSuccess() {
+  try {
+    const prefs = JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
+    if (prefs && prefs.sound === false) return;
+  } catch {
+    /* A missing setting still allows the sound. */
+  }
   const audio = $("success-sound");
   audio.muted = false;
   audio.volume = 1;
