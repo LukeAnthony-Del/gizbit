@@ -32,11 +32,6 @@
           <div class="page-head">
             <h1>Registered Accounts</h1>
             <div class="head-tools">
-              <button type="button" id="account-filter" class="icon-btn head-filter" aria-label="Sort accounts" aria-pressed="false">
-                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                  <path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                </svg>
-              </button>
               <button type="button" id="account-trash" class="icon-btn head-filter" aria-label="Show delete" aria-pressed="false">
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                   <path d="M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -51,6 +46,12 @@
             <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
             <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           </label>
+          <div id="account-sort" class="exchange-switch account-sort-switch" role="tablist" aria-label="Sort accounts" data-pane="balance">
+            <span class="exchange-switch-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-pane="balance" aria-selected="true">Balance</button>
+            <button type="button" role="tab" data-pane="opened" aria-selected="false">Opened</button>
+            <button type="button" role="tab" data-pane="age" aria-selected="false">Age</button>
+          </div>
           <div id="bank-capacity" class="acct bank-capacity">
             <span>Total Bank Capacity</span>
             <span id="bank-sum" class="bal-short"></span>
@@ -282,6 +283,7 @@
       <button type="button" id="order-add" class="btn fab" aria-label="New judicial order" hidden>+</button>
       <button type="button" id="law-add" class="btn fab" aria-label="Add a crime" hidden>+</button>
       <button type="button" id="add-account" class="btn fab" aria-label="Add account">+</button>
+      <button type="button" id="exchange-add" class="btn fab" aria-label="Withdraw or transfer" hidden>+</button>
       <button type="button" id="pair-add" class="btn fab" aria-label="Add a terminal" hidden>+</button>
       <button type="button" id="backup-export" class="btn fab backup-fab" aria-label="Create a backup" hidden>+</button>
       <button type="button" id="backup-import" class="btn fab backup-fab restore" aria-label="Restore a backup" hidden>↥</button>
@@ -566,11 +568,37 @@
           </div>
           <h1 id="account-page-title">Account</h1>
           <table id="account-page-facts" class="facts-table"></table>
+          <label class="field account-birth-field"><span>Birthday</span><input id="account-birth" type="date" /></label>
+          <p id="account-birth-error" class="error" role="status"></p>
+          <button type="button" id="account-birth-save" class="btn">Save birthday</button>
           <button type="button" id="account-view-transfers" class="btn account-pass-btn">View all transfers</button>
           <button type="button" id="account-view-pass" class="btn account-pass-btn">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
             View password
           </button>
+        </div>
+      </section>
+      <section id="network-exchange" class="side-page" aria-hidden="true">
+        <div class="archive-head">
+          <button type="button" id="network-exchange-back" class="side-back">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Back
+          </button>
+          <h1>Exchange</h1>
+        </div>
+        <div class="archive-body">
+          <div id="network-exchange-slider" class="exchange-switch network-exchange-switch" role="tablist" aria-label="Exchange type" data-op="withdraw">
+            <span class="exchange-switch-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-op="withdraw" aria-selected="true">Withdrawal</button>
+            <button type="button" role="tab" data-op="transfer" aria-selected="false">Transfer</button>
+          </div>
+          <div class="field"><span id="network-from-label">Account</span><div id="network-from" class="picker" data-value=""></div></div>
+          <div class="field" id="network-to-field" hidden><span>To</span><div id="network-to" class="picker" data-value=""></div></div>
+          <label class="field"><span>Amount</span><input id="network-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
+          <p id="network-exchange-error" class="error" role="status"></p>
+          <button type="button" id="network-exchange-go" class="btn">Withdraw</button>
         </div>
       </section>
       <section id="notes-page" class="side-page" aria-hidden="true">

@@ -959,24 +959,25 @@
     paintChrome();
   };
 
-  function paintSort() {
+  function currentSort() {
     const sort = localStorage.getItem(SORT_KEY) || "balance";
-    const filter = $("account-filter");
-    if (filter) filter.classList.toggle("is-on", sort !== "balance");
-    document.querySelectorAll("#account-filter-sheet [data-sort]").forEach((button) => {
-      const on = button.dataset.sort === sort;
-      button.classList.toggle("is-on", on);
-      button.setAttribute("aria-pressed", on ? "true" : "false");
+    return sort === "opened" || sort === "age" ? sort : "balance";
+  }
+
+  function paintSort() {
+    const sort = currentSort();
+    const slider = $("account-sort");
+    if (!slider) return;
+    slider.dataset.pane = sort;
+    slider.querySelectorAll("button").forEach((button) => {
+      button.setAttribute("aria-selected", button.dataset.pane === sort ? "true" : "false");
     });
   }
 
   function setAccountSort(id) {
-    localStorage.setItem(SORT_KEY, id);
+    localStorage.setItem(SORT_KEY, id === "opened" || id === "age" ? id : "balance");
+    paintSort();
     renderRows();
-    const sheet = $("account-filter-sheet");
-    if (sheet) sheet.hidden = true;
-    const filter = $("account-filter");
-    if (filter) filter.setAttribute("aria-pressed", "false");
   }
 
   function paintHiddenBalances() {
@@ -1109,7 +1110,10 @@
       const name = document.createElement("strong");
       name.textContent = row.label;
       const when = document.createElement("span");
+      when.className = "recycle-when";
       when.textContent = `${row.kind} · ${formatWhen(row.deletedAt)}`;
+      const tools = document.createElement("div");
+      tools.className = "recycle-tools";
       const restore = document.createElement("button");
       restore.type = "button";
       restore.className = "btn slim";
@@ -1120,7 +1124,8 @@
       wipe.className = "btn ghost slim";
       wipe.textContent = "Delete forever";
       wipe.addEventListener("click", () => forgetBin(row.id));
-      item.append(name, when, restore, wipe);
+      tools.append(restore, wipe);
+      item.append(name, when, tools);
       list.append(item);
     });
   }
@@ -1138,55 +1143,26 @@
   }
 
   function mountUi() {
-    if (!$("account-filter-sheet")) {
-      const sheet = document.createElement("div");
-      sheet.id = "account-filter-sheet";
-      sheet.className = "sheet";
-      sheet.hidden = true;
-      sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-labelledby="account-filter-title"><h2 id="account-filter-title">Sort accounts</h2><div class="account-filter-list"></div><button type="button" id="account-filter-close" class="btn ghost">Close</button></div>`;
-      document.body.append(sheet);
-      const list = sheet.querySelector(".account-filter-list");
-      [["name", "Name"], ["balance", "Balance"], ["opened", "Opened"]].forEach(([id, label]) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.sort = id;
-        button.textContent = label;
-        button.addEventListener("click", () => setAccountSort(id));
-        list.append(button);
+    $("account-filter-sheet")?.remove();
+    if ($("account-sort") && !$("account-sort").dataset.bound) {
+      $("account-sort").dataset.bound = "1";
+      $("account-sort").querySelectorAll("button").forEach((button) => {
+        button.addEventListener("click", () => setAccountSort(button.dataset.pane));
       });
-      sheet.addEventListener("click", (event) => {
-        if (event.target === sheet) {
-          sheet.hidden = true;
-          const filter = $("account-filter");
-          if (filter) filter.setAttribute("aria-pressed", "false");
-        }
-      });
-      $("account-filter-close").addEventListener("click", () => {
-        sheet.hidden = true;
-        const filter = $("account-filter");
-        if (filter) filter.setAttribute("aria-pressed", "false");
-      });
+      paintSort();
     }
-    if ($("account-filter") && !$("account-filter").dataset.bound) {
-      $("account-filter").dataset.bound = "1";
-      $("account-filter").addEventListener("click", () => {
-        const sheet = $("account-filter-sheet");
-        if (!sheet) return;
-        const open = sheet.hidden;
-        sheet.hidden = !open;
-        $("account-filter").setAttribute("aria-pressed", open ? "true" : "false");
-        paintSort();
-      });
-    }
-    $("account-sort")?.remove();
 
     const accountBody = $("account-page") && $("account-page").querySelector(".archive-body");
     if (accountBody && !$("statement-range")) {
       const range = document.createElement("div");
       range.id = "statement-range";
       range.className = "statement-range";
-      range.innerHTML = `<label class="field"><span>Statement from</span><input id="statement-from" type="date" /></label><label class="field"><span>Statement to</span><input id="statement-to" type="date" /></label><button type="button" id="statement-share" class="btn">Share statement</button>`;
+      range.innerHTML = `<button type="button" id="statement-dates" class="btn">Statement dates</button><div id="statement-dates-box" hidden><label class="field"><span>Statement from</span><input id="statement-from" type="date" /></label><label class="field"><span>Statement to</span><input id="statement-to" type="date" /></label><button type="button" id="statement-share" class="btn">Share statement</button></div>`;
       accountBody.append(range);
+      range.querySelector("#statement-dates").addEventListener("click", () => {
+        const box = $("statement-dates-box");
+        if (box) box.hidden = !box.hidden;
+      });
       range.querySelector("#statement-from").addEventListener("change", (event) => {
         statementFrom = event.target.value;
       });
