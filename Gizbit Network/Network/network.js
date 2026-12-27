@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.93.001";
+const VERSION = "2.93.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -3625,7 +3625,19 @@ function squareButton(kind, pressed, label, onClick) {
 }
 
 function skippedAttendance(id) {
-  return (state.settings.skipAttend || []).includes(id);
+  if ((state.settings.skipAttend || []).includes(id)) return true;
+  if (id && (id === state.settings.taxAccountId || id === state.settings.gamingAccountId)) return true;
+  const account = state.accounts.find((item) => item.id === id);
+  return Boolean(account && isClosedAccount(account));
+}
+
+function rollCallIds(ids) {
+  return (ids || []).filter((id) => {
+    if (!id) return false;
+    if (id === state.settings.taxAccountId || id === state.settings.gamingAccountId) return false;
+    const account = state.accounts.find((item) => item.id === id);
+    return !(account && isClosedAccount(account));
+  });
 }
 
 function moneyOf(id, record) {
@@ -3929,8 +3941,8 @@ function fillSessionFacts(record) {
       .reduce((sum, item) => sum + looseBig(item.amount), 0n);
     expenseNode.textContent = `${formatAmount(spent.toString())} ₲`;
   }
-  $("attended-count").textContent = String((record.present || []).length);
-  $("absent-count").textContent = String((record.absent || []).length);
+  $("attended-count").textContent = String(rollCallIds(record.present).length);
+  $("absent-count").textContent = String(rollCallIds(record.absent).length);
   const pen = $("session-edit");
   if (!record.live) attendEdit = false;
   if (pen) {
@@ -3952,7 +3964,7 @@ function sessionRollIds(record) {
   state.accounts.forEach((account) => {
     if (!skippedAttendance(account.id)) push(account.id);
   });
-  return ids.filter((id) => !skippedAttendance(id) || (record.present || []).includes(id) || (record.absent || []).includes(id));
+  return rollCallIds(ids).filter((id) => !skippedAttendance(id) || (record.present || []).includes(id) || (record.absent || []).includes(id));
 }
 
 function fillSessionEdit(record) {
@@ -4026,7 +4038,7 @@ function fillRoster(record, kind) {
   const present = kind !== "absent";
   if (title) title.textContent = present ? "Accounts present" : "Accounts absent";
   list.replaceChildren();
-  const ids = richestIds(present ? (record.present || []) : (record.absent || []), record);
+  const ids = richestIds(rollCallIds(present ? record.present : record.absent), record);
   ids.forEach((id) => {
     const line = rosterLine(id, record, present ? "present" : "absent");
     if (line) list.append(line);

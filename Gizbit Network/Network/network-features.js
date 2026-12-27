@@ -333,7 +333,7 @@
   const baseSkip = skippedAttendance;
   skippedAttendance = function (id) {
     const account = state.accounts.find((item) => item.id === id);
-    if (account && (account.closed || isGovernmentAccount(account))) return true;
+    if (account && (account.closed || isClosedAccount(account))) return true;
     return baseSkip(id);
   };
 
