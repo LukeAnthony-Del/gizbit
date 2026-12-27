@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.94.000";
+const VERSION = "2.94.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -2065,7 +2065,7 @@ function savePlayAmounts(id) {
 
 function openSessionExchanges() {
   const record = viewingSession ? sessionById(viewingSession) : null;
-  if (!record) return;
+  if (!record || !sessionExchanges(record).length) return;
   const key = dayKey(record.started);
   openedDays.set(key, Date.now());
   closedDays.delete(key);
@@ -3842,12 +3842,13 @@ function paintSessions() {
     trashBtn.setAttribute("aria-pressed", showSessionTrash ? "true" : "false");
   }
   const sessionRows = [];
-  if (sessionLive) sessionRows.push({ ...sessionLive, live: true });
-  sessions.forEach((item) => sessionRows.push(item));
-  sessionRows.filter((item) => searchMatch(`Session ${sessionNumber(item.id)} ${item.live ? "active" : ""}`, listSearch.sessions)).forEach((item) => list.append(sessionListing(item)));
+  if (sessionLive && !sessionGone(sessionLive.id)) sessionRows.push({ ...sessionLive, live: true });
+  withoutGoneSessions(sessions).forEach((item) => sessionRows.push(item));
+  const listed = sessionRows.filter((item) => searchMatch(`Session ${sessionNumber(item.id)} ${item.live ? "active" : ""}`, listSearch.sessions));
+  listed.forEach((item) => list.append(sessionListing(item)));
   const total = $("session-total");
   const count = $("session-count");
-  const all = sessionChrono();
+  const all = listed;
   if (total) {
     const ms = all.reduce((sum, item) => {
       const end = item.live ? Date.now() : Number(item.ended) || item.started;
@@ -3858,7 +3859,7 @@ function paintSessions() {
   if (count) count.textContent = all.length ? String(all.length) : "";
   const attendRate = $("session-attend-rate");
   const avgLength = $("session-avg-length");
-  const bankStats = bankSessionStats();
+  const bankStats = bankSessionStats(all);
   if (attendRate) attendRate.textContent = bankStats.rate;
   if (avgLength) avgLength.textContent = bankStats.avg;
   paintSessionClock();
@@ -4179,6 +4180,12 @@ function fillSessionView(id) {
     ? `Session ${sessionNumber(id)} (Active)`
     : `Session ${sessionNumber(id)}`;
   $("end-session").hidden = !record.live;
+  const exchangesGo = $("session-exchanges-go");
+  if (exchangesGo) {
+    const none = sessionExchanges(record).length === 0;
+    exchangesGo.disabled = none;
+    exchangesGo.setAttribute("aria-disabled", none ? "true" : "false");
+  }
   fillSessionFacts(record);
   paintSessionClock();
 }
@@ -7115,8 +7122,8 @@ function sessionSpanMs(record) {
   return Math.max(0, end - record.started);
 }
 
-function bankSessionStats() {
-  const all = sessionChrono();
+function bankSessionStats(rows) {
+  const all = Array.isArray(rows) ? rows : sessionChrono();
   const people = state.accounts.filter((account) => !skippedAttendance(account.id));
   let expected = 0;
   let present = 0;

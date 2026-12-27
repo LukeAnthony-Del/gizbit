@@ -3998,7 +3998,8 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .display-tick { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-weight: 700; }
 .display-tick input { width: 22px; height: 22px; }
 #set-display .field, #set-recycle .recycle-row { margin: 12px 0; }
-.account-sort-switch { grid-template-columns: 1fr 1fr 1fr; margin: 0 0 10px; }
+.account-sort-switch { grid-template-columns: 1fr 1fr 1fr; margin: 8px 0 14px; }
+#session-exchanges-go:disabled { opacity: 0.45; pointer-events: none; }
 .account-sort-switch .exchange-switch-pill { width: calc((100% - 8px) / 3); left: 4px; }
 .account-sort-switch[data-pane="opened"] .exchange-switch-pill { transform: translateX(100%); }
 .account-sort-switch[data-pane="age"] .exchange-switch-pill { transform: translateX(200%); }

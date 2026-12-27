@@ -980,6 +980,13 @@
     renderRows();
   }
 
+  function closeAccountSort() {
+    const sheet = $("account-sort-sheet");
+    if (sheet) sheet.hidden = true;
+    const filter = $("account-filter");
+    if (filter) filter.setAttribute("aria-pressed", "false");
+  }
+
   function paintHiddenBalances() {
     const hide = state.settings.passcodeOn && state.settings.passcodeHash && !balancesUnlocked;
     document.body.classList.toggle("balances-hidden", Boolean(hide));
@@ -1143,13 +1150,38 @@
   }
 
   function mountUi() {
-    $("account-filter-sheet")?.remove();
+    if (!$("account-sort-sheet")) {
+      const sheet = document.createElement("div");
+      sheet.id = "account-sort-sheet";
+      sheet.className = "sheet";
+      sheet.hidden = true;
+      sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-labelledby="account-sort-title"><h2 id="account-sort-title">Sort accounts</h2><div id="account-sort" class="exchange-switch account-sort-switch" role="tablist" aria-label="Sort accounts" data-pane="balance"><span class="exchange-switch-pill" aria-hidden="true"></span><button type="button" role="tab" data-pane="balance" aria-selected="true">Balance</button><button type="button" role="tab" data-pane="opened" aria-selected="false">Opened</button><button type="button" role="tab" data-pane="age" aria-selected="false">Age</button></div><button type="button" id="account-sort-close" class="btn ghost">Close</button></div>`;
+      document.body.append(sheet);
+      sheet.addEventListener("click", (event) => {
+        if (event.target === sheet) closeAccountSort();
+      });
+      $("account-sort-close").addEventListener("click", closeAccountSort);
+    }
     if ($("account-sort") && !$("account-sort").dataset.bound) {
       $("account-sort").dataset.bound = "1";
       $("account-sort").querySelectorAll("button").forEach((button) => {
-        button.addEventListener("click", () => setAccountSort(button.dataset.pane));
+        button.addEventListener("click", () => {
+          setAccountSort(button.dataset.pane);
+          closeAccountSort();
+        });
       });
       paintSort();
+    }
+    if ($("account-filter") && !$("account-filter").dataset.bound) {
+      $("account-filter").dataset.bound = "1";
+      $("account-filter").addEventListener("click", () => {
+        const sheet = $("account-sort-sheet");
+        if (!sheet) return;
+        const open = sheet.hidden;
+        sheet.hidden = !open;
+        $("account-filter").setAttribute("aria-pressed", open ? "true" : "false");
+        paintSort();
+      });
     }
 
     const accountBody = $("account-page") && $("account-page").querySelector(".archive-body");
