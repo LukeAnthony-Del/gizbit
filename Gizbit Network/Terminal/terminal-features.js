@@ -509,7 +509,39 @@
     document.documentElement.style.setProperty("--text-scale", data.text === "large" || data.large ? "1.18" : "1");
   }
 
+  function hushFields() {
+    document.querySelectorAll("input, textarea").forEach((field) => {
+      field.setAttribute("autocomplete", "off");
+      field.setAttribute("autocorrect", "off");
+      field.setAttribute("spellcheck", "false");
+      if (field.type === "password") {
+        field.setAttribute("autocomplete", "new-password");
+        field.setAttribute("data-lpignore", "true");
+      }
+    });
+  }
+
+  function groupAmountFields(event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.inputMode !== "numeric") return;
+    if (/birth|date|pin|code|phone|qty|hours|rate/i.test(input.id || "")) return;
+    const caret = input.selectionStart == null ? input.value.length : input.selectionStart;
+    const digitsBefore = input.value.slice(0, caret).replace(/\D/g, "").length;
+    const shown = formatTyping(input.value);
+    if (shown === input.value) return;
+    input.value = shown;
+    let pos = 0;
+    let seen = 0;
+    while (pos < shown.length && seen < digitsBefore) {
+      if (/\d/.test(shown[pos])) seen += 1;
+      pos += 1;
+    }
+    try { input.setSelectionRange(pos, pos); } catch { /* Some inputs cannot move the caret. */ }
+  }
+
   function mount() {
+    hushFields();
+    document.addEventListener("input", groupAmountFields);
     paintPrefs();
     paintLoginName();
 

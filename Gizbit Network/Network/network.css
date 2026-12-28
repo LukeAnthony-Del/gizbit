@@ -1094,31 +1094,32 @@ body.standalone .hint { display: none; }
 }
 .attend-row span { overflow-wrap: anywhere; }
 #session-attend .attend-row {
-  padding: 14px 12px;
-  min-height: 64px;
-  font-size: 20px;
+  padding: 8px 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  margin: 0 0 10px;
+  border-radius: 12px;
+  margin: 0 0 8px;
   color: var(--ink);
 }
 #session-attend .attend-cols {
-  font-size: 14px;
-  margin-bottom: 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
 }
 #session-attend .attend-row .sq {
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
-  border-radius: 12px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 8px;
 }
 #session-attend .attend-start {
-  min-height: 56px;
-  font-size: 18px;
-  margin-top: 16px;
+  min-height: 44px;
+  font-size: 16px;
+  margin-top: 12px;
 }
-#session-attend h1 { font-size: 28px; }
+#session-attend h1 { font-size: 22px; }
 .tick {
   width: 36px;
   height: 36px;
@@ -2987,6 +2988,7 @@ body.print-statement .exchange-print-sign {
   overflow: auto;
 }
 .picker-item {
+  font-weight: 500;
   width: 100%;
   border: 0;
   background: transparent;
@@ -3350,6 +3352,12 @@ body.gov-theme #tax-split .side-back { color: #fff; }
 #order-new .btn.ghost,
 #order-law .btn.ghost,
 #law-edit .btn.ghost { background: #3d3d3d; color: #fff; }
+#spend-view .play-table,
+#order-view .play-table,
+#law-view .play-table { background: #2a2a2a; }
+#spend-view .play-table th,
+#order-view .play-table th,
+#law-view .play-table th { background: #333; color: #d0d0d0; border-bottom-color: #555; }
 #spend-view .play-table td,
 #order-view .play-table td,
 #law-view .play-table td { color: #f4f4f4; border-bottom-color: #555; }
@@ -3837,8 +3845,12 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   gap: 8px;
   margin: 0 0 10px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
+}
+#tax-archive .hide-auto { color: #17324d; }
+@media (prefers-color-scheme: dark) {
+  #tax-archive .hide-auto { color: #e8eef4; }
 }
 .hide-auto input {
   width: 18px;
@@ -4005,8 +4017,23 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .account-sort-switch[data-pane="age"] .exchange-switch-pill { transform: translateX(200%); }
 .network-exchange-switch { grid-template-columns: 1fr 1fr; }
 .network-exchange-switch .exchange-switch-pill { width: calc(50% - 4px); left: 4px; }
-.network-exchange-switch[data-op="transfer"] .exchange-switch-pill { transform: translateX(100%); }
+.network-exchange-switch[data-op="withdraw"] .exchange-switch-pill { transform: translateX(100%); }
 .account-birth-field { margin-top: 12px; }
+.statement-page-body { margin-top: 12px; }
+#statement-page-sheet { display: block; width: 100%; color: var(--ink); overflow-x: auto; }
+#statement-page-sheet h1 { font-size: 22px; margin: 0 0 8px; }
+#statement-page-sheet h2 { font-size: 16px; margin: 16px 0 8px; }
+#statement-page-sheet .exchange-print-when,
+#statement-page-sheet .statement-balance { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 700; }
+#statement-page-sheet .exchange-print-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+#statement-page-sheet .exchange-print-table th,
+#statement-page-sheet .exchange-print-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: normal; }
+#statement-page-sheet .statement-sign { margin: 12px 0; }
+#statement-page-sheet .statement-sign p { margin: 0; }
+#statement-page-sheet .statement-sign-line { height: 28px; border-bottom: 1px solid var(--line); margin: 4px 0; }
+.statement-page-tools { display: flex; justify-content: center; gap: 18px; margin-top: 18px; padding-bottom: 12px; }
+#spend-view .archive-head { display: flex; align-items: center; gap: 8px; }
+#spend-view-edit { margin-left: auto; }
 #statement-dates-box { display: grid; gap: 8px; }
 #statement-dates-box[hidden] { display: none; }
 .recycle-row { display: grid; gap: 8px; margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }

@@ -99,7 +99,7 @@
         return account;
       }
     })();
-    return sanitize({ ...account, ...raw, ph: account.ph }) || account;
+    return sanitize({ ...account, ...raw, ph: account.ph, pw: account.pw || raw.pw }) || account;
   });
 
   const baseCleanOrder = cleanOrder;
@@ -646,7 +646,9 @@
     const box = $("account-statement");
     const when = box && box.querySelector(".exchange-print-when");
     if (when && (statementFrom || statementTo)) {
-      when.textContent = `${statementFrom || "Start"} to ${statementTo || "today"} · ${when.textContent}`;
+      const fromLabel = statementFrom && typeof showDay === "function" ? showDay(statementFrom) : (statementFrom || "Start");
+      const toLabel = statementTo && typeof showDay === "function" ? showDay(statementTo) : (statementTo || "today");
+      when.textContent = `${fromLabel} to ${toLabel} · ${when.textContent}`;
     }
   };
 
@@ -657,7 +659,7 @@
     const lines = accountStatementLines(account).slice().sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
     const text = [
       `${account.name} statement`,
-      statementFrom || statementTo ? `From ${statementFrom || "the start"} to ${statementTo || "today"}` : "All exchanges",
+      statementFrom || statementTo ? `From ${statementFrom && typeof showDay === "function" ? showDay(statementFrom) : (statementFrom || "the start")} to ${statementTo && typeof showDay === "function" ? showDay(statementTo) : (statementTo || "today")}` : "All exchanges",
       `Balance: ${formatFull(account.bal)} GZBT`,
       "",
       ...lines.map((item) => `${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}  ${statementKind(item)}  ${formatFull(item.amount)} GZBT  ${exchangeMemo(item) || ""}`),
@@ -1167,7 +1169,6 @@
       $("account-sort").querySelectorAll("button").forEach((button) => {
         button.addEventListener("click", () => {
           setAccountSort(button.dataset.pane);
-          closeAccountSort();
         });
       });
       paintSort();
@@ -1184,25 +1185,11 @@
       });
     }
 
-    const accountBody = $("account-page") && $("account-page").querySelector(".archive-body");
-    if (accountBody && !$("statement-range")) {
-      const range = document.createElement("div");
-      range.id = "statement-range";
-      range.className = "statement-range";
-      range.innerHTML = `<button type="button" id="statement-dates" class="btn">Statement dates</button><div id="statement-dates-box" hidden><label class="field"><span>Statement from</span><input id="statement-from" type="date" /></label><label class="field"><span>Statement to</span><input id="statement-to" type="date" /></label><button type="button" id="statement-share" class="btn">Share statement</button></div>`;
-      accountBody.append(range);
-      range.querySelector("#statement-dates").addEventListener("click", () => {
-        const box = $("statement-dates-box");
-        if (box) box.hidden = !box.hidden;
-      });
-      range.querySelector("#statement-from").addEventListener("change", (event) => {
-        statementFrom = event.target.value;
-      });
-      range.querySelector("#statement-to").addEventListener("change", (event) => {
-        statementTo = event.target.value;
-      });
-      range.querySelector("#statement-share").addEventListener("click", () => shareStatement());
-    }
+    window.setStatementRange = function (from, to) {
+      statementFrom = from || "";
+      statementTo = to || "";
+    };
+    window.shareStatement = shareStatement;
 
     const spendBody = $("spend-new") && $("spend-new").querySelector(".archive-body");
     if (spendBody && !$("spend-receipt")) {

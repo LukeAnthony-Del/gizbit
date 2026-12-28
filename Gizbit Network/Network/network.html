@@ -226,12 +226,6 @@
           <hr />
           <div class="gov-subhead-row">
             <p id="gov-subhead" class="gov-subhead">Funds</p>
-            <button type="button" id="tax-print-go" class="icon-btn tax-print-go" hidden aria-label="Print taxes">
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              </svg>
-            </button>
           </div>
           <div id="gov-dash">
             <p class="gov-kicker">Funds available</p>
@@ -550,13 +544,7 @@
             </svg>
             Back
           </button>
-          <button type="button" id="account-print" class="account-print-btn" aria-label="Print statement">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-            Print statement
-          </button>
+          <button type="button" id="account-print" class="account-print-btn" aria-label="View statement">View statement</button>
         </div>
         <div class="archive-body">
           <div class="account-photo-block">
@@ -567,14 +555,42 @@
           </div>
           <h1 id="account-page-title">Account</h1>
           <table id="account-page-facts" class="facts-table"></table>
-          <label class="field account-birth-field"><span>Birthday</span><input id="account-birth" type="date" /></label>
+          <label class="field account-birth-field"><span>Birthday</span><input id="account-birth" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" /></label>
           <p id="account-birth-error" class="error" role="status"></p>
-          <button type="button" id="account-birth-save" class="btn">Save birthday</button>
           <button type="button" id="account-view-transfers" class="btn account-pass-btn">View all transfers</button>
           <button type="button" id="account-view-pass" class="btn account-pass-btn">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
             View password
           </button>
+        </div>
+      </section>
+      <section id="statement-page" class="side-page" aria-hidden="true">
+        <div class="archive-head">
+          <button type="button" id="statement-page-back" class="side-back">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Back
+          </button>
+          <h1>Statement</h1>
+        </div>
+        <div class="archive-body">
+          <label class="field"><span>Start date</span><input id="statement-from" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" /></label>
+          <label class="field"><span>End date</span><input id="statement-to" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" /></label>
+          <div id="statement-page-body" class="statement-page-body"></div>
+          <div class="statement-page-tools">
+            <button type="button" id="statement-print" class="icon-btn" aria-label="Print statement">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button type="button" id="statement-share" class="icon-btn" aria-label="Share statement">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path d="M12 3v12M8 7l4-4 4 4M5 14v5h14v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </section>
       <section id="network-exchange" class="side-page" aria-hidden="true">
@@ -588,16 +604,25 @@
           <h1>Exchange</h1>
         </div>
         <div class="archive-body">
-          <div id="network-exchange-slider" class="exchange-switch network-exchange-switch" role="tablist" aria-label="Exchange type" data-op="withdraw">
+          <div id="network-exchange-slider" class="exchange-switch network-exchange-switch" role="tablist" aria-label="Exchange type" data-op="transfer">
             <span class="exchange-switch-pill" aria-hidden="true"></span>
-            <button type="button" role="tab" data-op="withdraw" aria-selected="true">Withdrawal</button>
-            <button type="button" role="tab" data-op="transfer" aria-selected="false">Transfer</button>
+            <button type="button" role="tab" data-op="transfer" aria-selected="true">Transfer</button>
+            <button type="button" role="tab" data-op="withdraw" aria-selected="false">Withdrawal</button>
           </div>
-          <div class="field"><span id="network-from-label">Account</span><div id="network-from" class="picker" data-value=""></div></div>
-          <div class="field" id="network-to-field" hidden><span>To</span><div id="network-to" class="picker" data-value=""></div></div>
+          <div class="field"><span id="network-from-label">From</span><div id="network-from" class="picker" data-value=""></div></div>
+          <div class="field" id="network-to-field"><span>To</span><div id="network-to" class="picker" data-value=""></div></div>
           <label class="field"><span>Amount</span><input id="network-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
+          <p id="network-terms-text" class="quiet"></p>
+          <label class="agree"><input id="network-agree" type="checkbox" /> <span>I agree to the terms and conditions</span></label>
+          <div id="network-sign-block" class="sign-block" hidden>
+            <div class="sign-head">
+              <p class="field"><span>Signature of the account sending or withdrawing</span></p>
+              <button type="button" id="network-sign-clear" class="pad-clear" aria-label="Clear signature">×</button>
+            </div>
+            <canvas id="network-sign" class="sign-view"></canvas>
+          </div>
           <p id="network-exchange-error" class="error" role="status"></p>
-          <button type="button" id="network-exchange-go" class="btn">Withdraw</button>
+          <button type="button" id="network-exchange-go" class="btn">Transfer</button>
         </div>
       </section>
       <section id="notes-page" class="side-page" aria-hidden="true">
@@ -681,12 +706,10 @@
             <button type="button" id="tax-tab-income" role="tab" aria-selected="true">Income tax</button>
             <button type="button" id="tax-tab-gaming" role="tab" aria-selected="false">Tax on gaming profits</button>
           </div>
-          <div id="tax-source" class="asset-switch tax-source" role="tablist" aria-label="Tax return source" data-pane="all">
-            <span class="asset-switch-pill" aria-hidden="true"></span>
-            <button type="button" role="tab" data-pane="all" aria-selected="true">All</button>
-            <button type="button" role="tab" data-pane="manual" aria-selected="false">Manual</button>
-            <button type="button" role="tab" data-pane="auto" aria-selected="false">Auto</button>
-          </div>
+          <label class="hide-auto">
+            <input id="hide-auto-taxes" type="checkbox" />
+            Hide automatically filed
+          </label>
           <p id="gov-empty" class="empty">Tax returns filed from a terminal show up here.</p>
           <div id="gov-list" class="tax-files"></div>
           <p id="gaming-tax-empty" class="empty" hidden>No tax on gaming profits yet.</p>
@@ -711,6 +734,12 @@
           </div>
         </div>
         <div class="archive-body">
+          <label class="pull-search">
+            <span class="sr-only">Search expenses</span>
+            <input id="spend-search" type="search" placeholder="Search expenses" autocomplete="off" />
+            <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
+            <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+          </label>
           <div id="spend-switch" class="spend-switch" role="tablist" aria-label="Expense category"></div>
           <p id="spend-archive-empty" class="empty">No government expenses yet.</p>
           <div id="spend-archive-list" class="tax-files"></div>
@@ -762,12 +791,6 @@
             <h1 id="tax-sheet-name">Tax return</h1>
             <p id="tax-sheet-date"></p>
           </div>
-          <button type="button" id="tax-sheet-print" class="icon-btn tax-print-go" aria-label="Print tax sheet">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-              <path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              <path d="M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-          </button>
         </div>
         <div class="archive-body">
           <div id="tax-review-dots" class="tax-dots" hidden></div>
@@ -971,6 +994,9 @@
           Back
         </button>
         <h1 id="spend-view-name">Expense</h1>
+        <button type="button" id="spend-view-edit" class="icon-btn" aria-label="Edit expense">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
       </div>
       <div class="archive-body">
         <table class="facts-table play-table" id="spend-view-table"></table>
@@ -1139,11 +1165,11 @@
         </label>
         <label class="field">
           <span>Password</span>
-          <input id="acc-pass" type="password" maxlength="100" autocomplete="new-password" required />
+          <input id="acc-pass" type="password" maxlength="100" autocomplete="off" required />
         </label>
         <label class="field">
           <span>Birthday</span>
-          <input id="acc-birth" type="date" required />
+          <input id="acc-birth" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" required />
         </label>
         <p id="account-error" class="error" role="status"></p>
         <button type="submit" class="btn">Create account</button>
@@ -1606,6 +1632,13 @@
       })();
     </script>
     <script src="network-link.js"></script>
+    <div id="network-sign-warn" class="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="network-sign-warn-title">
+        <h2 id="network-sign-warn-title">Signature report</h2>
+        <p>This account has been reported for using a false signature or a different signature every time. Please use one valid signature.</p>
+        <button type="button" id="network-sign-warn-ok" class="btn">OK</button>
+      </div>
+    </div>
     <article id="account-statement" hidden></article>
     <article id="exchange-print" hidden></article>
     <article id="tax-print" hidden></article>

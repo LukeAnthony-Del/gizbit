@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.72.000";
+const VERSION = "2.73.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -4819,7 +4819,11 @@ function finishTaxOk(id) {
 
 $("open-prefs").addEventListener("click", () => {
   const account = currentAccount();
-  if ($("prefs-birth") && account) $("prefs-birth").value = account.birth || "";
+  if ($("prefs-birth") && account) {
+    const birth = String(account.birth || "");
+    const match = birth.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    $("prefs-birth").value = match ? `${match[3]}/${match[2]}/${match[1]}` : birth;
+  }
   if ($("prefs-birth-msg")) $("prefs-birth-msg").textContent = "";
   showSide("prefs");
 });
@@ -4869,11 +4873,13 @@ function openOwnedAsset(item) {
 async function saveBirthday() {
   const account = currentAccount();
   const msg = $("prefs-birth-msg");
-  const birth = String($("prefs-birth")?.value || "").trim();
+  const typed = String($("prefs-birth")?.value || "").trim();
+  const parts = typed.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+  const birth = /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : (parts ? `${parts[3]}-${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}` : "");
   if (msg) msg.textContent = "";
   if (!account || !sessionPh) return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) {
-    if (msg) msg.textContent = "Enter a birthday.";
+    if (msg) msg.textContent = "Enter a birthday as DD/MM/YYYY.";
     return;
   }
   const id = uid();
