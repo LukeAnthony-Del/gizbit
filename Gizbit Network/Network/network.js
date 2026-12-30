@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.02.000";
+const VERSION = "3.03.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -4183,6 +4183,7 @@ function rosterLine(id, record, kind) {
   const text = document.createElement("span");
   text.className = "roster-text";
   const who = document.createElement("span");
+  who.className = "roster-who";
   const account = state.accounts.find((item) => item.id === id);
   if (account) {
     const photo = accountPhotoNode(account, "roster-photo");
@@ -13918,10 +13919,8 @@ $("account-form").addEventListener("submit", async (event) => {
     error.textContent = "Use at least 8 characters, a number, and fewer than 20 characters.";
     return;
   }
-  if ($("acc-kind") && !$("acc-kind").value) {
-    error.textContent = "Choose Regular or Guest.";
-    return;
-  }
+  const kindNode = $("acc-kind");
+  const kindValue = kindNode ? (kindNode.dataset.value || kindNode.value || "guest") : "guest";
   if (!birth) {
     error.textContent = "Enter their birthday.";
     return;
@@ -13929,7 +13928,7 @@ $("account-form").addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now(), birth, kind: $("acc-kind")?.value === "guest" ? "guest" : "regular", balHigh: "0", balLow: "0" });
+    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now(), birth, kind: kindValue === "regular" ? "regular" : "guest", balHigh: "0", balLow: "0" });
     saveAccounts();
     logActivity(`Opened ${name} with 0 gizbits.`);
     event.target.reset();

@@ -9,6 +9,73 @@
   let viewingExchangeId = "";
   let calendarMonth = new Date();
   let copyAmount = "";
+  let statementPane = "period";
+  let guestFoldReady = false;
+
+  function mountKindPicker(root, value, onPick) {
+    if (!root || typeof mountPicker !== "function") return;
+    mountPicker(root, [
+      { value: "guest", label: "Guest" },
+      { value: "regular", label: "Regular" },
+    ], value === "regular" ? "regular" : "guest", onPick);
+  }
+
+  function paintPassRules() {
+    const password = String($("acc-pass")?.value || "");
+    const rules = {
+      length: password.length >= 8,
+      digit: /\d/.test(password),
+      short: password.length > 0 && password.length < 20,
+    };
+    $("pass-rules")?.querySelectorAll("[data-rule]").forEach((row) => {
+      row.classList.toggle("is-met", Boolean(rules[row.dataset.rule]));
+    });
+  }
+
+  function mountTextSizePicker() {
+    const select = $("set-text-size");
+    if (!select || $("set-text-size-pick")) return;
+    const root = document.createElement("div");
+    root.id = "set-text-size-pick";
+    root.className = "picker";
+    select.hidden = true;
+    select.after(root);
+    const paint = () => mountPicker(root, [
+      { value: "normal", label: "Normal" },
+      { value: "large", label: "Large" },
+      { value: "xlarge", label: "Extra large" },
+    ], select.value || "normal", (value) => {
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    });
+    paint();
+  }
+
+  function bindStatementSlider() {
+    const slider = $("statement-range-slider");
+    if (!slider || slider.dataset.bound) return;
+    slider.dataset.bound = "1";
+    slider.querySelectorAll("button").forEach((button) => {
+      button.addEventListener("click", () => {
+        statementPane = button.dataset.pane === "all" ? "all" : "period";
+        paintStatementChoice();
+      });
+    });
+  }
+
+  function paintStatementChoice() {
+    const slider = $("statement-range-slider");
+    if (slider) {
+      slider.dataset.pane = statementPane;
+      slider.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-selected", button.dataset.pane === statementPane ? "true" : "false");
+      });
+    }
+    if ($("statement-period-fields")) $("statement-period-fields").hidden = statementPane === "all";
+    if (statementPane === "all" && typeof window.setStatementRange === "function") window.setStatementRange("", "");
+    else if (typeof applyStatementRange === "function") applyStatementRange();
+    if (typeof paintStatementPage === "function") paintStatementPage();
+  }
 
   function passwordProblem(password) {
     const text = String(password || "");
@@ -161,6 +228,7 @@
       row.mustChange = account.mustChange === true;
       row.kind = account.kind === "guest" ? "guest" : "regular";
       row.no = account.no || 0;
+      if (account.archived) row.archived = true;
       return row;
     });
     payload.settings = state.settings;
@@ -240,36 +308,38 @@
       trash.setAttribute("aria-label", "Archive accounts");
       trash.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16v3H4zM6 10h12v9H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 14h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
       trash.replaceWith(trash.cloneNode(true));
-      $("account-trash").addEventListener("click", () => {
+      const archiveBtn = $("account-trash");
+      let holdTimer = 0;
+      let held = false;
+      const startHold = () => {
+        held = false;
+        holdTimer = window.setTimeout(() => {
+          held = true;
+          showArchived = !showArchived;
+          localStorage.setItem(ARCHIVE_SHOW, showArchived ? "1" : "0");
+          renderRows();
+          toast(showArchived ? "Archived accounts are showing." : "Archived accounts are hidden.");
+        }, 550);
+      };
+      const endHold = () => window.clearTimeout(holdTimer);
+      archiveBtn.addEventListener("pointerdown", startHold);
+      archiveBtn.addEventListener("pointerup", endHold);
+      archiveBtn.addEventListener("pointercancel", endHold);
+      archiveBtn.addEventListener("pointerleave", endHold);
+      archiveBtn.addEventListener("click", (event) => {
+        if (held) {
+          event.preventDefault();
+          held = false;
+          return;
+        }
         archiveMode = !archiveMode;
         showAccountTrash = false;
         renderRows();
       });
     }
-    const balances = $("balances");
-    if (balances && !$("show-archived")) {
-      const label = document.createElement("label");
-      label.className = "hide-auto";
-      label.innerHTML = `<input id="show-archived" type="checkbox" /> Show archived`;
-      balances.querySelector(".pull-search")?.after(label);
-      $("show-archived").checked = showArchived;
-      $("show-archived").addEventListener("change", () => {
-        showArchived = $("show-archived").checked;
-        localStorage.setItem(ARCHIVE_SHOW, showArchived ? "1" : "0");
-        renderRows();
-      });
-    }
-    const form = $("account-form");
-    if (form && !$("acc-kind")) {
-      const field = document.createElement("label");
-      field.className = "field";
-      field.innerHTML = `<span>Account kind</span><select id="acc-kind"><option value="">Choose Regular or Guest</option><option value="regular">Regular</option><option value="guest">Guest</option></select>`;
-      $("acc-birth")?.closest("label")?.after(field);
-      const hint = document.createElement("p");
-      hint.className = "quiet";
-      hint.textContent = "Password: at least 8 characters, a number, and fewer than 20 characters.";
-      $("acc-pass")?.closest("label")?.after(hint);
-    }
+    mountKindPicker($("acc-kind"), "guest");
+    $("acc-pass")?.addEventListener("input", paintPassRules);
+    paintPassRules();
     const passLine = document.querySelector("#pass-sheet .pass-line");
     if (passLine && !$("pass-force")) {
       const force = document.createElement("button");
@@ -288,30 +358,19 @@
         toast("They must change this password the next time they log in.");
       });
     }
-    const accountBody = $("account-page")?.querySelector(".archive-body");
-    if (accountBody && !$("account-card-print")) {
-      const tools = document.createElement("div");
-      tools.className = "account-tools";
+    const tools = $("account-tools");
+    if (tools && !$("account-card-print")) {
       tools.innerHTML = `
-        <button type="button" id="account-card-print" class="icon-btn" aria-label="Print account card"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-        <button type="button" id="account-compare" class="icon-btn" aria-label="Compare accounts"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 7h11M8 12h11M8 17h11M4 7h.01M4 12h.01M4 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <button type="button" id="account-start-exchange" class="btn ghost">Start exchange</button>
-        <button type="button" id="account-day-statement" class="btn ghost">Statement for today</button>`;
-      $("account-page-facts")?.before(tools);
-      const kind = document.createElement("label");
-      kind.className = "field";
-      kind.innerHTML = `<span>Account kind</span><select id="account-kind"><option value="regular">Regular</option><option value="guest">Guest</option></select>`;
-      $("account-birth")?.closest("label")?.after(kind);
-      $("account-kind").addEventListener("change", () => {
-        const account = state.accounts.find((item) => item.id === viewingAccountId);
-        if (!account) return;
-        account.kind = $("account-kind").value === "guest" ? "guest" : "regular";
-        saveAccounts();
-        renderRows();
-        publishLedger([]).catch(() => {});
+        <button type="button" id="account-card-print" class="icon-btn account-tool-btn" aria-label="Print account card"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+        <button type="button" id="account-start-exchange" class="icon-btn account-tool-btn" aria-label="Start exchange"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 7h10M14 4l3 3-3 3M17 17H7M10 14l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="account-day-statement" class="icon-btn account-tool-btn" aria-label="Statement for today"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>`;
+      [$("account-view-pass"), $("account-view-transfers")].forEach((button) => {
+        if (button) {
+          button.hidden = false;
+          tools.append(button);
+        }
       });
       $("account-card-print").addEventListener("click", printAccountCard);
-      $("account-compare").addEventListener("click", openCompare);
       $("account-start-exchange").addEventListener("click", () => {
         openNetworkExchange();
         if ($("network-from")) $("network-from").dataset.value = viewingAccountId;
@@ -320,39 +379,12 @@
       $("account-day-statement").addEventListener("click", () => {
         const today = new Date();
         const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+        statementPane = "period";
         if (typeof window.setStatementRange === "function") window.setStatementRange(iso, iso);
         openAccountStatement();
         if ($("statement-from")) $("statement-from").value = showDay(iso);
         if ($("statement-to")) $("statement-to").value = showDay(iso);
-      });
-    }
-    const moves = $("moves");
-    if (moves && !$("exchange-filter-go")) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.id = "exchange-filter-go";
-      button.className = "icon-btn head-filter";
-      button.setAttribute("aria-label", "Filter exchanges");
-      button.textContent = "Filter";
-      moves.querySelector(".head-tools")?.prepend(button);
-      const box = document.createElement("div");
-      box.id = "exchange-filter-box";
-      box.className = "exchange-filter-box";
-      box.hidden = true;
-      box.innerHTML = `
-        <label class="field"><span>Signature</span><select id="exchange-sign-filter"><option value="any">Any</option><option value="yes">Has a signature</option><option value="no">No signature</option></select></label>
-        <label class="field"><span>Amount from</span><input id="exchange-min" inputmode="numeric" autocomplete="off" /></label>
-        <label class="field"><span>Amount to</span><input id="exchange-max" inputmode="numeric" autocomplete="off" /></label>`;
-      moves.querySelector(".pull-search")?.after(box);
-      button.addEventListener("click", () => { box.hidden = !box.hidden; });
-      ["exchange-sign-filter", "exchange-min", "exchange-max"].forEach((id) => {
-        $(id).addEventListener("input", () => {
-          exchangeSignFilter = $("exchange-sign-filter").value;
-          exchangeFilter.min = String($("exchange-min").value || "").replace(/\D/g, "");
-          exchangeFilter.max = String($("exchange-max").value || "").replace(/\D/g, "");
-          renderActivity();
-        });
-        $(id).addEventListener("change", () => $(id).dispatchEvent(new Event("input")));
+        paintStatementChoice();
       });
     }
     const exchangeBody = $("network-exchange")?.querySelector(".archive-body");
@@ -374,6 +406,7 @@
         state.settings.defaultPlace = cleanPlace($("default-place").value);
         state.settings.streaksOn = $("streaks-on").checked;
         saveAccounts();
+        applyDefaultPlaces();
         publishLedger([]).catch(() => {});
         toast("Settings saved");
       });
@@ -419,19 +452,8 @@
       document.querySelector(".app")?.append(page);
       $("exchange-detail-back").addEventListener("click", () => setSide("exchange-detail", false));
     }
-    if (!$("account-compare-page")) {
-      const page = document.createElement("section");
-      page.id = "account-compare-page";
-      page.className = "side-page";
-      page.setAttribute("aria-hidden", "true");
-      page.innerHTML = `<div class="archive-head"><button type="button" id="compare-back" class="side-back">Back</button><h1>Compare</h1></div><div class="archive-body"><label class="field"><span>Other account</span><select id="compare-pick"></select></label><div id="compare-body"></div></div>`;
-      document.querySelector(".app")?.append(page);
-      $("compare-back").addEventListener("click", () => setSide("account-compare-page", false));
-      $("compare-pick").addEventListener("change", () => {
-        compareOtherId = $("compare-pick").value;
-        paintCompare();
-      });
-    }
+    bindStatementSlider();
+    mountTextSizePicker();
     if (!$("session-calendar")) {
       const page = document.createElement("section");
       page.id = "session-calendar";
@@ -453,6 +475,7 @@
     const body = $("rows");
     if (!body) return;
     const guests = [];
+    const archived = [];
     [...body.querySelectorAll(".swipe")].forEach((swipe) => {
       const id = swipe.querySelector(".acct-name")?.dataset.accountId || "";
       const account = state.accounts.find((item) => item.id === id);
@@ -472,7 +495,8 @@
           const button = document.createElement("button");
           button.type = "button";
           button.className = "unarchive";
-          button.textContent = "Unarchive";
+          button.setAttribute("aria-label", `Unarchive ${account.name}`);
+          button.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16v3H4zM6 10h12v9H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18V12M9 15l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
           button.addEventListener("click", (event) => {
             event.stopPropagation();
             account.archived = false;
@@ -522,19 +546,39 @@
       if (type && account.no && !type.textContent.includes(`No. ${account.no}`)) {
         type.textContent = `No. ${account.no} · ${type.textContent}`;
       }
-      if (account.kind === "guest" && !account.archived) guests.push(swipe);
+      if (account.archived) archived.push(swipe);
+      else if (account.kind === "guest") guests.push(swipe);
     });
     let fold = $("guest-fold");
     if (!fold) {
       fold = document.createElement("details");
       fold.id = "guest-fold";
       fold.className = "guest-fold";
+      fold.open = true;
       fold.innerHTML = `<summary>Guests</summary><div id="guest-rows"></div>`;
       body.after(fold);
     }
+    if (!guestFoldReady) {
+      fold.open = true;
+      guestFoldReady = true;
+    }
     const guestBox = $("guest-rows");
+    guestBox.replaceChildren();
     guests.forEach((swipe) => guestBox.append(swipe));
     fold.hidden = guests.length === 0;
+    let archiveFold = $("archived-fold");
+    if (!archiveFold) {
+      archiveFold = document.createElement("details");
+      archiveFold.id = "archived-fold";
+      archiveFold.className = "archived-fold";
+      archiveFold.open = true;
+      archiveFold.innerHTML = `<summary>Archived</summary><div id="archived-rows"></div>`;
+      fold.after(archiveFold);
+    }
+    const archiveBox = $("archived-rows");
+    archiveBox.replaceChildren();
+    archived.forEach((swipe) => archiveBox.append(swipe));
+    archiveFold.hidden = archived.length === 0;
     const trash = $("account-trash");
     if (trash) {
       trash.classList.toggle("is-on", archiveMode);
@@ -572,22 +616,103 @@
     baseFill(id);
     const account = state.accounts.find((item) => item.id === id);
     if (!account) return;
+    paintAccountTitle(account);
     const facts = $("account-page-facts");
     if (!facts) return;
-    const extra = [
-      ["Account number", String(account.no || "")],
-      ["Kind", account.kind === "guest" ? "Guest" : "Regular"],
-      ["Last login", account.lastLogin ? `${sessionDateLong(account.lastLogin)} ${sessionClockTime(account.lastLogin)}` : "Not yet"],
+    const kept = [...facts.querySelectorAll("tr")].map((row) => [
+      row.querySelector("th")?.textContent?.replace(/:$/, "") || "",
+      row.querySelector("td")?.textContent || "",
+    ]).filter((pair) => pair[0] && pair[0] !== "Opened" && pair[0] !== "Birthday" && pair[0] !== "Flags" && pair[0] !== "Account number" && pair[0] !== "Kind" && pair[0] !== "Account kind" && pair[0] !== "Last login" && pair[0] !== "Highest balance" && pair[0] !== "Lowest balance" && pair[0] !== "Account Opened");
+    const rows = [
+      ["Account number", String(account.no || "—")],
+      ["Account Opened", accountOpenedText(account)],
+      ["Account kind", account.kind === "guest" ? "Guest" : "Regular"],
+      ["Birthday", account.birth ? sessionDateLong(new Date(`${account.birth}T00:00:00`).getTime()) : "—"],
+      ["Last login", account.lastLogin ? `${sessionDateLong(account.lastLogin)} ${sessionClockTime(account.lastLogin)}` : "-"],
       ["Highest balance", `${formatAmount(account.balHigh || account.bal)} ₲`],
       ["Lowest balance", `${formatAmount(account.balLow || account.bal)} ₲`],
+      ...kept,
     ];
-    extra.reverse().forEach((pair) => {
-      const row = document.createElement("tr");
-      row.innerHTML = `<th>${pair[0]}</th><td>${pair[1]}</td>`;
-      facts.prepend(row);
+    fillFacts(facts, rows);
+    facts.querySelectorAll("tr").forEach((row) => {
+      const label = row.querySelector("th")?.textContent?.replace(/:$/, "") || "";
+      if (label !== "Account kind" && label !== "Birthday") return;
+      row.classList.add("is-edit");
+      row.addEventListener("click", () => editAccountFact(account, label, row));
     });
-    if ($("account-kind")) $("account-kind").value = account.kind === "guest" ? "guest" : "regular";
   };
+
+  function paintAccountTitle(account) {
+    const title = $("account-page-title");
+    if (!title || title.querySelector(".account-name-input")) return;
+    title.replaceChildren();
+    title.append(document.createTextNode(account.name));
+    const pencil = document.createElement("button");
+    pencil.type = "button";
+    pencil.className = "account-name-edit";
+    pencil.setAttribute("aria-label", "Edit account name");
+    pencil.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+    pencil.addEventListener("click", () => startNameEdit(account));
+    title.append(pencil);
+    if (isBirthdayToday(account)) title.insertAdjacentHTML("beforeend", cakeMarkup());
+    accountFlagKinds(account).forEach((kind) => title.insertAdjacentHTML("beforeend", flagMarkup(kind)));
+  }
+
+  function startNameEdit(account) {
+    const title = $("account-page-title");
+    if (!title) return;
+    const input = document.createElement("input");
+    input.className = "account-name-input";
+    input.maxLength = 40;
+    input.value = account.name;
+    input.setAttribute("aria-label", "Account name");
+    title.replaceChildren(input);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    const save = () => {
+      const name = input.value.trim().slice(0, 40);
+      if (name && name !== account.name) {
+        account.name = name;
+        saveAccounts();
+        publishLedger([]).catch(() => {});
+        renderRows();
+      }
+      fillAccountPage(account.id);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") input.blur();
+    });
+    input.addEventListener("blur", save, { once: true });
+  }
+
+  function editAccountFact(account, label, row) {
+    const cell = row.querySelector("td");
+    if (!cell || cell.querySelector("input, .picker")) return;
+    if (label === "Birthday") {
+      const input = document.createElement("input");
+      input.value = account.birth ? showDay(account.birth) : "";
+      input.placeholder = "DD/MM/YYYY";
+      input.inputMode = "numeric";
+      cell.replaceChildren(input);
+      input.focus();
+      input.addEventListener("blur", () => {
+        if ($("account-birth")) $("account-birth").value = input.value;
+        saveAccountBirth();
+      }, { once: true });
+      return;
+    }
+    const root = document.createElement("div");
+    root.className = "picker";
+    cell.replaceChildren(root);
+    mountKindPicker(root, account.kind === "guest" ? "guest" : "regular", (value) => {
+      account.kind = value === "regular" ? "regular" : "guest";
+      saveAccounts();
+      renderRows();
+      publishLedger([]).catch(() => {});
+      fillAccountPage(account.id);
+    });
+    root.querySelector(".picker-btn")?.click();
+  }
 
   const baseFilter = passesExchangeFilter;
   passesExchangeFilter = function (item) {
@@ -742,8 +867,14 @@
       <p>Created: ${accountOpenedText(account)}</p>
       <p>Password: ${masked}</p>`;
     document.body.classList.add("print-card");
-    window.setTimeout(() => window.print(), 40);
+    window.setTimeout(() => window.print(), 80);
   }
+
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("print-card");
+    const sheet = $("account-card-print-sheet");
+    if (sheet) sheet.hidden = true;
+  });
 
   function openCompare() {
     const pick = $("compare-pick");
@@ -825,47 +956,45 @@
     const active = state.accounts.find((item) => item.id === activeId);
     const prev = sessions.filter((item) => item.id !== record.id && Number(item.started) < Number(record.started)).sort((a, b) => Number(b.started) - Number(a.started))[0];
     extra.innerHTML = `
-      <p>Place: ${record.place || "Not set"}</p>
-      <p>Biggest exchange: ${biggest ? `${biggest.name} · ${formatAmount(biggest.applied || biggest.amount)} ₲` : "None"}</p>
-      <p>Most active account: ${active ? active.name : "None"}</p>
-      <div class="session-marks" id="session-marks"></div>
+      <p>Place: ${record.place || state.settings.defaultPlace || "Not set"}</p>
       <label class="field"><span>Session photos</span><input id="session-photo-add" type="file" accept="image/*" /></label>
       <div id="session-photos" class="session-photos"></div>
       <button type="button" class="btn ghost" id="session-compare">Compare with the session before</button>
       <button type="button" class="btn ghost" id="session-report">Share or print session report</button>
       <div id="session-compare-body"></div>`;
-    const marks = $("session-marks");
-    (record.present || []).forEach((id) => {
-      const account = state.accounts.find((item) => item.id === id);
-      if (!account || !marks) return;
-      const row = document.createElement("div");
-      row.className = "session-mark-row";
-      row.innerHTML = `<span>${account.name}</span>`;
-      ["late", "leftEarly"].forEach((key) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "btn ghost";
-        const on = (record[key] || []).includes(id);
-        button.textContent = key === "late" ? (on ? "Late" : "Mark late") : (on ? "Left early" : "Mark left early");
-        button.addEventListener("click", () => {
-          const list = new Set(record[key] || []);
-          if (list.has(id)) list.delete(id);
-          else list.add(id);
-          record[key] = [...list];
-          if (sessionLive && sessionLive.id === record.id) saveSession();
-          else saveSessions();
-          fillSessionFacts(record);
-        });
-        row.append(button);
-      });
-      marks.append(row);
-    });
+    const panels = $("session-view")?.querySelector(".attend-panels");
+    $("session-stat-panels")?.remove();
+    if (panels) {
+      const box = document.createElement("div");
+      box.id = "session-stat-panels";
+      box.innerHTML = `
+        <div class="session-stat-panel"><span>Biggest exchange</span><strong>${biggest ? `${biggest.name} · ${formatAmount(biggest.applied || biggest.amount)} ₲` : "None"}</strong></div>
+        <div class="session-stat-panel"><span>Most active account</span><strong>${active ? active.name : "None"}</strong></div>`;
+      panels.before(box);
+    }
     const photos = $("session-photos");
-    (record.photos || []).forEach((src) => {
+    const storedSession = () => (sessionLive && sessionLive.id === record.id ? sessionLive : sessions.find((item) => item.id === record.id)) || record;
+    (record.photos || []).forEach((src, index) => {
+      const wrap = document.createElement("div");
+      wrap.className = "session-photo";
       const img = document.createElement("img");
       img.src = src;
       img.alt = "Session photo";
-      photos?.append(img);
+      const trash = document.createElement("button");
+      trash.type = "button";
+      trash.className = "session-photo-trash";
+      trash.setAttribute("aria-label", "Remove photo");
+      trash.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7l1 12h6l1-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+      trash.addEventListener("click", () => {
+        const stored = storedSession();
+        stored.photos = (stored.photos || []).filter((_, at) => at !== index);
+        record.photos = stored.photos;
+        if (sessionLive && sessionLive.id === record.id) saveSession();
+        else saveSessions();
+        fillSessionFacts(record);
+      });
+      wrap.append(img, trash);
+      photos?.append(wrap);
     });
     $("session-photo-add")?.addEventListener("change", (event) => {
       const file = event.target.files && event.target.files[0];
@@ -879,7 +1008,9 @@
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          record.photos = cleanPhotos([...(record.photos || []), canvas.toDataURL("image/jpeg", 0.7)]);
+          const stored = storedSession();
+          stored.photos = cleanPhotos([...(stored.photos || []), canvas.toDataURL("image/jpeg", 0.7)]);
+          record.photos = stored.photos;
           if (sessionLive && sessionLive.id === record.id) saveSession();
           else saveSessions();
           fillSessionFacts(record);
@@ -945,7 +1076,8 @@
       const cell = document.createElement("button");
       cell.type = "button";
       cell.textContent = String(day);
-      const hit = sessions.find((item) => {
+      const hit = [sessionLive, ...sessions].find((item) => {
+        if (!item) return false;
         const date = new Date(item.started);
         return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day;
       });
@@ -963,6 +1095,57 @@
       calendarMonth = new Date(year, month + 1, 1);
       paintCalendar();
     });
+  }
+
+  const baseApplyRange = applyStatementRange;
+  applyStatementRange = function () {
+    if (statementPane === "all") {
+      if (typeof window.setStatementRange === "function") window.setStatementRange("", "");
+      return;
+    }
+    baseApplyRange();
+  };
+
+  const baseOpenStatement = openAccountStatement;
+  openAccountStatement = function () {
+    if (statementPane !== "period" && statementPane !== "all") statementPane = "period";
+    baseOpenStatement();
+    paintStatementChoice();
+  };
+
+  const baseStatementPaint = paintStatementPage;
+  paintStatementPage = function () {
+    baseStatementPaint();
+    const account = state.accounts.find((item) => item.id === viewingAccountId);
+    const body = $("statement-page-body");
+    if (!account || !body) return;
+    const fileName = `${account.name.replace(/\s+/g, "-")}-statement.pdf`;
+    body.innerHTML = `<div class="statement-file"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="8" y="18" font-size="6" font-weight="700">PDF</text></svg><span>${fileName}</span></div>`;
+  };
+
+  const baseOpenSheet = openSheet;
+  openSheet = function () {
+    baseOpenSheet();
+    if ($("acc-pass")) $("acc-pass").value = "";
+    paintPassRules();
+    mountKindPicker($("acc-kind"), "guest");
+  };
+
+  function applyDefaultPlaces() {
+    const place = cleanPlace(state.settings.defaultPlace);
+    if (!place) return;
+    let changed = false;
+    sessions.forEach((record) => {
+      if (!cleanPlace(record.place)) {
+        record.place = place;
+        changed = true;
+      }
+    });
+    if (sessionLive && !cleanPlace(sessionLive.place)) {
+      sessionLive.place = place;
+      saveSession();
+    }
+    if (changed) saveSessions();
   }
 
   const baseFillSettings = fillSettings;
@@ -1043,6 +1226,7 @@
 
   ensureAccounts();
   mountUi();
+  applyDefaultPlaces();
   expirePending();
   render();
   setInterval(() => {

@@ -652,6 +652,27 @@
     }
   };
 
+  function statementPdf(text) {
+    const lines = String(text || "").split("\n").slice(0, 48).map((line) => line.replace(/[^\x20-\x7E]/g, " ").replace(/[\\()]/g, " ").slice(0, 90));
+    const content = ["BT", "/F1 11 Tf", "48 780 Td", ...lines.map((line, index) => `${index ? "0 -16 Td " : ""}(${line}) Tj`), "ET"].join("\n");
+    const objects = [
+      "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+      "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+      "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+      `4 0 obj << /Length ${content.length} >> stream\n${content}\nendstream endobj\n`,
+      "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ];
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objects.forEach((object) => {
+      offsets.push(pdf.length);
+      pdf += object;
+    });
+    const xref = pdf.length;
+    pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer << /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return pdf;
+  }
+
   async function shareStatement() {
     const account = state.accounts.find((item) => item.id === viewingAccountId);
     if (!account) return;
@@ -664,7 +685,7 @@
       "",
       ...lines.map((item) => `${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}  ${statementKind(item)}  ${formatFull(item.amount)} GZBT  ${exchangeMemo(item) || ""}`),
     ].join("\n");
-    const file = new File([text], `${account.name.replace(/\s+/g, "-")}-statement.txt`, { type: "text/plain" });
+    const file = new File([statementPdf(text)], `${account.name.replace(/\s+/g, "-")}-statement.pdf`, { type: "application/pdf" });
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: `${account.name} statement`, text: `${account.name} statement` });

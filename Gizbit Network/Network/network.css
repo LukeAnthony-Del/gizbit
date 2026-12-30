@@ -3951,7 +3951,8 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 }
 .photo-crop-zoom { display: grid; gap: 6px; font-weight: 700; }
 .photo-crop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.account-view-transfers, #account-view-transfers { width: 100%; margin: 0 0 8px; }
+.account-tools #account-view-transfers,
+.account-tools #account-view-pass { width: 44px; height: 44px; margin: 0; }
 .day-head .day-total { margin-left: auto; font-size: 13px; font-weight: 800; }
 .device-login { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
 .device-login.person-line { display: inline-flex; }
@@ -4071,14 +4072,49 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .session-mark-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.cal-grid button, .cal-grid span { min-height: 36px; border: 0; background: #eef3f7; border-radius: 8px; font: inherit; }
+.cal-grid button, .cal-grid span { min-height: 36px; border: 0; background: #eef3f7; color: #173a5a; border-radius: 8px; font: inherit; }
 .cal-grid button.has-session { background: #1f4d76; color: #fff; }
 #account-card-print-sheet { display: none; }
 @media print {
-  body.print-card * { visibility: hidden; }
-  body.print-card #account-card-print-sheet, body.print-card #account-card-print-sheet * { visibility: visible; }
-  body.print-card #account-card-print-sheet { display: block; position: absolute; inset: 0; padding: 24px; background: #fff; color: #111; }
+  body.print-card .app, body.print-card .tabs, body.print-card .fab, body.print-card .sheet, body.print-card .toast { display: none !important; }
+  body.print-card #account-card-print-sheet { display: block !important; position: static; padding: 24px; background: #fff; color: #111; }
   body.print-card #account-card-print-sheet img { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; }
+}
+.pass-rules { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.pass-rules li { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }
+.pass-rule-mark { width: 16px; height: 16px; border: 2px solid #8aa0b3; border-radius: 50%; flex: none; }
+.pass-rules li.is-met { color: #1f7a3a; }
+.pass-rules li.is-met .pass-rule-mark { border-color: #1f7a3a; background: #1f7a3a; position: relative; }
+.pass-rules li.is-met .pass-rule-mark::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.account-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.account-tool-btn, .account-tools .icon-btn { width: 44px; height: 44px; border-radius: 12px; background: #e7eef4; color: var(--navy); }
+.account-name-edit { border: 0; background: transparent; color: inherit; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; vertical-align: middle; }
+.account-name-input { font: inherit; font-weight: 800; width: min(100%, 240px); border: 0; border-bottom: 2px solid var(--navy); background: transparent; color: inherit; }
+.facts-table tr.is-edit { cursor: pointer; }
+.archived-fold { margin: 12px 0 24px; }
+.archived-fold summary { font-weight: 700; padding: 10px 0; }
+.unarchive { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 10px; background: #e7eef4; color: var(--navy); display: grid; place-items: center; }
+.session-stat-panel { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-weight: 800; }
+.session-photo { position: relative; width: 72px; height: 72px; }
+.session-photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.session-photo-trash { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: rgba(16, 28, 40, 0.78); color: #fff; display: grid; place-items: center; padding: 0; }
+.statement-file { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-weight: 800; }
+.statement-range-switch { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; }
+.statement-range-switch .exchange-switch-pill { width: calc(50% - 4px); left: 4px; }
+.statement-range-switch[data-pane="all"] .exchange-switch-pill { transform: translateX(100%); }
+.statement-range-switch { width: 100%; }
+.statement-range-switch button { color: var(--navy); }
+.statement-range-switch button[aria-selected="true"] { color: #fff; }
+#see-roster .roster-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+#see-roster li { align-items: center; }
+@media (prefers-color-scheme: dark) {
+  .cal-grid button, .cal-grid span { background: #243140; color: #e8eef4; }
+  .cal-grid button.has-session { background: #3d6f9c; color: #fff; }
+  .account-tool-btn, .account-tools .icon-btn, .unarchive { background: #243140; color: #d5e4f2; }
+  .exchange-switch { background: #243140; }
+  .exchange-switch button { color: #d5e4f2; }
+  .exchange-switch button[aria-selected="true"] { color: #fff; }
+  .exchange-switch-pill { background: #3d6f9c; }
 }
 #order-print-sheet { display: none; }
 @media print {
