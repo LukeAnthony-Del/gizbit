@@ -4052,6 +4052,30 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 body.text-large { font-size: 18px; }
 body.text-xlarge { font-size: 20px; }
 body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none; }
+.guest-fold { margin: 12px 0 24px; }
+.swipe.is-archived { opacity: 0.82; }
+.guest-fold summary { font-weight: 700; padding: 10px 0; }
+.unarchive { margin-left: auto; border: 0; background: #1f4d76; color: #fff; border-radius: 999px; padding: 6px 10px; font: inherit; }
+.streak-flame { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 6px; border-radius: 999px; background: #f08a24; color: #fff; font-size: 12px; font-weight: 800; }
+.account-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.exchange-filter-box, .session-extra { display: grid; gap: 8px; margin: 8px 0; }
+#exchange-filter-go { margin-right: 6px; font-size: 13px; }
+.show-account-trash .bal-full { display: none; }
+.show-account-trash .bal-short { font-size: 13px; }
+.session-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.session-photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; }
+.session-mark-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cal-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-grid button, .cal-grid span { min-height: 36px; border: 0; background: #eef3f7; border-radius: 8px; font: inherit; }
+.cal-grid button.has-session { background: #1f4d76; color: #fff; }
+#account-card-print-sheet { display: none; }
+@media print {
+  body.print-card * { visibility: hidden; }
+  body.print-card #account-card-print-sheet, body.print-card #account-card-print-sheet * { visibility: visible; }
+  body.print-card #account-card-print-sheet { display: block; position: absolute; inset: 0; padding: 24px; background: #fff; color: #111; }
+  body.print-card #account-card-print-sheet img { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; }
+}
 #order-print-sheet { display: none; }
 @media print {
   body.print-order * { visibility: hidden; }

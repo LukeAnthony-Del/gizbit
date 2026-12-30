@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.00.000";
+const VERSION = "3.01.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1207,9 +1207,18 @@ function isBirthdayToday(account) {
   const birth = cleanBirth(account?.birth);
   if (!birth) return false;
   const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return birth.slice(5) === `${month}-${day}`;
+  const year = now.getFullYear();
+  const mark = Date.UTC(year, Number(birth.slice(5, 7)) - 1, Number(birth.slice(8, 10)));
+  const today = Date.UTC(year, now.getMonth(), now.getDate());
+  const day = 24 * 60 * 60 * 1000;
+  const gap = Math.min(
+    Math.abs(today - mark),
+    Math.abs(today - (mark - 365 * day)),
+    Math.abs(today - (mark + 365 * day)),
+    Math.abs(today - (mark - 366 * day)),
+    Math.abs(today - (mark + 366 * day))
+  );
+  return gap <= 7 * day;
 }
 
 function cakeMarkup() {
@@ -3554,7 +3563,7 @@ function catchInterest() {
     }
     spent -= interest.left;
     interest.left = INTEREST_MS;
-    billLoans();
+    /* Loans are no longer billed. */
   }
   if (!hold && spent < interest.left) interest.left -= spent;
   saveInterest();
@@ -4379,6 +4388,10 @@ function endSessionAt(endedAt) {
     present: sessionLive.present || [],
     absent: sessionLive.absent || [],
     reasons: cleanReasons(sessionLive.reasons),
+    place: String(sessionLive.place || "").slice(0, 40),
+    photos: Array.isArray(sessionLive.photos) ? sessionLive.photos.slice(0, 8) : [],
+    late: Array.isArray(sessionLive.late) ? sessionLive.late.slice(0, 40) : [],
+    leftEarly: Array.isArray(sessionLive.leftEarly) ? sessionLive.leftEarly.slice(0, 40) : [],
   });
   sessions.splice(40);
   sessionLive = null;
@@ -5402,7 +5415,7 @@ async function handleMessage(data, bucket) {
     return;
   }
   if (body.kind === "ledger-ask") return;
-  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx", "sign-report", "sign-report-seen"].includes(body.kind)) {
+  if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx", "sign-report", "sign-report-seen", "login"].includes(body.kind)) {
     lastHear = Date.now();
     paintLink();
   }
@@ -5442,6 +5455,15 @@ async function handleMessage(data, bucket) {
   }
   if (body.kind === "tax-clear") {
     takeTaxClear(body);
+    return;
+  }
+  if (body.kind === "login") {
+    const account = state.accounts.find((item) => item.id === body.accountId);
+    if (account && body.ph === account.ph) {
+      account.lastLogin = Date.now();
+      saveAccounts();
+      if (viewingAccountId === account.id) fillAccountPage(account.id);
+    }
     return;
   }
   if (body.kind === "password") {
@@ -12815,7 +12837,16 @@ async function takePassword(body) {
     publishReject(body.id, account ? "The password did not match." : "That account was removed.");
     return false;
   }
+  if (pw.length < 8 || pw.length >= 20 || !/\d/.test(pw)) {
+    publishReject(body.id, "Use at least 8 characters, a number, and fewer than 20 characters.");
+    return false;
+  }
+  if (account.mustChange && pw === account.pw) {
+    publishReject(body.id, "Choose a different password.");
+    return false;
+  }
   account.pw = pw;
+  account.mustChange = false;
   try {
     account.ph = await hashPassword(pw);
   } catch {
@@ -13800,6 +13831,10 @@ $("pass-save").addEventListener("click", async () => {
     error.textContent = "Enter a password.";
     return;
   }
+  if (next.length < 8 || next.length >= 20 || !/\d/.test(next)) {
+    error.textContent = "Use at least 8 characters, a number, and fewer than 20 characters.";
+    return;
+  }
   try {
     account.pw = next.slice(0, 100);
     account.ph = await hashPassword(next);
@@ -13865,6 +13900,14 @@ $("account-form").addEventListener("submit", async (event) => {
     error.textContent = "Enter a name and password.";
     return;
   }
+  if (password.length < 8 || password.length >= 20 || !/\d/.test(password)) {
+    error.textContent = "Use at least 8 characters, a number, and fewer than 20 characters.";
+    return;
+  }
+  if ($("acc-kind") && !$("acc-kind").value) {
+    error.textContent = "Choose Regular or Guest.";
+    return;
+  }
   if (!birth) {
     error.textContent = "Enter their birthday.";
     return;
@@ -13872,7 +13915,7 @@ $("account-form").addEventListener("submit", async (event) => {
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now(), birth });
+    state.accounts.push({ id: uid(), name: name.slice(0, 40), type: "Free", bal: "0", ph: await hashPassword(password), pw: password, opened: Date.now(), birth, kind: $("acc-kind")?.value === "guest" ? "guest" : "regular", balHigh: "0", balLow: "0" });
     saveAccounts();
     logActivity(`Opened ${name} with 0 gizbits.`);
     event.target.reset();
@@ -14659,9 +14702,9 @@ $("session-menu-delete").addEventListener("click", () => {
   deleteSession(id);
 });
 bindSessionMenu();
-$("contracts-back").addEventListener("click", () => setSide("contracts-page", false));
-$("contract-make").addEventListener("click", makeContract);
-$("contract-amount").addEventListener("input", () => placeGroupedCaret($("contract-amount")));
+if ($("contracts-back")) $("contracts-back").addEventListener("click", () => setSide("contracts-page", false));
+if ($("contract-make")) $("contract-make").addEventListener("click", makeContract);
+if ($("contract-amount")) $("contract-amount").addEventListener("input", () => placeGroupedCaret($("contract-amount")));
 function paintLock() {
   const button = $("lock-go");
   if (button) {

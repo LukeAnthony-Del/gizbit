@@ -1,0 +1,1025 @@
+/* Account, exchange, and session updates for Gizbit Network. */
+(function () {
+  const ARCHIVE_SHOW = "gizbit-show-archived";
+  const RECEIPT_KEY = "gizbit-receipt-no";
+  let showArchived = localStorage.getItem(ARCHIVE_SHOW) === "1";
+  let archiveMode = false;
+  let exchangeSignFilter = "any";
+  let compareOtherId = "";
+  let viewingExchangeId = "";
+  let calendarMonth = new Date();
+  let copyAmount = "";
+
+  function passwordProblem(password) {
+    const text = String(password || "");
+    if (text.length < 8) return "Use at least 8 characters.";
+    if (text.length >= 20) return "Use fewer than 20 characters.";
+    if (!/\d/.test(text)) return "Include a number.";
+    return "";
+  }
+
+  function cleanPlace(value) {
+    return String(value || "").trim().slice(0, 40);
+  }
+
+  function cleanPhotos(value) {
+    return (Array.isArray(value) ? value : []).filter((src) => /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(src || "")) && String(src).length < 90000).slice(0, 8);
+  }
+
+  function nextAccountNo() {
+    let max = 1000;
+    state.accounts.forEach((account) => {
+      const n = Number(account.no);
+      if (Number.isFinite(n) && n > max) max = n;
+    });
+    return max + 1;
+  }
+
+  function nextReceipt() {
+    const n = Math.max(1, Number(localStorage.getItem(RECEIPT_KEY) || "1") || 1);
+    localStorage.setItem(RECEIPT_KEY, String(n + 1));
+    return n;
+  }
+
+  function stampReceipt(item) {
+    if (!item || item.receipt) return;
+    if (!item.status || item.status === "pending" || item.status === "denied") return;
+    item.receipt = nextReceipt();
+  }
+  void nextReceipt;
+
+  function noteNeeded(amount, fromId, toId, memo) {
+    const floor = moneyText(state.settings.noteAmount, false) || "0";
+    if (!floor || floor === "0") return false;
+    if (BigInt(amount || "0") <= BigInt(floor)) return false;
+    const gov = state.settings.taxAccountId;
+    const casino = state.settings.gamingAccountId;
+    const text = String(memo || "");
+    if (text === "Casino cash in" || text === "Chips" || text === "Casino cash out") return false;
+    if (fromId && (fromId === gov || fromId === casino)) return false;
+    if (toId && (toId === gov || toId === casino)) return false;
+    return true;
+  }
+
+  function knownPlaces() {
+    const places = [];
+    const add = (place) => {
+      const text = cleanPlace(place);
+      if (text && !places.includes(text)) places.push(text);
+    };
+    add(state.settings.defaultPlace);
+    sessions.forEach((item) => add(item.place));
+    if (sessionLive) add(sessionLive.place);
+    return places;
+  }
+
+  function sessionRecord(id) {
+    return sessionById(id);
+  }
+
+  function restoreSessionExtras(record, raw) {
+    if (!record || !raw) return record;
+    record.place = cleanPlace(raw.place);
+    record.photos = cleanPhotos(raw.photos);
+    record.late = cleanIdList(raw.late, 40);
+    record.leftEarly = cleanIdList(raw.leftEarly, 40);
+    return record;
+  }
+
+  const baseSanitize = sanitize;
+  sanitize = function (account) {
+    const clean = baseSanitize(account);
+    if (!clean) return null;
+    const no = Number(account.no);
+    if (Number.isFinite(no) && no > 0) clean.no = Math.round(no);
+    clean.kind = account.kind === "guest" ? "guest" : "regular";
+    if (account.archived) clean.archived = true;
+    const login = Number(account.lastLogin);
+    if (Number.isFinite(login) && login > 0) clean.lastLogin = login;
+    if (account.mustChange) clean.mustChange = true;
+    const high = signedMoney(account.balHigh);
+    const low = signedMoney(account.balLow);
+    clean.balHigh = high == null ? clean.bal : high;
+    clean.balLow = low == null ? clean.bal : low;
+    if (BigInt(clean.bal) > BigInt(clean.balHigh)) clean.balHigh = clean.bal;
+    if (BigInt(clean.bal) < BigInt(clean.balLow)) clean.balLow = clean.bal;
+    return clean;
+  };
+
+  function extraSettings(value) {
+    return {
+      noteAmount: moneyText(value?.noteAmount, false) || "0",
+      defaultPlace: cleanPlace(value?.defaultPlace),
+      streaksOn: value?.streaksOn !== false,
+    };
+  }
+  const baseNormalize = normalizeSettings;
+  normalizeSettings = function (value) {
+    return { ...baseNormalize(value), ...extraSettings(value) };
+  };
+  const baseDefault = defaultSettings;
+  defaultSettings = function () {
+    return { ...baseDefault(), ...extraSettings({}) };
+  };
+  state.settings = normalizeSettings(state.settings);
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE) || "");
+    if (stored && Array.isArray(stored.accounts)) {
+      state.accounts = state.accounts.map((account) => {
+        const raw = stored.accounts.find((item) => item && item.id === account.id) || account;
+        return sanitize({ ...account, ...raw, ph: account.ph, pw: account.pw || raw.pw }) || account;
+      });
+    }
+    if (stored && stored.settings) state.settings = normalizeSettings(stored.settings);
+  } catch { /* Keep the accounts already loaded. */ }
+
+  const baseLoadSession = loadSession;
+  loadSession = function () {
+    const live = baseLoadSession();
+    if (!live) return null;
+    try {
+      restoreSessionExtras(live, JSON.parse(localStorage.getItem(SESSION) || "null"));
+    } catch { /* The live session still opens. */ }
+    return live;
+  };
+  if (sessionLive) {
+    try { restoreSessionExtras(sessionLive, JSON.parse(localStorage.getItem(SESSION) || "null")); } catch { /* Keep the open session. */ }
+  }
+  sessions.forEach((item) => restoreSessionExtras(item, item));
+
+  const baseLedger = ledgerPayload;
+  ledgerPayload = function (applied, answered) {
+    const payload = baseLedger(applied, answered);
+    payload.accounts = state.accounts.map((account) => {
+      const row = (payload.accounts || []).find((item) => item.id === account.id) || {
+        id: account.id, name: account.name, type: account.type, bal: account.bal, ph: account.ph,
+      };
+      row.mustChange = account.mustChange === true;
+      row.kind = account.kind === "guest" ? "guest" : "regular";
+      row.no = account.no || 0;
+      return row;
+    });
+    payload.settings = state.settings;
+    return payload;
+  };
+
+  const baseSave = saveAccounts;
+  saveAccounts = function () {
+    state.accounts.forEach((account) => {
+      if (!account.no) account.no = nextAccountNo();
+      if (account.kind !== "guest") account.kind = "regular";
+      const bal = signedMoney(account.bal) || "0";
+      if (account.balHigh == null || BigInt(bal) > BigInt(account.balHigh)) account.balHigh = bal;
+      if (account.balLow == null || BigInt(bal) < BigInt(account.balLow)) account.balLow = bal;
+    });
+    baseSave();
+  };
+
+  billLoans = function () {};
+  loans.splice(0, loans.length);
+  contracts.splice(0, contracts.length);
+  try { localStorage.removeItem(LOANS); localStorage.removeItem(CONTRACTS); } catch { /* Storage may be blocked. */ }
+
+  function ensureAccounts() {
+    let changed = false;
+    state.accounts.forEach((account) => {
+      const clean = sanitize(account);
+      if (!clean) return;
+      if (!account.no) { account.no = nextAccountNo(); changed = true; }
+      if (account.kind !== "guest" && account.kind !== "regular") { account.kind = "regular"; changed = true; }
+      if (account.balHigh == null) { account.balHigh = account.bal; changed = true; }
+      if (account.balLow == null) { account.balLow = account.bal; changed = true; }
+    });
+    if (changed) saveAccounts();
+  }
+
+  function expirePending() {
+    const limit = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    let changed = false;
+    requests.forEach((item) => {
+      if (item.status !== "pending") return;
+      if (Number(item.ts) > limit) return;
+      item.status = "denied";
+      item.applied = "";
+      changed = true;
+      publishReject(item.id, "This exchange expired after 3 days.");
+    });
+    if (changed) saveRequests();
+  }
+
+  function mountUi() {
+    const trash = $("account-trash");
+    if (trash) {
+      trash.setAttribute("aria-label", "Archive accounts");
+      trash.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16v3H4zM6 10h12v9H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 14h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+      trash.replaceWith(trash.cloneNode(true));
+      $("account-trash").addEventListener("click", () => {
+        archiveMode = !archiveMode;
+        showAccountTrash = false;
+        renderRows();
+      });
+    }
+    const balances = $("balances");
+    if (balances && !$("show-archived")) {
+      const label = document.createElement("label");
+      label.className = "hide-auto";
+      label.innerHTML = `<input id="show-archived" type="checkbox" /> Show archived`;
+      balances.querySelector(".pull-search")?.after(label);
+      $("show-archived").checked = showArchived;
+      $("show-archived").addEventListener("change", () => {
+        showArchived = $("show-archived").checked;
+        localStorage.setItem(ARCHIVE_SHOW, showArchived ? "1" : "0");
+        renderRows();
+      });
+    }
+    const form = $("account-form");
+    if (form && !$("acc-kind")) {
+      const field = document.createElement("label");
+      field.className = "field";
+      field.innerHTML = `<span>Account kind</span><select id="acc-kind"><option value="">Choose Regular or Guest</option><option value="regular">Regular</option><option value="guest">Guest</option></select>`;
+      $("acc-birth")?.closest("label")?.after(field);
+      const hint = document.createElement("p");
+      hint.className = "quiet";
+      hint.textContent = "Password: at least 8 characters, a number, and fewer than 20 characters.";
+      $("acc-pass")?.closest("label")?.after(hint);
+    }
+    const passLine = document.querySelector("#pass-sheet .pass-line");
+    if (passLine && !$("pass-force")) {
+      const force = document.createElement("button");
+      force.type = "button";
+      force.id = "pass-force";
+      force.className = "icon-btn pass-force";
+      force.setAttribute("aria-label", "Ask them to change this password next time they log in");
+      force.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M18 3l.6 1.6L20 5l-1.4.5L18 7l-.6-1.5L16 5l1.4-.4zM21 8l.4 1 1 .3-1 .4-.4 1-.4-1-1-.4 1-.3z" fill="currentColor"/></svg>`;
+      passLine.append(force);
+      force.addEventListener("click", () => {
+        const account = state.accounts.find((item) => item.id === passEditId);
+        if (!account) return;
+        account.mustChange = true;
+        saveAccounts();
+        publishLedger([]).catch(() => {});
+        toast("They must change this password the next time they log in.");
+      });
+    }
+    const accountBody = $("account-page")?.querySelector(".archive-body");
+    if (accountBody && !$("account-card-print")) {
+      const tools = document.createElement("div");
+      tools.className = "account-tools";
+      tools.innerHTML = `
+        <button type="button" id="account-card-print" class="icon-btn" aria-label="Print account card"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+        <button type="button" id="account-compare" class="icon-btn" aria-label="Compare accounts"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 7h11M8 12h11M8 17h11M4 7h.01M4 12h.01M4 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="button" id="account-start-exchange" class="btn ghost">Start exchange</button>
+        <button type="button" id="account-day-statement" class="btn ghost">Statement for today</button>`;
+      $("account-page-facts")?.before(tools);
+      const kind = document.createElement("label");
+      kind.className = "field";
+      kind.innerHTML = `<span>Account kind</span><select id="account-kind"><option value="regular">Regular</option><option value="guest">Guest</option></select>`;
+      $("account-birth")?.closest("label")?.after(kind);
+      $("account-kind").addEventListener("change", () => {
+        const account = state.accounts.find((item) => item.id === viewingAccountId);
+        if (!account) return;
+        account.kind = $("account-kind").value === "guest" ? "guest" : "regular";
+        saveAccounts();
+        renderRows();
+        publishLedger([]).catch(() => {});
+      });
+      $("account-card-print").addEventListener("click", printAccountCard);
+      $("account-compare").addEventListener("click", openCompare);
+      $("account-start-exchange").addEventListener("click", () => {
+        openNetworkExchange();
+        if ($("network-from")) $("network-from").dataset.value = viewingAccountId;
+        paintNetworkExchange();
+      });
+      $("account-day-statement").addEventListener("click", () => {
+        const today = new Date();
+        const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+        if (typeof window.setStatementRange === "function") window.setStatementRange(iso, iso);
+        openAccountStatement();
+        if ($("statement-from")) $("statement-from").value = showDay(iso);
+        if ($("statement-to")) $("statement-to").value = showDay(iso);
+      });
+    }
+    const moves = $("moves");
+    if (moves && !$("exchange-filter-go")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = "exchange-filter-go";
+      button.className = "icon-btn head-filter";
+      button.setAttribute("aria-label", "Filter exchanges");
+      button.textContent = "Filter";
+      moves.querySelector(".head-tools")?.prepend(button);
+      const box = document.createElement("div");
+      box.id = "exchange-filter-box";
+      box.className = "exchange-filter-box";
+      box.hidden = true;
+      box.innerHTML = `
+        <label class="field"><span>Signature</span><select id="exchange-sign-filter"><option value="any">Any</option><option value="yes">Has a signature</option><option value="no">No signature</option></select></label>
+        <label class="field"><span>Amount from</span><input id="exchange-min" inputmode="numeric" autocomplete="off" /></label>
+        <label class="field"><span>Amount to</span><input id="exchange-max" inputmode="numeric" autocomplete="off" /></label>`;
+      moves.querySelector(".pull-search")?.after(box);
+      button.addEventListener("click", () => { box.hidden = !box.hidden; });
+      ["exchange-sign-filter", "exchange-min", "exchange-max"].forEach((id) => {
+        $(id).addEventListener("input", () => {
+          exchangeSignFilter = $("exchange-sign-filter").value;
+          exchangeFilter.min = String($("exchange-min").value || "").replace(/\D/g, "");
+          exchangeFilter.max = String($("exchange-max").value || "").replace(/\D/g, "");
+          renderActivity();
+        });
+        $(id).addEventListener("change", () => $(id).dispatchEvent(new Event("input")));
+      });
+    }
+    const exchangeBody = $("network-exchange")?.querySelector(".archive-body");
+    if (exchangeBody && !$("network-note")) {
+      const field = document.createElement("label");
+      field.className = "field";
+      field.innerHTML = `<span>Note</span><input id="network-note" maxlength="40" autocomplete="off" placeholder="Required above the note amount" />`;
+      $("network-amount")?.closest("label")?.after(field);
+    }
+    const taxes = $("set-taxes")?.querySelector(".archive-body");
+    if (taxes && !$("note-amount")) {
+      taxes.insertAdjacentHTML("beforeend", `
+        <label class="field"><span>Note required above (₲)</span><input id="note-amount" inputmode="numeric" autocomplete="off" placeholder="0 turns this off" /></label>
+        <label class="field"><span>Default session place</span><input id="default-place" maxlength="40" autocomplete="off" /></label>
+        <label class="hide-auto"><input id="streaks-on" type="checkbox" /> Show attendance streaks</label>
+        <button type="button" id="limits-save" class="btn">Save these settings</button>`);
+      $("limits-save").addEventListener("click", () => {
+        state.settings.noteAmount = moneyText($("note-amount").value, false) || "0";
+        state.settings.defaultPlace = cleanPlace($("default-place").value);
+        state.settings.streaksOn = $("streaks-on").checked;
+        saveAccounts();
+        publishLedger([]).catch(() => {});
+        toast("Settings saved");
+      });
+    }
+    const startBtn = $("attend-start");
+    if (startBtn && !startBtn.dataset.placeBound) {
+      const fresh = startBtn.cloneNode(true);
+      startBtn.replaceWith(fresh);
+      fresh.dataset.placeBound = "1";
+      fresh.addEventListener("click", startSession);
+    }
+    const attend = $("session-attend")?.querySelector(".attend-body");
+    if (attend && !$("session-place")) {
+      const field = document.createElement("label");
+      field.className = "field";
+      field.innerHTML = `<span>Place</span><input id="session-place" list="session-places" maxlength="40" autocomplete="off" /><datalist id="session-places"></datalist>`;
+      $("attend-rows")?.before(field);
+    }
+    const sessionHead = $("sessions")?.querySelector(".head-tools");
+    if (sessionHead && !$("session-calendar-go")) {
+      const cal = document.createElement("button");
+      cal.type = "button";
+      cal.id = "session-calendar-go";
+      cal.className = "icon-btn head-filter";
+      cal.setAttribute("aria-label", "Session calendar");
+      cal.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 3v4M16 3v4M4 10h16" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+      sessionHead.prepend(cal);
+      cal.addEventListener("click", openCalendar);
+    }
+    const sessionBody = $("session-view")?.querySelector(".archive-body");
+    if (sessionBody && !$("session-extra")) {
+      const extra = document.createElement("div");
+      extra.id = "session-extra";
+      extra.className = "session-extra";
+      $("session-exchanges-go")?.before(extra);
+    }
+    if (!$("exchange-detail")) {
+      const page = document.createElement("section");
+      page.id = "exchange-detail";
+      page.className = "side-page";
+      page.setAttribute("aria-hidden", "true");
+      page.innerHTML = `<div class="archive-head"><button type="button" id="exchange-detail-back" class="side-back">Back</button><h1>Exchange</h1></div><div class="archive-body" id="exchange-detail-body"></div>`;
+      document.querySelector(".app")?.append(page);
+      $("exchange-detail-back").addEventListener("click", () => setSide("exchange-detail", false));
+    }
+    if (!$("account-compare-page")) {
+      const page = document.createElement("section");
+      page.id = "account-compare-page";
+      page.className = "side-page";
+      page.setAttribute("aria-hidden", "true");
+      page.innerHTML = `<div class="archive-head"><button type="button" id="compare-back" class="side-back">Back</button><h1>Compare</h1></div><div class="archive-body"><label class="field"><span>Other account</span><select id="compare-pick"></select></label><div id="compare-body"></div></div>`;
+      document.querySelector(".app")?.append(page);
+      $("compare-back").addEventListener("click", () => setSide("account-compare-page", false));
+      $("compare-pick").addEventListener("change", () => {
+        compareOtherId = $("compare-pick").value;
+        paintCompare();
+      });
+    }
+    if (!$("session-calendar")) {
+      const page = document.createElement("section");
+      page.id = "session-calendar";
+      page.className = "side-page";
+      page.setAttribute("aria-hidden", "true");
+      page.innerHTML = `<div class="archive-head"><button type="button" id="calendar-back" class="side-back">Back</button><h1>Sessions</h1></div><div class="archive-body" id="calendar-body"></div>`;
+      document.querySelector(".app")?.append(page);
+      $("calendar-back").addEventListener("click", () => setSide("session-calendar", false));
+    }
+    if (!$("account-card-print-sheet")) {
+      const sheet = document.createElement("article");
+      sheet.id = "account-card-print-sheet";
+      sheet.hidden = true;
+      document.body.append(sheet);
+    }
+  }
+
+  function paintAccountLists() {
+    const body = $("rows");
+    if (!body) return;
+    const guests = [];
+    [...body.querySelectorAll(".swipe")].forEach((swipe) => {
+      const id = swipe.querySelector(".acct-name")?.dataset.accountId || "";
+      const account = state.accounts.find((item) => item.id === id);
+      if (!account) return;
+      swipe.dataset.accountId = account.id;
+      if (account.archived && !showArchived) {
+        swipe.remove();
+        return;
+      }
+      if (account.archived) {
+        swipe.classList.add("is-archived");
+        const short = swipe.querySelector(".bal-short");
+        const full = swipe.querySelector(".bal-full");
+        if (short) short.textContent = "";
+        if (full) full.hidden = true;
+        if (!swipe.querySelector(".unarchive")) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "unarchive";
+          button.textContent = "Unarchive";
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            account.archived = false;
+            saveAccounts();
+            renderRows();
+            publishLedger([]).catch(() => {});
+          });
+          swipe.querySelector(".acct")?.append(button);
+        }
+      }
+      if (archiveMode && !account.archived) {
+        const actions = swipe.querySelector(".swipe-actions");
+        if (actions) {
+          actions.replaceChildren();
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "swipe-trash";
+          button.setAttribute("aria-label", `Archive ${account.name}`);
+          button.innerHTML = $("account-trash")?.innerHTML || "Archive";
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            account.archived = true;
+            saveAccounts();
+            renderRows();
+            publishLedger([]).catch(() => {});
+          });
+          actions.append(button);
+        }
+        swipe.querySelector(".acct")?.classList.add("is-open");
+      }
+      if (state.settings.streaksOn !== false) {
+        const streak = attendanceStreak(account.id);
+        if (streak > 0 && !swipe.querySelector(".streak-flame")) {
+          const flame = document.createElement("span");
+          flame.className = "streak-flame";
+          flame.title = `${streak} session streak`;
+          flame.textContent = String(streak);
+          swipe.querySelector(".acct-name")?.append(flame);
+        }
+      }
+      if (archiveMode) {
+        swipe.querySelector(".acct")?.addEventListener("click", (event) => {
+          event.stopImmediatePropagation();
+        }, true);
+      }
+      const type = swipe.querySelector(".acct-type");
+      if (type && account.no && !type.textContent.includes(`No. ${account.no}`)) {
+        type.textContent = `No. ${account.no} · ${type.textContent}`;
+      }
+      if (account.kind === "guest" && !account.archived) guests.push(swipe);
+    });
+    let fold = $("guest-fold");
+    if (!fold) {
+      fold = document.createElement("details");
+      fold.id = "guest-fold";
+      fold.className = "guest-fold";
+      fold.innerHTML = `<summary>Guests</summary><div id="guest-rows"></div>`;
+      body.after(fold);
+    }
+    const guestBox = $("guest-rows");
+    guests.forEach((swipe) => guestBox.append(swipe));
+    fold.hidden = guests.length === 0;
+    const trash = $("account-trash");
+    if (trash) {
+      trash.classList.toggle("is-on", archiveMode);
+      trash.setAttribute("aria-pressed", archiveMode ? "true" : "false");
+    }
+    $("balances")?.classList.toggle("show-account-trash", archiveMode);
+  }
+
+  function attendanceStreak(accountId) {
+    const rows = sessions.slice().sort((a, b) => Number(b.started) - Number(a.started));
+    let streak = 0;
+    for (const row of rows) {
+      if ((row.present || []).includes(accountId)) streak += 1;
+      else break;
+    }
+    if (sessionLive && (sessionLive.present || []).includes(accountId)) streak += 1;
+    else if (sessionLive) streak = 0;
+    return streak;
+  }
+
+  const basePaintName = paintAccountName;
+  paintAccountName = function (node, account, query, showFlags) {
+    basePaintName(node, account, query, showFlags);
+    if (node && account) node.dataset.accountId = account.id;
+  };
+
+  const baseRows = renderRows;
+  renderRows = function () {
+    baseRows();
+    paintAccountLists();
+  };
+
+  const baseFill = fillAccountPage;
+  fillAccountPage = function (id) {
+    baseFill(id);
+    const account = state.accounts.find((item) => item.id === id);
+    if (!account) return;
+    const facts = $("account-page-facts");
+    if (!facts) return;
+    const extra = [
+      ["Account number", String(account.no || "")],
+      ["Kind", account.kind === "guest" ? "Guest" : "Regular"],
+      ["Last login", account.lastLogin ? `${sessionDateLong(account.lastLogin)} ${sessionClockTime(account.lastLogin)}` : "Not yet"],
+      ["Highest balance", `${formatAmount(account.balHigh || account.bal)} ₲`],
+      ["Lowest balance", `${formatAmount(account.balLow || account.bal)} ₲`],
+    ];
+    extra.reverse().forEach((pair) => {
+      const row = document.createElement("tr");
+      row.innerHTML = `<th>${pair[0]}</th><td>${pair[1]}</td>`;
+      facts.prepend(row);
+    });
+    if ($("account-kind")) $("account-kind").value = account.kind === "guest" ? "guest" : "regular";
+  };
+
+  const baseFilter = passesExchangeFilter;
+  passesExchangeFilter = function (item) {
+    if (!baseFilter(item)) return false;
+    const signed = cleanSign(item.sign).length > 0;
+    if (exchangeSignFilter === "yes" && !signed) return false;
+    if (exchangeSignFilter === "no" && signed) return false;
+    return true;
+  };
+
+  const baseCard = exchangeCard;
+  exchangeCard = function (item) {
+    const node = baseCard(item);
+    const row = node.querySelector(".log-row");
+    if (row && item && item.id) {
+      row.dataset.requestId = item.id;
+      row.addEventListener("click", (event) => {
+        if (event.target.closest("button")) return;
+        openExchangeDetail(item.id);
+      });
+    }
+    return node;
+  };
+
+  const baseActivity = renderActivity;
+  renderActivity = function () {
+    expirePending();
+    baseActivity();
+  };
+
+  const baseRequests = renderRequests;
+  renderRequests = function () {
+    expirePending();
+    baseRequests();
+    const list = $("request-list");
+    if (!list) return;
+    const rows = [...list.children];
+    rows.sort((a, b) => {
+      const left = Date.parse(a.querySelector("time")?.dateTime || "") || 0;
+      const right = Date.parse(b.querySelector("time")?.dateTime || "") || 0;
+      return left - right;
+    });
+    rows.forEach((row) => list.append(row));
+  };
+
+  function openExchangeDetail(id) {
+    const item = requests.find((row) => row.id === id);
+    const body = $("exchange-detail-body");
+    if (!item || !body) return;
+    viewingExchangeId = id;
+    stampReceipt(item);
+    const auto = isAutomatedExchange(item) || item.op === "interest" || String(item.memo || "").includes("tax") || String(item.memo || "").includes("Casino");
+    body.innerHTML = `
+      <table class="facts-table">
+        <tr><th>Receipt</th><td>${item.receipt || "—"}</td></tr>
+        <tr><th>When</th><td>${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}</td></tr>
+        <tr><th>From</th><td>${item.name || ""}</td></tr>
+        <tr><th>To</th><td>${item.toName || "—"}</td></tr>
+        <tr><th>Amount</th><td>${formatAmount(item.applied || item.amount)} ₲</td></tr>
+        <tr><th>Note</th><td>${exchangeMemo(item)}</td></tr>
+        <tr><th>Status</th><td>${item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : item.status}</td></tr>
+      </table>
+      <button type="button" class="btn" id="receipt-share">Share receipt</button>
+      <button type="button" class="btn ghost" id="receipt-copy">Copy amount</button>
+      ${!auto && !item.refunded && item.status !== "denied" ? `<button type="button" class="btn" id="receipt-refund">Refund</button>` : ""}`;
+    $("receipt-share").addEventListener("click", () => shareReceipt(item));
+    $("receipt-copy").addEventListener("click", () => {
+      copyAmount = String(item.applied || item.amount || "");
+      openNetworkExchange();
+      if ($("network-amount")) $("network-amount").value = formatFull(copyAmount);
+      toast("Amount copied into a new exchange.");
+    });
+    $("receipt-refund")?.addEventListener("click", () => refundExchange(item));
+    setSide("exchange-detail", true);
+  }
+
+  function refundExchange(item) {
+    if (!item || item.refunded || isAutomatedExchange(item)) return;
+    const amount = BigInt(item.applied || item.amount || "0");
+    if (amount <= 0n) return;
+    const from = state.accounts.find((row) => row.id === item.accountId);
+    const to = item.toId ? state.accounts.find((row) => row.id === item.toId) : null;
+    if (isTransfer(item) && from && to) {
+      to.bal = (BigInt(to.bal) - amount).toString();
+      from.bal = (BigInt(from.bal) + amount).toString();
+    } else if (item.op === "withdraw" && from) {
+      from.bal = (BigInt(from.bal) + amount).toString();
+    } else if (item.op === "deposit" && from) {
+      from.bal = (BigInt(from.bal) - amount).toString();
+    } else return;
+    item.refunded = true;
+    saveAccounts();
+    saveRequests();
+    logActivity(`Refunded ${formatAmount(amount.toString())} ₲ for ${item.name}.`);
+    render();
+    publishLedger([]).catch(() => {});
+    openExchangeDetail(item.id);
+    toast("Refunded. A balance can go below zero.");
+  }
+
+  async function shareReceipt(item) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 420;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 720, 420);
+    ctx.fillStyle = "#1f4d76";
+    ctx.font = "28px sans-serif";
+    ctx.fillText("Gizbit receipt", 32, 56);
+    ctx.fillStyle = "#16324a";
+    ctx.font = "22px sans-serif";
+    const lines = [
+      `Receipt ${item.receipt || ""}`,
+      `${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}`,
+      `${item.name || ""}${item.toName ? " to " + item.toName : ""}`,
+      `${formatAmount(item.applied || item.amount)} gizbits`,
+      exchangeMemo(item),
+    ];
+    lines.forEach((line, index) => ctx.fillText(line, 32, 120 + index * 42));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return;
+    const file = new File([blob], `receipt-${item.receipt || "gizbit"}.png`, { type: "image/png" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Gizbit receipt" });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function printAccountCard() {
+    const account = state.accounts.find((item) => item.id === viewingAccountId);
+    const sheet = $("account-card-print-sheet");
+    if (!account || !sheet) return;
+    const pw = String(account.pw || "");
+    const masked = pw ? `${pw.slice(0, 2)}${"*".repeat(Math.max(0, pw.length - 2))}` : "Not saved";
+    sheet.hidden = false;
+    sheet.innerHTML = `
+      <h1>Account card</h1>
+      ${account.photo ? `<img src="${account.photo}" alt="" />` : ""}
+      <p>${account.name}</p>
+      <p>Birthday: ${account.birth ? showDay(account.birth) : "Not set"}</p>
+      <p>Created: ${accountOpenedText(account)}</p>
+      <p>Password: ${masked}</p>`;
+    document.body.classList.add("print-card");
+    window.setTimeout(() => window.print(), 40);
+  }
+
+  function openCompare() {
+    const pick = $("compare-pick");
+    if (!pick) return;
+    pick.replaceChildren();
+    state.accounts.filter((account) => account.id !== viewingAccountId && !account.archived).forEach((account) => {
+      const option = document.createElement("option");
+      option.value = account.id;
+      option.textContent = account.name;
+      pick.append(option);
+    });
+    compareOtherId = pick.value;
+    paintCompare();
+    setSide("account-compare-page", true);
+  }
+
+  function paintCompare() {
+    const left = state.accounts.find((item) => item.id === viewingAccountId);
+    const right = state.accounts.find((item) => item.id === compareOtherId);
+    const body = $("compare-body");
+    if (!left || !right || !body) return;
+    body.innerHTML = `<table class="facts-table">
+      <tr><th></th><th>${left.name}</th><th>${right.name}</th></tr>
+      <tr><th>Balance</th><td>${formatAmount(left.bal)} ₲</td><td>${formatAmount(right.bal)} ₲</td></tr>
+      <tr><th>Highest</th><td>${formatAmount(left.balHigh || left.bal)} ₲</td><td>${formatAmount(right.balHigh || right.bal)} ₲</td></tr>
+      <tr><th>Lowest</th><td>${formatAmount(left.balLow || left.bal)} ₲</td><td>${formatAmount(right.balLow || right.bal)} ₲</td></tr>
+      <tr><th>Account number</th><td>${left.no || ""}</td><td>${right.no || ""}</td></tr>
+    </table>`;
+  }
+
+  const baseStart = startSession;
+  startSession = function () {
+    const place = cleanPlace($("session-place")?.value || state.settings.defaultPlace);
+    if (!place) {
+      toast("Set the session place first.");
+      return;
+    }
+    baseStart();
+    if (sessionLive) {
+      sessionLive.place = place;
+      sessionLive.photos = [];
+      sessionLive.late = [];
+      sessionLive.leftEarly = [];
+      saveSession();
+    }
+  };
+
+  const baseAttend = openAttendance;
+  openAttendance = function () {
+    baseAttend();
+    const input = $("session-place");
+    const list = $("session-places");
+    if (list) {
+      list.replaceChildren();
+      knownPlaces().forEach((place) => {
+        const option = document.createElement("option");
+        option.value = place;
+        list.append(option);
+      });
+    }
+    if (input && !input.value) input.value = state.settings.defaultPlace || knownPlaces()[0] || "";
+  };
+
+  const baseFacts = fillSessionFacts;
+  fillSessionFacts = function (record) {
+    baseFacts(record);
+    const extra = $("session-extra");
+    if (!extra || !record) return;
+    const moves = sessionExchanges(record).filter((item) => item.status !== "denied");
+    let biggest = null;
+    const counts = {};
+    moves.forEach((item) => {
+      const amount = BigInt(item.applied || item.amount || "0");
+      if (!biggest || amount > BigInt(biggest.applied || biggest.amount || "0")) biggest = item;
+      counts[item.accountId] = (counts[item.accountId] || 0) + 1;
+      if (item.toId) counts[item.toId] = (counts[item.toId] || 0) + 1;
+    });
+    const activeId = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+    const active = state.accounts.find((item) => item.id === activeId);
+    const prev = sessions.filter((item) => item.id !== record.id && Number(item.started) < Number(record.started)).sort((a, b) => Number(b.started) - Number(a.started))[0];
+    extra.innerHTML = `
+      <p>Place: ${record.place || "Not set"}</p>
+      <p>Biggest exchange: ${biggest ? `${biggest.name} · ${formatAmount(biggest.applied || biggest.amount)} ₲` : "None"}</p>
+      <p>Most active account: ${active ? active.name : "None"}</p>
+      <div class="session-marks" id="session-marks"></div>
+      <label class="field"><span>Session photos</span><input id="session-photo-add" type="file" accept="image/*" /></label>
+      <div id="session-photos" class="session-photos"></div>
+      <button type="button" class="btn ghost" id="session-compare">Compare with the session before</button>
+      <button type="button" class="btn ghost" id="session-report">Share or print session report</button>
+      <div id="session-compare-body"></div>`;
+    const marks = $("session-marks");
+    (record.present || []).forEach((id) => {
+      const account = state.accounts.find((item) => item.id === id);
+      if (!account || !marks) return;
+      const row = document.createElement("div");
+      row.className = "session-mark-row";
+      row.innerHTML = `<span>${account.name}</span>`;
+      ["late", "leftEarly"].forEach((key) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn ghost";
+        const on = (record[key] || []).includes(id);
+        button.textContent = key === "late" ? (on ? "Late" : "Mark late") : (on ? "Left early" : "Mark left early");
+        button.addEventListener("click", () => {
+          const list = new Set(record[key] || []);
+          if (list.has(id)) list.delete(id);
+          else list.add(id);
+          record[key] = [...list];
+          if (sessionLive && sessionLive.id === record.id) saveSession();
+          else saveSessions();
+          fillSessionFacts(record);
+        });
+        row.append(button);
+      });
+      marks.append(row);
+    });
+    const photos = $("session-photos");
+    (record.photos || []).forEach((src) => {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "Session photo";
+      photos?.append(img);
+    });
+    $("session-photo-add")?.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          record.photos = cleanPhotos([...(record.photos || []), canvas.toDataURL("image/jpeg", 0.7)]);
+          if (sessionLive && sessionLive.id === record.id) saveSession();
+          else saveSessions();
+          fillSessionFacts(record);
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+    $("session-compare")?.addEventListener("click", () => {
+      const box = $("session-compare-body");
+      if (!box) return;
+      if (!prev) {
+        box.textContent = "There is no earlier session.";
+        return;
+      }
+      box.innerHTML = `<table class="facts-table">
+        <tr><th></th><th>This session</th><th>Session before</th></tr>
+        <tr><th>Place</th><td>${record.place || "—"}</td><td>${prev.place || "—"}</td></tr>
+        <tr><th>Present</th><td>${(record.present || []).length}</td><td>${(prev.present || []).length}</td></tr>
+        <tr><th>Duration</th><td>${sessionDurationText(record)}</td><td>${sessionDurationText(prev)}</td></tr>
+      </table>`;
+    });
+    $("session-report")?.addEventListener("click", () => shareSessionReport(record, biggest, active));
+  };
+
+  async function shareSessionReport(record, biggest, active) {
+    const text = [
+      `Session ${sessionNumber(record.id)}`,
+      `Place: ${record.place || "Not set"}`,
+      `Date: ${sessionDateLong(record.started)}`,
+      `Present: ${(record.present || []).length}`,
+      `Biggest exchange: ${biggest ? formatAmount(biggest.applied || biggest.amount) + " ₲" : "None"}`,
+      `Most active: ${active ? active.name : "None"}`,
+    ].join("\n");
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Session report", text });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    window.print();
+  }
+
+  function openCalendar() {
+    paintCalendar();
+    setSide("session-calendar", true);
+  }
+
+  function paintCalendar() {
+    const body = $("calendar-body");
+    if (!body) return;
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const first = new Date(year, month, 1).getDay();
+    const days = new Date(year, month + 1, 0).getDate();
+    const label = calendarMonth.toLocaleString("en-GB", { month: "long", year: "numeric" });
+    body.innerHTML = `<div class="cal-nav"><button type="button" id="cal-prev">Previous</button><strong>${label}</strong><button type="button" id="cal-next">Next</button></div><div class="cal-grid" id="cal-grid"></div>`;
+    const grid = $("cal-grid");
+    for (let i = 0; i < first; i += 1) grid.append(document.createElement("span"));
+    for (let day = 1; day <= days; day += 1) {
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.textContent = String(day);
+      const hit = sessions.find((item) => {
+        const date = new Date(item.started);
+        return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day;
+      });
+      if (hit) {
+        cell.classList.add("has-session");
+        cell.addEventListener("click", () => openSessionView(hit.id));
+      }
+      grid.append(cell);
+    }
+    $("cal-prev").addEventListener("click", () => {
+      calendarMonth = new Date(year, month - 1, 1);
+      paintCalendar();
+    });
+    $("cal-next").addEventListener("click", () => {
+      calendarMonth = new Date(year, month + 1, 1);
+      paintCalendar();
+    });
+  }
+
+  const baseFillSettings = fillSettings;
+  fillSettings = function () {
+    baseFillSettings();
+    if ($("note-amount") && document.activeElement !== $("note-amount")) $("note-amount").value = state.settings.noteAmount === "0" ? "" : formatFull(state.settings.noteAmount);
+    if ($("default-place") && document.activeElement !== $("default-place")) $("default-place").value = state.settings.defaultPlace || "";
+    if ($("streaks-on")) $("streaks-on").checked = state.settings.streaksOn !== false;
+  };
+
+  void passwordProblem;
+
+  const baseNetworkExchange = runNetworkExchange;
+  runNetworkExchange = function () {
+    const fromId = $("network-from")?.dataset.value || "";
+    const toId = networkExchangeOp === "transfer" ? ($("network-to")?.dataset.value || "") : "";
+    const amount = parseAmount($("network-amount")?.value || "");
+    const note = String($("network-note")?.value || "").trim();
+    if (amount && noteNeeded(amount, fromId, toId, "")) {
+      if (!note) {
+        if ($("network-exchange-error")) $("network-exchange-error").textContent = "Add a note for this amount.";
+        return;
+      }
+    }
+    const before = requests[0] && requests[0].id;
+    baseNetworkExchange();
+    const item = requests[0];
+    if (item && item.id !== before) {
+      if (note) item.memo = note.slice(0, 40);
+      stampReceipt(item);
+      saveRequests();
+      renderActivity();
+    }
+  };
+
+  const baseTakeRequest = takeRequest;
+  takeRequest = function (req) {
+    const amount = parseAmount(req && req.amount);
+    if (amount && noteNeeded(amount, req.accountId, "", "") && !String(req.memo || "").trim()) {
+      if (!req.id || !remember(req.id)) return false;
+      publishReject(req.id, "Add a note for this amount.");
+      return false;
+    }
+    const ok = baseTakeRequest(req);
+    if (ok && requests[0] && req.memo) {
+      requests[0].memo = String(req.memo).slice(0, 40);
+      saveRequests();
+    }
+    return ok;
+  };
+
+  const baseTakeTransfer = takeTransfer;
+  takeTransfer = function (body) {
+    const amount = parseAmount(body && body.amount);
+    if (amount && noteNeeded(amount, body.fromId, body.toId, "") && !String(body.memo || "").trim()) {
+      if (!body.id || !remember(body.id)) return false;
+      publishReject(body.id, "Add a note for this amount.");
+      return false;
+    }
+    const ok = baseTakeTransfer(body);
+    if (ok && requests[0]) {
+      if (body.memo) requests[0].memo = String(body.memo).slice(0, 40);
+      stampReceipt(requests[0]);
+      saveRequests();
+    }
+    return ok;
+  };
+
+  const baseTakeTx = takeTx;
+  takeTx = function (tx) {
+    const id = baseTakeTx(tx);
+    if (id && requests[0]) {
+      stampReceipt(requests[0]);
+      saveRequests();
+    }
+    return id;
+  };
+
+  ensureAccounts();
+  mountUi();
+  expirePending();
+  render();
+  setInterval(() => {
+    expirePending();
+  }, 60000);
+  void sessionRecord;
+})();

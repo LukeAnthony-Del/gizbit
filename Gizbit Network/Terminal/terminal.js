@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.73.000";
+const VERSION = "2.74.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -369,9 +369,16 @@ function isBirthdayToday(account) {
   const birth = String(account?.birth || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return false;
   const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return birth.slice(5) === `${month}-${day}`;
+  const year = now.getFullYear();
+  const mark = Date.UTC(year, Number(birth.slice(5, 7)) - 1, Number(birth.slice(8, 10)));
+  const today = Date.UTC(year, now.getMonth(), now.getDate());
+  const day = 24 * 60 * 60 * 1000;
+  const gap = Math.min(
+    Math.abs(today - mark),
+    Math.abs(today - (mark - 366 * day)),
+    Math.abs(today - (mark + 366 * day))
+  );
+  return gap <= 7 * day;
 }
 
 function cakeMarkup() {
