@@ -685,15 +685,29 @@ body.gov-theme #gov-centre-tabs {
 #order-add:active,
 #law-add:active,
 #add-account:active,
-#exchange-add:active {
+#exchange-add:active,
+#casino-add:active {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 #add-account,
-#exchange-add {
+#exchange-add,
+#casino-add {
   background: var(--navy);
   color: #fff;
   bottom: calc(68px + 2mm + env(safe-area-inset-bottom));
   box-shadow: 0 10px 24px rgba(23, 58, 90, 0.28);
+}
+#casino-add {
+  position: fixed;
+  z-index: 6;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  padding: 0;
+  font-size: 32px;
+  line-height: 1;
+  overflow: hidden;
+  right: var(--edge);
 }
 #spend-pad { touch-action: none; }
 #spend-new,
@@ -4054,6 +4068,24 @@ body.text-large { font-size: 18px; }
 body.text-xlarge { font-size: 20px; }
 body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none; }
 .guest-fold { margin: 12px 0 24px; }
+.guest-fold summary { list-style: none; cursor: pointer; }
+.guest-fold summary::-webkit-details-marker { display: none; }
+.guest-fold summary::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 8px 2px 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.28s ease;
+}
+.guest-fold[open] summary::before { transform: rotate(45deg); }
+.guest-fold #guest-rows {
+  overflow: hidden;
+  transition: height 0.28s ease, opacity 0.22s ease;
+}
 .swipe.is-archived { opacity: 0.82; }
 .sign-score { margin: 4px 0 8px; font-size: 12px; }
 #photo-choice .sheet-card { display: grid; gap: 8px; }
@@ -4075,10 +4107,52 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .cal-grid button, .cal-grid span { min-height: 36px; border: 0; background: #eef3f7; color: #173a5a; border-radius: 8px; font: inherit; }
 .cal-grid button.has-session { background: #1f4d76; color: #fff; }
 #account-card-print-sheet { display: none; }
+.account-card {
+  width: 85.6mm;
+  height: 53.98mm;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 3.2mm;
+  background: #fff;
+  color: #173a5a;
+  border: 0.3mm solid #d5dde5;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  font-family: inherit;
+}
+.account-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3.2mm 4mm 2.6mm;
+  background: #1f4d76;
+  color: #fff;
+}
+.account-card-brand { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.account-card-kind { margin: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; }
+.account-card-main { display: grid; grid-template-columns: 16mm 1fr; gap: 3.2mm; align-items: center; padding: 3mm 4mm 1.5mm; }
+.account-card-photo, .account-card-initials {
+  width: 16mm;
+  height: 16mm;
+  border-radius: 2.4mm;
+  object-fit: cover;
+  background: #e7eef4;
+  color: #1f4d76;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+}
+.account-card h1 { margin: 0; font-size: 15px; line-height: 1.1; letter-spacing: -0.03em; }
+.account-card-no { margin: 1mm 0 0; color: #5d7386; font-size: 9px; font-weight: 700; }
+.account-card-meta { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2mm; padding: 0 4mm 3.2mm; }
+.account-card-meta p { margin: 0; }
+.account-card-meta span { display: block; color: #5d7386; font-size: 7.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.account-card-meta strong { display: block; margin-top: 0.4mm; font-size: 9px; font-weight: 800; }
 @media print {
-  body.print-card .app, body.print-card .tabs, body.print-card .fab, body.print-card .sheet, body.print-card .toast { display: none !important; }
-  body.print-card #account-card-print-sheet { display: block !important; position: static; padding: 24px; background: #fff; color: #111; }
-  body.print-card #account-card-print-sheet img { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; }
+  body.print-card { background: #fff !important; }
+  body.print-card .app, body.print-card .tabs, body.print-card .fab, body.print-card .sheet, body.print-card .toast, body.print-card #boot { display: none !important; }
+  body.print-card #account-card-print-sheet { display: block !important; position: static; padding: 12mm; background: #fff; color: #173a5a; }
 }
 .pass-rules { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .pass-rules li { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }

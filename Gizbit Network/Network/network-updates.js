@@ -302,6 +302,112 @@
     if (changed) saveRequests();
   }
 
+  let casinoCashInk = [];
+
+  function mountCasinoCashIn() {
+    if (!$("casino-cash-page")) {
+      const page = document.createElement("section");
+      page.id = "casino-cash-page";
+      page.className = "side-page";
+      page.setAttribute("aria-hidden", "true");
+      page.innerHTML = `<div class="archive-head"><button type="button" id="casino-cash-back" class="side-back">Back</button><h1>Cash in</h1></div><div class="archive-body"><div class="field"><span>Account</span><div id="casino-cash-account" class="picker" data-value=""></div></div><label class="field"><span>Amount</span><input id="casino-cash-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label><p id="casino-cash-terms" class="quiet"></p><label class="agree"><input id="casino-cash-agree" type="checkbox" /> <span>I agree to the terms and conditions</span></label><div class="sign-block"><div class="sign-head"><p class="field"><span>Signature of the account cashing in</span></p><button type="button" id="casino-cash-clear" class="pad-clear" aria-label="Clear signature">×</button></div><canvas id="casino-cash-sign" class="sign-view"></canvas></div><p id="casino-cash-error" class="error" role="status"></p><button type="button" id="casino-cash-go" class="btn">Cash in</button></div>`;
+      document.querySelector(".app")?.append(page);
+      $("casino-cash-back").addEventListener("click", () => {
+        setSide("casino-cash-page", false);
+        paintFabs();
+      });
+      $("casino-cash-clear").addEventListener("click", () => {
+        casinoCashInk.splice(0, casinoCashInk.length);
+        drawSignature($("casino-cash-sign"), casinoCashInk);
+      });
+      $("casino-cash-go").addEventListener("click", runCasinoCashIn);
+      bindSignPad($("casino-cash-sign"), casinoCashInk, () => drawSignature($("casino-cash-sign"), casinoCashInk));
+    }
+    const button = $("casino-add");
+    if (button && !button.dataset.bound) {
+      button.dataset.bound = "1";
+      button.addEventListener("click", openCasinoCashIn);
+    }
+  }
+
+  function openCasinoCashIn() {
+    casinoCashInk.splice(0, casinoCashInk.length);
+    if ($("casino-cash-amount")) $("casino-cash-amount").value = "";
+    if ($("casino-cash-agree")) $("casino-cash-agree").checked = false;
+    if ($("casino-cash-error")) $("casino-cash-error").textContent = "";
+    if ($("casino-cash-terms")) $("casino-cash-terms").textContent = state.settings.gameTerms || "";
+    const root = $("casino-cash-account");
+    if (root && typeof mountPicker === "function") {
+      const choices = [{ value: "", label: "Choose an account" }];
+      state.accounts.filter((account) => !account.archived && !account.closed).forEach((account) => {
+        choices.push({ value: account.id, label: account.name });
+      });
+      mountPicker(root, choices, "");
+    }
+    setSide("casino-cash-page", true);
+    paintFabs();
+    const pad = $("casino-cash-sign");
+    if (pad) requestAnimationFrame(() => drawSignature(pad, casinoCashInk));
+  }
+
+  function runCasinoCashIn() {
+    const error = $("casino-cash-error");
+    if (error) error.textContent = "";
+    const account = state.accounts.find((item) => item.id === ($("casino-cash-account")?.dataset.value || ""));
+    const amount = parseAmount($("casino-cash-amount")?.value || "");
+    const sink = state.accounts.find((item) => item.id === state.settings.gamingAccountId);
+    if (!account) {
+      if (error) error.textContent = "Choose an account.";
+      return;
+    }
+    if (account.closed || (state.settings.frozenAccounts || []).includes(account.id)) {
+      if (error) error.textContent = account.closed ? "That account is closed." : "That account is frozen.";
+      return;
+    }
+    if (!sink) {
+      if (error) error.textContent = "Choose the gaming account in Settings.";
+      return;
+    }
+    if (sink.id === account.id) {
+      if (error) error.textContent = "Choose a different account for gaming cash.";
+      return;
+    }
+    if (amount == null) {
+      if (error) error.textContent = "Enter a whole number of gizbits.";
+      return;
+    }
+    if (BigInt(account.bal) < BigInt(amount)) {
+      if (error) error.textContent = "Not enough gizbits.";
+      return;
+    }
+    if (!$("casino-cash-agree")?.checked) {
+      if (error) error.textContent = "Agree to the terms first.";
+      return;
+    }
+    const sign = cleanSign(casinoCashInk);
+    if (!sign.length) {
+      if (error) error.textContent = "The account cashing in must sign.";
+      return;
+    }
+    const id = uid();
+    plays.unshift({
+      id,
+      accountId: account.id,
+      name: account.name,
+      amount,
+      cashOut: "",
+      status: "review",
+      sign,
+      session: typeof currentSessionLabel === "function" ? currentSessionLabel() : "",
+      ts: Date.now(),
+    });
+    plays.splice(40);
+    savePlays();
+    disburseChips(id);
+    setSide("casino-cash-page", false);
+    paintFabs();
+  }
+
   function mountUi() {
     const trash = $("account-trash");
     if (trash) {
@@ -454,6 +560,7 @@
     }
     bindStatementSlider();
     mountTextSizePicker();
+    mountCasinoCashIn();
     if (!$("session-calendar")) {
       const page = document.createElement("section");
       page.id = "session-calendar";
@@ -557,7 +664,9 @@
       fold.open = true;
       fold.innerHTML = `<summary>Guests</summary><div id="guest-rows"></div>`;
       body.after(fold);
+      bindGuestFold(fold);
     }
+    bindGuestFold(fold);
     if (!guestFoldReady) {
       fold.open = true;
       guestFoldReady = true;
@@ -852,20 +961,79 @@
     URL.revokeObjectURL(url);
   }
 
+  function cardText(value) {
+    return String(value || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function bindGuestFold(fold) {
+    if (!fold || fold.dataset.bound) return;
+    fold.dataset.bound = "1";
+    const summary = fold.querySelector("summary");
+    summary?.addEventListener("click", (event) => {
+      event.preventDefault();
+      const box = $("guest-rows");
+      if (!box || fold.dataset.animating) return;
+      fold.dataset.animating = "1";
+      const close = () => {
+        box.style.height = `${box.scrollHeight}px`;
+        box.style.opacity = "1";
+        requestAnimationFrame(() => {
+          box.style.height = "0px";
+          box.style.opacity = "0";
+        });
+        window.setTimeout(() => {
+          fold.open = false;
+          box.style.height = "";
+          box.style.opacity = "";
+          delete fold.dataset.animating;
+        }, 280);
+      };
+      const open = () => {
+        fold.open = true;
+        box.style.height = "0px";
+        box.style.opacity = "0";
+        requestAnimationFrame(() => {
+          box.style.height = `${box.scrollHeight}px`;
+          box.style.opacity = "1";
+        });
+        window.setTimeout(() => {
+          box.style.height = "";
+          box.style.opacity = "";
+          delete fold.dataset.animating;
+        }, 280);
+      };
+      if (fold.open) close();
+      else open();
+    });
+  }
+
   function printAccountCard() {
     const account = state.accounts.find((item) => item.id === viewingAccountId);
     const sheet = $("account-card-print-sheet");
     if (!account || !sheet) return;
     const pw = String(account.pw || "");
     const masked = pw ? `${pw.slice(0, 2)}${"*".repeat(Math.max(0, pw.length - 2))}` : "Not saved";
+    const initials = String(account.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
     sheet.hidden = false;
     sheet.innerHTML = `
-      <h1>Account card</h1>
-      ${account.photo ? `<img src="${account.photo}" alt="" />` : ""}
-      <p>${account.name}</p>
-      <p>Birthday: ${account.birth ? showDay(account.birth) : "Not set"}</p>
-      <p>Created: ${accountOpenedText(account)}</p>
-      <p>Password: ${masked}</p>`;
+      <article class="account-card">
+        <div class="account-card-top">
+          <p class="account-card-brand">Gizbit</p>
+          <p class="account-card-kind">${account.kind === "guest" ? "Guest" : "Regular"} account</p>
+        </div>
+        <div class="account-card-main">
+          ${account.photo ? `<img class="account-card-photo" src="${account.photo}" alt="" />` : `<span class="account-card-initials">${cardText(initials)}</span>`}
+          <div>
+            <h1>${cardText(account.name)}</h1>
+            <p class="account-card-no">Account ${cardText(account.no || "—")}</p>
+          </div>
+        </div>
+        <div class="account-card-meta">
+          <p><span>Birthday</span><strong>${account.birth ? cardText(showDay(account.birth)) : "Not set"}</strong></p>
+          <p><span>Opened</span><strong>${cardText(accountOpenedText(account))}</strong></p>
+          <p><span>Password</span><strong>${cardText(masked)}</strong></p>
+        </div>
+      </article>`;
     document.body.classList.add("print-card");
     window.setTimeout(() => window.print(), 80);
   }
