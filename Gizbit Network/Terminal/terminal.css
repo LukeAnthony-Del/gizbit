@@ -1314,6 +1314,9 @@ input, select {
 .btn.slim { width: auto; min-height: 40px; justify-self: start; }
 .btn:disabled { opacity: 0.45; }
 .btn:active { transform: translateY(1px); }
+.sign-score { margin: 4px 0 8px; font-size: 12px; }
+#counter-sheet .sheet-card, .sheet-card:has([data-photo]), .sheet-card:has([data-crop]) { display: grid; gap: 8px; }
+#counter-sheet .btn, .sheet-card:has([data-photo]) .btn, .sheet-card:has([data-crop]) .btn { width: 100%; }
 .error { margin: 0; color: var(--danger); font-size: 14px; font-weight: 600; }
 .error:empty { display: none; }
 .hint { margin-top: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 10px; }

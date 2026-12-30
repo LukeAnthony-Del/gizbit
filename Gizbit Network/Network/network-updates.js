@@ -111,6 +111,10 @@
       noteAmount: moneyText(value?.noteAmount, false) || "0",
       defaultPlace: cleanPlace(value?.defaultPlace),
       streaksOn: value?.streaksOn !== false,
+      signScoreMin: (() => {
+        const n = Math.round(Number(value?.signScoreMin));
+        return Number.isFinite(n) ? Math.max(40, Math.min(100, n)) : 70;
+      })(),
     };
   }
   const baseNormalize = normalizeSettings;
@@ -160,8 +164,28 @@
       return row;
     });
     payload.settings = state.settings;
+    payload.signScoreMin = signScoreFloor();
+    payload.signs = {};
+    state.accounts.forEach((account) => {
+      const samples = usual[account.id] && Array.isArray(usual[account.id].samples) ? usual[account.id].samples.slice(-5) : [];
+      if (samples.length) payload.signs[account.id] = samples;
+    });
+    payload.requests = (payload.requests || []).map((row) => {
+      const item = requests.find((entry) => entry.id === row.id);
+      if (!item) return row;
+      if (item.signScore != null) row.signScore = item.signScore;
+      if (item.counter) row.counter = item.counter;
+      if (item.counterStatus) row.counterStatus = item.counterStatus;
+      return row;
+    });
     return payload;
   };
+
+  function signScoreFloor() {
+    const n = Math.round(Number(state.settings.signScoreMin));
+    if (!Number.isFinite(n)) return 70;
+    return Math.max(40, Math.min(100, n));
+  }
 
   const baseSave = saveAccounts;
   saveAccounts = function () {
@@ -178,7 +202,10 @@
   billLoans = function () {};
   loans.splice(0, loans.length);
   contracts.splice(0, contracts.length);
-  try { localStorage.removeItem(LOANS); localStorage.removeItem(CONTRACTS); } catch { /* Storage may be blocked. */ }
+  try {
+    localStorage.setItem(LOANS, "[]");
+    localStorage.setItem(CONTRACTS, "[]");
+  } catch { /* Storage may be blocked. */ }
 
   function ensureAccounts() {
     let changed = false;
@@ -1023,3 +1050,378 @@
   }, 60000);
   void sessionRecord;
 })();
+
+/* Counter offers, signature scores, and phone photo capture. */
+(function () {
+  function scoreWord(score) {
+    const n = Number(score);
+    if (n >= 95) return "Exact";
+    if (n >= 90) return "Precise";
+    if (n >= 80) return "Close";
+    if (n >= 70) return "Weak";
+    if (n >= 60) return "Poor";
+    return "Mismatch";
+  }
+
+  function scoreFloor() {
+    const n = Math.round(Number(state.settings.signScoreMin));
+    return Number.isFinite(n) ? Math.max(40, Math.min(100, n)) : 70;
+  }
+
+  function asStrokes(value) {
+    if (!Array.isArray(value) || !value.length) return [];
+    if (typeof value[0] === "number") return [value];
+    return value;
+  }
+
+  function signPoints(strokes) {
+    const points = [];
+    cleanSign(asStrokes(strokes)).forEach((stroke) => {
+      for (let i = 0; i + 1 < stroke.length; i += 2) points.push([stroke[i], stroke[i + 1]]);
+    });
+    return points;
+  }
+
+  function resample(points, count) {
+    if (points.length < 2) return [];
+    const lengths = [0];
+    for (let i = 1; i < points.length; i += 1) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const total = lengths[lengths.length - 1] || 1;
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      const target = (total * i) / (count - 1);
+      let at = 1;
+      while (at < lengths.length - 1 && lengths[at] < target) at += 1;
+      const span = lengths[at] - lengths[at - 1] || 1;
+      const t = (target - lengths[at - 1]) / span;
+      out.push([
+        points[at - 1][0] + (points[at][0] - points[at - 1][0]) * t,
+        points[at - 1][1] + (points[at][1] - points[at - 1][1]) * t,
+      ]);
+    }
+    return out;
+  }
+
+  function normalSign(strokes) {
+    const points = signPoints(strokes);
+    if (points.length < 2) return [];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    points.forEach(([x, y]) => {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    });
+    const span = Math.max(1, maxX - minX, maxY - minY);
+    return resample(points.map(([x, y]) => [(x - minX) / span, (y - minY) / span]), 36);
+  }
+
+  function compareSigns(left, right) {
+    const a = normalSign(left);
+    const b = normalSign(right);
+    if (a.length !== b.length || !a.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < a.length; i += 1) sum += Math.hypot(a[i][0] - b[i][0], a[i][1] - b[i][1]);
+    const dist = sum / a.length;
+    return Math.max(0, Math.min(100, Math.round(100 * (1 - dist / 0.42))));
+  }
+
+  function scoreSignature(accountId, sign, skipId) {
+    const bag = usual[accountId];
+    const samples = bag && Array.isArray(bag.samples) ? bag.samples : [];
+    const ids = bag && Array.isArray(bag.ids) ? bag.ids : [];
+    const recent = [];
+    for (let i = samples.length - 1; i >= 0 && recent.length < 5; i -= 1) {
+      if (skipId && ids[i] === skipId) continue;
+      recent.push(samples[i]);
+    }
+    if (!recent.length || !cleanSign(asStrokes(sign)).length) return null;
+    const total = recent.reduce((sum, sample) => sum + compareSigns(sign, sample), 0);
+    return Math.round(total / recent.length);
+  }
+
+  function applyScore(item, sign) {
+    if (!item) return null;
+    const score = scoreSignature(item.accountId, sign || item.sign, item.id);
+    if (score == null) return null;
+    item.signScore = score;
+    if (score < scoreFloor()) reportSignature(item.accountId);
+    return score;
+  }
+
+  const baseRequest = takeRequest;
+  takeRequest = function (req) {
+    const ok = baseRequest(req);
+    if (ok && requests[0] && requests[0].id === req.id) {
+      applyScore(requests[0], req.sign);
+      saveRequests();
+      publishLedger([]).catch(() => {});
+    }
+    return ok;
+  };
+
+  const baseTransfer = takeTransfer;
+  takeTransfer = function (body) {
+    const score = body ? scoreSignature(body.fromId, body.sign) : null;
+    if (score != null && score < scoreFloor()) {
+      if (!body || !body.id || !remember(body.id)) return false;
+      const from = state.accounts.find((item) => item.id === body.fromId);
+      const to = state.accounts.find((item) => item.id === body.toId);
+      const amount = parseAmount(body.amount);
+      if (!from || !to || from.id === to.id || amount == null || body.ph !== from.ph) {
+        publishReject(body.id, from ? "The password did not match." : "That account was removed.");
+        return false;
+      }
+      const noteFloor = moneyText(state.settings.noteAmount, false) || "0";
+      const gov = state.settings.taxAccountId;
+      const casino = state.settings.gamingAccountId;
+      const noteExempt = from.id === gov || from.id === casino || to.id === gov || to.id === casino;
+      if (noteFloor !== "0" && BigInt(amount) > BigInt(noteFloor) && !noteExempt && !String(body.memo || "").trim()) {
+        publishReject(body.id, "Add a note for this amount.");
+        return false;
+      }
+      requests.unshift({
+        id: body.id,
+        accountId: from.id,
+        name: from.name,
+        op: "transfer",
+        amount,
+        status: "pending",
+        applied: "",
+        toId: to.id,
+        toName: to.name,
+        ts: Date.now(),
+        sign: cleanSign(body.sign),
+        signScore: score,
+        memo: String(body.memo || "").slice(0, 40),
+      });
+      requests.splice(80);
+      saveRequests();
+      reportSignature(from.id);
+      logActivity(`${from.name} transfer needs review because the signature score is ${score}.`);
+      render();
+      notifyPending(requests[0]);
+      publishLedger([]).catch(() => {});
+      return true;
+    }
+    const ok = baseTransfer(body);
+    if (ok && requests[0] && body && requests[0].id === body.id && score != null) {
+      requests[0].signScore = score;
+      saveRequests();
+      publishLedger([]).catch(() => {});
+    }
+    return ok;
+  };
+
+  function approvePendingTransfer(item) {
+    const from = state.accounts.find((row) => row.id === item.accountId);
+    const to = state.accounts.find((row) => row.id === item.toId);
+    const amount = BigInt(item.amount || "0");
+    if (!from || !to || amount <= 0n) return false;
+    const available = BigInt(from.bal);
+    const paid = available < amount ? available : amount;
+    if (paid > 0n) {
+      from.bal = (available - paid).toString();
+      to.bal = (BigInt(to.bal) + paid).toString();
+    }
+    item.applied = paid.toString();
+    item.status = paid < amount ? "pending-debt" : "sent";
+    saveAccounts();
+    saveRequests();
+    publishDecision(item);
+    publishLedger([]).catch(() => {});
+    render();
+    return true;
+  }
+
+  const baseDecision = openDecision;
+  openDecision = function (id) {
+    const item = requests.find((entry) => entry.id === id && entry.status === "pending");
+    if (item && item.op === "transfer") {
+      decisionId = id;
+      $("decision-title").textContent = "Transfer";
+      $("decision-text").textContent = `${item.name} wants to transfer ${formatAmount(item.amount)} ₲ to ${item.toName || "another account"}. Signature score ${item.signScore == null ? "not scored" : item.signScore}.`;
+      $("decision-error").textContent = "";
+      $("part-wrap").hidden = true;
+      $("part-go").hidden = true;
+      const actions = $("decision-actions");
+      actions.replaceChildren();
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "btn green";
+      approve.textContent = "Approve transfer";
+      approve.addEventListener("click", () => {
+        approvePendingTransfer(item);
+        closeDecision();
+      });
+      const deny = document.createElement("button");
+      deny.type = "button";
+      deny.className = "btn red";
+      deny.textContent = "Deny";
+      deny.addEventListener("click", () => decide("denied"));
+      actions.append(approve, deny);
+      $("decision").hidden = false;
+      paintCounterBox(item);
+      return;
+    }
+    baseDecision(id);
+    if (item) paintCounterBox(item);
+  };
+
+  function paintCounterBox(item) {
+    let box = $("counter-box");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "counter-box";
+      box.innerHTML = `<label class="field"><span>Counter amount</span><input id="counter-amount" inputmode="numeric" autocomplete="off" /></label><button type="button" id="counter-send" class="btn ghost">Send counter offer</button><p id="counter-note" class="quiet"></p>`;
+      $("decision-actions")?.after(box);
+      $("counter-send").addEventListener("click", sendCounter);
+    }
+    $("counter-amount").value = item.counter ? formatFull(item.counter) : "";
+    $("counter-note").textContent = item.counterStatus === "waiting"
+      ? `Waiting for ${item.name} to answer the counter of ${formatAmount(item.counter)} ₲.`
+      : item.counterStatus === "accepted"
+        ? `Counter accepted. The amount is now ${formatAmount(item.amount)} ₲.`
+        : item.counterStatus === "declined"
+          ? "The counter offer was declined."
+          : "";
+  }
+
+  function sendCounter() {
+    const item = requests.find((entry) => entry.id === decisionId && entry.status === "pending");
+    const amount = parseAmount($("counter-amount")?.value || "");
+    if (!item || amount == null) {
+      if ($("decision-error")) $("decision-error").textContent = "Enter a counter amount.";
+      return;
+    }
+    item.counter = amount;
+    item.counterStatus = "waiting";
+    saveRequests();
+    publish(`Counter offer for ${item.name}`, { v: 1, kind: "counter", id: item.id, amount, accountId: item.accountId, ts: Date.now() }).catch(() => {});
+    publishLedger([]).catch(() => {});
+    paintCounterBox(item);
+    toast("Counter offer sent.");
+  }
+
+  window.takeCounterReply = function (body) {
+    const item = requests.find((entry) => entry.id === body?.id && entry.status === "pending");
+    const account = item && state.accounts.find((entry) => entry.id === item.accountId);
+    if (!item || !body || !account || body.ph !== account.ph || body.accountId !== account.id) return;
+    if (body.accept) {
+      const amount = parseAmount(body.amount || item.counter);
+      if (amount) item.amount = amount;
+      item.counterStatus = "accepted";
+    } else item.counterStatus = "declined";
+    saveRequests();
+    renderRequests();
+    publishLedger([]).catch(() => {});
+  };
+
+  window.takeAccountPhoto = function (body) {
+    const account = state.accounts.find((item) => item.id === body?.accountId);
+    const photo = cleanAccountPhoto(body?.photo);
+    if (!account || body.ph !== account.ph || !photo) {
+      if (body?.id) publishReject(body.id, "That picture could not be saved.");
+      return;
+    }
+    account.photo = photo;
+    saveAccounts();
+    publishLedger([]).catch(() => {});
+    render();
+  };
+
+  const baseAskPhoto = askAccountPhoto;
+  askAccountPhoto = function (accountId) {
+    const account = state.accounts.find((item) => item.id === accountId);
+    if (!account || isGovernmentAccount(account)) return;
+    photoAccountId = accountId;
+    let sheet = $("photo-choice");
+    if (!sheet) {
+      sheet = document.createElement("div");
+      sheet.id = "photo-choice";
+      sheet.className = "sheet";
+      sheet.innerHTML = `<div class="sheet-card"><h2>Account photo</h2><button type="button" id="photo-take" class="btn">Take photo</button><button type="button" id="photo-choose" class="btn ghost">Choose photo</button><button type="button" id="photo-choice-cancel" class="btn ghost">Cancel</button></div>`;
+      document.body.append(sheet);
+      $("photo-take").addEventListener("click", () => {
+        sheet.hidden = true;
+        $("account-photo-camera")?.click();
+      });
+      $("photo-choose").addEventListener("click", () => {
+        sheet.hidden = true;
+        $("account-photo-file")?.click();
+      });
+      $("photo-choice-cancel").addEventListener("click", () => { sheet.hidden = true; });
+    }
+    sheet.hidden = false;
+    void baseAskPhoto;
+  };
+
+  function paintScoreLine(canvas, accountId, strokes) {
+    if (!canvas) return;
+    let line = canvas.parentElement?.querySelector(".sign-score");
+    if (!line) {
+      line = document.createElement("p");
+      line.className = "sign-score quiet";
+      canvas.after(line);
+    }
+    const score = scoreSignature(accountId, strokes);
+    line.textContent = score == null ? "Signature score: not enough earlier signatures yet." : `Signature score: ${score} · ${scoreWord(score)}`;
+  }
+
+  const signCanvas = $("network-sign");
+  if (signCanvas) {
+    const tick = () => {
+      const fromId = $("network-from")?.dataset.value || "";
+      paintScoreLine(signCanvas, fromId, typeof networkExchangeInk !== "undefined" ? networkExchangeInk : []);
+    };
+    signCanvas.addEventListener("pointerup", tick);
+    signCanvas.addEventListener("pointercancel", tick);
+  }
+
+  const baseShow = showSignature;
+  showSignature = function (item, fromExchanges) {
+    baseShow(item, fromExchanges);
+    const canvas = $("sign-view");
+    if (!canvas || !item) return;
+    let line = $("sign-score-view");
+    if (!line) {
+      line = document.createElement("p");
+      line.id = "sign-score-view";
+      line.className = "sign-score quiet";
+      canvas.after(line);
+    }
+    const score = item.signScore != null ? item.signScore : scoreSignature(item.accountId, item.sign, item.id);
+    line.textContent = score == null ? "Signature score: not enough earlier signatures yet." : `Signature score: ${score} · ${scoreWord(score)}`;
+  };
+
+  const taxes = $("set-taxes")?.querySelector(".archive-body");
+  if (taxes && !$("sign-score-min")) {
+    taxes.insertAdjacentHTML("beforeend", `<label class="field"><span>Signature score needed</span><input id="sign-score-min" type="range" min="40" max="100" step="1" /><span id="sign-score-word" class="quiet"></span></label>`);
+    const paint = () => {
+      const value = Number($("sign-score-min").value) || 70;
+      $("sign-score-word").textContent = `${value} = ${scoreWord(value)}`;
+    };
+    $("sign-score-min").addEventListener("input", paint);
+    $("sign-score-min").addEventListener("change", () => {
+      state.settings.signScoreMin = Math.max(40, Math.min(100, Math.round(Number($("sign-score-min").value) || 70)));
+      saveAccounts();
+      publishLedger([]).catch(() => {});
+      paint();
+    });
+  }
+
+  const baseFill = fillSettings;
+  fillSettings = function () {
+    baseFill();
+    if ($("sign-score-min")) {
+      $("sign-score-min").value = String(scoreFloor());
+      $("sign-score-word").textContent = `${scoreFloor()} = ${scoreWord(scoreFloor())}`;
+    }
+  };
+})();
+

@@ -4054,6 +4054,10 @@ body.text-xlarge { font-size: 20px; }
 body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none; }
 .guest-fold { margin: 12px 0 24px; }
 .swipe.is-archived { opacity: 0.82; }
+.sign-score { margin: 4px 0 8px; font-size: 12px; }
+#photo-choice .sheet-card { display: grid; gap: 8px; }
+#photo-choice .btn { width: 100%; color: #fff; }
+#photo-choice .btn.ghost { color: var(--navy); }
 .guest-fold summary { font-weight: 700; padding: 10px 0; }
 .unarchive { margin-left: auto; border: 0; background: #1f4d76; color: #fff; border-radius: 999px; padding: 6px 10px; font: inherit; }
 .streak-flame { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 6px; border-radius: 999px; background: #f08a24; color: #fff; font-size: 12px; font-weight: 800; }

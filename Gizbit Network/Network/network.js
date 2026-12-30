@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.01.001";
+const VERSION = "3.02.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -139,7 +139,7 @@ function fillMissingLists(bag) {
   if (!bag || typeof bag !== "object") return false;
   let changed = false;
   BACKUP_KEYS.forEach((key) => {
-    if (key === STORAGE || key === SESSION) return;
+    if (key === STORAGE || key === SESSION || key === LOANS || key === CONTRACTS) return;
     if (localStorage.getItem(key) != null) return;
     const saved = bag[key];
     if (saved == null || saved === "" || saved === "null") return;
@@ -258,7 +258,7 @@ function mirrorData() {
       if (previous && !allowEmptyAccounts) {
         BACKUP_KEYS.forEach((key) => {
           // A missing live session means it ended or was deleted. Do not put the old one back.
-          if (key === SESSION) return;
+          if (key === SESSION || key === LOANS || key === CONTRACTS) return;
           if (bag[key] == null && previous[key] != null && previous[key] !== "") bag[key] = previous[key];
         });
       }
@@ -1656,6 +1656,9 @@ function ledgerPayload(applied, answered) {
     if (item.toName) row.toName = item.toName;
     if (item.note) row.note = String(item.note).slice(0, 40);
     if (item.memo) row.memo = String(item.memo).slice(0, 40);
+    if (item.signScore != null) row.signScore = item.signScore;
+    if (item.counter) row.counter = item.counter;
+    if (item.counterStatus) row.counterStatus = item.counterStatus;
     return row;
   });
   const playRows = plays.slice(0, 6).map((item) => ({
@@ -1702,6 +1705,9 @@ function publishActivity(force) {
     if (item.toId) row.toId = item.toId;
     if (item.toName) row.toName = item.toName;
     if (item.memo) row.memo = String(item.memo).slice(0, 40);
+    if (item.signScore != null) row.signScore = item.signScore;
+    if (item.counter) row.counter = item.counter;
+    if (item.counterStatus) row.counterStatus = item.counterStatus;
     return row;
   });
   const playRows = plays.slice(0, 16).map((item) => ({
@@ -5455,6 +5461,14 @@ async function handleMessage(data, bucket) {
   }
   if (body.kind === "tax-clear") {
     takeTaxClear(body);
+    return;
+  }
+  if (body.kind === "counter-reply") {
+    if (typeof takeCounterReply === "function") takeCounterReply(body);
+    return;
+  }
+  if (body.kind === "photo") {
+    if (typeof takeAccountPhoto === "function") takeAccountPhoto(body);
     return;
   }
   if (body.kind === "login") {
@@ -15853,6 +15867,7 @@ if ($("account-photo")) $("account-photo").addEventListener("click", () => {
 });
 if ($("account-photo-edit")) $("account-photo-edit").addEventListener("click", () => askAccountPhoto(viewingAccountId));
 if ($("account-photo-file")) $("account-photo-file").addEventListener("change", () => setAccountPhotoFrom($("account-photo-file")));
+if ($("account-photo-camera")) $("account-photo-camera").addEventListener("change", () => setAccountPhotoFrom($("account-photo-camera")));
 if ($("photo-crop-cancel")) $("photo-crop-cancel").addEventListener("click", closePhotoCrop);
 if ($("photo-crop-save")) $("photo-crop-save").addEventListener("click", () => {
   const packed = croppedAccountPhoto();
