@@ -1026,6 +1026,7 @@
     const pw = String(account.pw || "");
     const masked = pw ? `${pw.slice(0, 2)}${"*".repeat(Math.max(0, pw.length - 2))}` : "Not saved";
     const initials = String(account.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
+    const strokes = typeof usualSign === "function" ? usualSign(account.id) : [];
     sheet.hidden = false;
     sheet.innerHTML = `
       <article class="account-card">
@@ -1045,10 +1046,89 @@
           <p><span>Opened</span><strong>${cardText(accountOpenedText(account))}</strong></p>
           <p><span>Password</span><strong>${cardText(masked)}</strong></p>
         </div>
+        <div class="account-card-sign">
+          <span>Usual signature</span>
+          ${strokes.length ? `<canvas id="account-card-sign"></canvas>` : `<strong>No usual signature yet</strong>`}
+        </div>
       </article>`;
     document.body.classList.add("print-card");
-    window.setTimeout(() => window.print(), 80);
+    const paintCardSign = () => {
+      const canvas = $("account-card-sign");
+      if (canvas && strokes.length) paintCardSignature(canvas, strokes);
+    };
+    paintCardSign();
+    window.setTimeout(() => {
+      paintCardSign();
+      window.print();
+    }, 80);
   }
+
+  function paintCardSignature(canvas, strokes) {
+    if (!canvas || typeof cleanSign !== "function") return;
+    const clean = cleanSign(strokes);
+    const cssWidth = Math.max(canvas.clientWidth || canvas.offsetWidth || 320, 1);
+    const cssHeight = Math.max(canvas.clientHeight || canvas.offsetHeight || 120, 1);
+    const ratio = Math.min(window.devicePixelRatio || 1, 3);
+    const ctx = canvas.getContext("2d");
+    canvas.width = Math.max(1, Math.round(cssWidth * ratio));
+    canvas.height = Math.max(1, Math.round(cssHeight * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+    if (!clean.length) return;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    clean.forEach((stroke) => {
+      for (let i = 0; i + 1 < stroke.length; i += 2) {
+        minX = Math.min(minX, stroke[i]);
+        maxX = Math.max(maxX, stroke[i]);
+        minY = Math.min(minY, stroke[i + 1]);
+        maxY = Math.max(maxY, stroke[i + 1]);
+      }
+    });
+    const spanX = Math.max(maxX - minX, 1);
+    const spanY = Math.max(maxY - minY, 1);
+    const pad = 10;
+    const scale = Math.min((cssWidth - pad * 2) / spanX, (cssHeight - pad * 2) / spanY);
+    const drawW = spanX * scale;
+    const drawH = spanY * scale;
+    const offsetX = (cssWidth - drawW) / 2;
+    const offsetY = (cssHeight - drawH) / 2;
+    ctx.strokeStyle = "#173a5a";
+    ctx.lineWidth = 3.4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    clean.forEach((stroke) => {
+      const points = [];
+      for (let i = 0; i + 1 < stroke.length; i += 2) {
+        points.push([
+          offsetX + (stroke[i] - minX) * scale,
+          offsetY + (stroke[i + 1] - minY) * scale,
+        ]);
+      }
+      if (points.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length - 1; i += 1) {
+        const midX = (points[i][0] + points[i + 1][0]) / 2;
+        const midY = (points[i][1] + points[i + 1][1]) / 2;
+        ctx.quadraticCurveTo(points[i][0], points[i][1], midX, midY);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last[0], last[1]);
+      ctx.stroke();
+    });
+  }
+
+  window.addEventListener("beforeprint", () => {
+    if (!document.body.classList.contains("print-card")) return;
+    const canvas = $("account-card-sign");
+    const account = state.accounts.find((item) => item.id === viewingAccountId);
+    if (!canvas || !account || typeof usualSign !== "function") return;
+    const strokes = usualSign(account.id);
+    if (strokes.length) paintCardSignature(canvas, strokes);
+  });
 
   window.addEventListener("afterprint", () => {
     document.body.classList.remove("print-card");

@@ -4110,16 +4110,16 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .cal-grid button.has-session { background: #1f4d76; color: #fff; }
 #account-card-print-sheet { display: none; }
 .account-card {
-  width: 85.6mm;
-  height: 53.98mm;
+  width: 148mm;
+  height: 108mm;
   box-sizing: border-box;
   overflow: hidden;
-  border-radius: 3.2mm;
+  border-radius: 4mm;
   background: #fff;
   color: #173a5a;
   border: 0.3mm solid #d5dde5;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr;
   font-family: inherit;
 }
 .account-card-top {
@@ -4130,31 +4130,37 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
   background: #1f4d76;
   color: #fff;
 }
-.account-card-brand { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.account-card-kind { margin: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; }
-.account-card-main { display: grid; grid-template-columns: 16mm 1fr; gap: 3.2mm; align-items: center; padding: 3mm 4mm 1.5mm; }
+.account-card-brand { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.account-card-kind { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+.account-card-main { display: grid; grid-template-columns: 24mm 1fr; gap: 4mm; align-items: center; padding: 4mm 5mm 2mm; }
 .account-card-photo, .account-card-initials {
-  width: 16mm;
-  height: 16mm;
-  border-radius: 2.4mm;
+  width: 24mm;
+  height: 24mm;
+  border-radius: 3mm;
   object-fit: cover;
   background: #e7eef4;
   color: #1f4d76;
   display: grid;
   place-items: center;
-  font-size: 14px;
+  font-size: 20px;
   font-weight: 800;
 }
-.account-card h1 { margin: 0; font-size: 15px; line-height: 1.1; letter-spacing: -0.03em; }
-.account-card-no { margin: 1mm 0 0; color: #5d7386; font-size: 9px; font-weight: 700; }
-.account-card-meta { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2mm; padding: 0 4mm 3.2mm; }
+.account-card h1 { margin: 0; font-size: 24px; line-height: 1.1; letter-spacing: -0.03em; }
+.account-card-no { margin: 1.2mm 0 0; color: #5d7386; font-size: 13px; font-weight: 700; }
+.account-card-meta { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; padding: 0 5mm 2mm; }
 .account-card-meta p { margin: 0; }
-.account-card-meta span { display: block; color: #5d7386; font-size: 7.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-.account-card-meta strong { display: block; margin-top: 0.4mm; font-size: 9px; font-weight: 800; }
+.account-card-meta span { display: block; color: #5d7386; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.account-card-meta strong { display: block; margin-top: 0.6mm; font-size: 13px; font-weight: 800; }
+.account-card-sign { padding: 0 5mm 4mm; }
+.account-card-sign span { display: block; color: #5d7386; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.account-card-sign canvas { display: block; width: 100%; height: 38mm; margin-top: 1.2mm; background: #f4f7fa; border-radius: 2mm; }
+.account-card-sign strong { display: block; margin-top: 2mm; font-size: 13px; }
 @media print {
-  body.print-card { background: #fff !important; }
+  body.print-card { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.print-card .app, body.print-card .tabs, body.print-card .fab, body.print-card .sheet, body.print-card .toast, body.print-card #boot { display: none !important; }
-  body.print-card #account-card-print-sheet { display: block !important; position: static; padding: 12mm; background: #fff; color: #173a5a; }
+  body.print-card #account-card-print-sheet { display: block !important; position: static; padding: 8mm; background: #fff; color: #173a5a; }
+  body.print-card .account-card { width: 148mm !important; height: 108mm !important; }
+  body.print-card .account-card-sign canvas { width: 138mm !important; height: 38mm !important; }
 }
 .pass-rules { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .pass-rules li { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }
