@@ -750,10 +750,12 @@
 
   const baseConfirmSpend = confirmSpend;
   confirmSpend = function () {
+    const editId = spendEditId;
     const before = spends[0] && spends[0].id;
     baseConfirmSpend();
-    if (spendReceipt && spends[0] && spends[0].id !== before) {
-      spends[0].receipt = spendReceipt;
+    const item = editId ? spends.find((row) => row.id === editId) : (spends[0] && spends[0].id !== before ? spends[0] : null);
+    if (spendReceipt && item) {
+      item.receipt = spendReceipt;
       saveSpends();
     }
     spendReceipt = "";

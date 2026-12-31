@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.04.000";
+const VERSION = "3.05.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1075,6 +1075,9 @@ function cleanOrder(item) {
   };
   if (item.paidFine != null) clean.paidFine = moneyText(item.paidFine, false) || "0";
   if (Array.isArray(item.payouts)) clean.payouts = cleanOrderPayouts(item.payouts);
+  const refusal = moneyText(item.refusalFine, false);
+  if (refusal && refusal !== "0") clean.refusalFine = refusal;
+  if (item.refusedJail) clean.refusedJail = true;
   return clean;
 }
 
@@ -1172,8 +1175,10 @@ function typedDay(value) {
   const text = String(value || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
   const match = text.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
-  if (!match) return "";
-  return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  if (match) return `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  const digits = text.replace(/\D/g, "");
+  if (/^\d{8}$/.test(digits)) return `${digits.slice(4)}-${digits.slice(2, 4)}-${digits.slice(0, 2)}`;
+  return "";
 }
 
 function showDay(value) {
@@ -1627,6 +1632,19 @@ function ledgerPayload(applied, answered) {
     sessionNo: currentSessionLabel(),
     sessionLive: Boolean(sessionLive),
     sessionPresent: sessionLive && Array.isArray(sessionLive.present) ? sessionLive.present.slice(0, 40) : [],
+    sessionStarted: sessionLive ? Number(sessionLive.started) || 0 : 0,
+    orders: orders.slice(0, 20).map((item) => ({
+      id: item.id,
+      accountId: item.accountId,
+      accountName: item.accountName,
+      fine: item.fine || "0",
+      paidFine: item.paidFine || "0",
+      refusalFine: item.refusalFine || "0",
+      minutes: item.minutes || 0,
+      servedMinutes: item.servedMinutes || 0,
+      charges: (item.charges || []).map((row) => row.name).slice(0, 6),
+      ts: item.ts,
+    })),
     replies: notes.flatMap((item) => {
       const note = cleanNote(item);
       if (!note || !note.accountId) return [];
@@ -3169,6 +3187,9 @@ function renderRows() {
   const savedSort = localStorage.getItem("gizbit-account-sort") || "balance";
   const sort = savedSort === "opened" || savedSort === "age" ? savedSort : "balance";
   const ranked = state.accounts.slice().sort((a, b) => {
+    const pin = (account) => account.id === state.settings.taxAccountId ? 0 : account.id === state.settings.gamingAccountId ? 1 : 2;
+    const pinned = pin(a) - pin(b);
+    if (pinned) return pinned;
     if (sort === "opened") return (Number(a.opened) || 0) - (Number(b.opened) || 0) || a.name.localeCompare(b.name);
     if (sort === "age") {
       const left = accountAgeYears(a);
@@ -3191,6 +3212,10 @@ function renderRows() {
       return left - right;
     });
   }
+  const pinIds = [state.settings.taxAccountId, state.settings.gamingAccountId].filter(Boolean);
+  const pinnedRows = pinIds.map((id) => ranked.find((account) => account.id === id)).filter(Boolean);
+  const restRows = ranked.filter((account) => !pinIds.includes(account.id));
+  ranked.splice(0, ranked.length, ...pinnedRows, ...restRows);
   const shown = ranked.filter((account) => searchMatch(`${account.name} ${account.type}`, listSearch.accounts));
   shown.forEach((account) => {
     const swipe = document.createElement("div");
@@ -3932,6 +3957,12 @@ function paintFabs() {
     const sideOpen = Boolean(document.querySelector(".side-page.is-open, .archive.is-open"));
     casinoAdd.hidden = !casinoOn || sideOpen;
   }
+  const casinoCalc = $("casino-calc");
+  if (casinoCalc) {
+    const casinoOn = Boolean($("resort")?.classList.contains("is-active"));
+    const sideOpen = Boolean(document.querySelector(".side-page.is-open, .archive.is-open"));
+    casinoCalc.hidden = !casinoOn || sideOpen;
+  }
 }
 
 function paintSessions() {
@@ -4110,6 +4141,8 @@ function fillSessionFacts(record) {
   date.textContent = sessionDateLong(record.started);
   const number = $("session-no");
   if (number) number.textContent = String(sessionNumber(record.id));
+  const location = $("session-location");
+  if (location) location.textContent = record.place || state.settings.defaultPlace || "Not set";
   $("session-started").textContent = sessionClockTime(record.started);
   $("session-ended").textContent = record.live || !record.ended ? "-" : sessionClockTime(record.ended);
   $("session-duration").textContent = sessionDurationText(record);
@@ -5446,6 +5479,20 @@ async function handleMessage(data, bucket) {
     if (body.hello) bucket.hello = true;
     return;
   }
+  if (body.kind === "cancel") {
+    const item = requests.find((entry) => entry.id === body.id && entry.status === "pending");
+    const account = state.accounts.find((entry) => entry.id === body.accountId);
+    if (item && account && body.ph === account.ph && item.accountId === account.id) {
+      item.status = "denied";
+      item.applied = "";
+      saveRequests();
+      renderRequests();
+      clearNotification(item.id);
+      publishDecision(item);
+      publishLedger([]).catch(() => {});
+    }
+    return;
+  }
   if (body.kind === "request") {
     if (takeRequest(body)) bucket.requests = true;
     return;
@@ -6003,6 +6050,8 @@ function cleanSpend(item) {
     ts: Number(item.ts) || Date.now(),
     session: String(item.session || "").replace(/\D/g, "").slice(0, 6) || "1",
   };
+  const receipt = cleanOrderPhoto(item.receipt);
+  if (receipt) clean.receipt = receipt;
   if (item.kind === "salary" || category === "Salary") {
     clean.kind = "salary";
     clean.job = String(item.job || note).trim().slice(0, 40);
@@ -6301,6 +6350,8 @@ function openAssetDetail(id) {
   const detailPhotos = $("asset-detail-photos");
   if (detailPhotos) detailPhotos.hidden = assetEdit;
   if (assign) assign.hidden = Boolean(item.claimed) || assetEdit;
+  const govAssign = $("asset-gov-go");
+  if (govAssign) govAssign.hidden = Boolean(item.claimed) || assetEdit;
   if (transfer) transfer.hidden = !item.claimed || assetEdit;
   const printer = $("asset-print-go");
   if (printer) printer.hidden = !item.claimed;
@@ -8433,6 +8484,7 @@ function paintNetworkExchangeSign() {
   const agreed = Boolean($("network-agree")?.checked);
   const block = $("network-sign-block");
   if (block) block.hidden = !agreed;
+  if (agreed) requestAnimationFrame(() => drawSignature($("network-sign"), networkExchangeInk));
   const fromId = $("network-from")?.dataset.value || "";
   if (agreed && fromId && (state.settings.signReports || []).includes(fromId) && networkExchangeWarned !== fromId) {
     networkExchangeWarned = fromId;
@@ -8443,7 +8495,7 @@ function paintNetworkExchangeSign() {
 
 function openNetworkExchange() {
   networkExchangeOp = "transfer";
-  networkExchangeInk = [];
+  networkExchangeInk.splice(0, networkExchangeInk.length);
   networkExchangeWarned = "";
   if ($("network-from")) $("network-from").dataset.value = "";
   if ($("network-to")) $("network-to").dataset.value = "";
@@ -8453,6 +8505,8 @@ function openNetworkExchange() {
   paintNetworkExchange();
   setSide("network-exchange", true);
   paintFabs();
+  const body = $("network-exchange")?.querySelector(".archive-body");
+  if (body) body.scrollTop = 0;
   const pad = $("network-sign");
   if (pad) requestAnimationFrame(() => drawSignature(pad, networkExchangeInk));
 }
@@ -8552,7 +8606,7 @@ function runNetworkExchange() {
     name: from.name,
     op: "withdraw",
     amount,
-    status: paid < want ? "pending-debt" : "done",
+    status: paid < want ? "pending-debt" : "disbursed",
     applied: paid.toString(),
     sign,
     ts: Date.now(),
@@ -10259,6 +10313,7 @@ function openOrderForm(id) {
   if ($("order-new-title")) $("order-new-title").textContent = existing ? "Edit judicial order" : "New judicial order";
   if ($("order-account")) $("order-account").dataset.value = existing ? existing.accountId : "";
   if ($("order-note")) $("order-note").value = existing ? existing.note || "" : "";
+  if ($("order-refusal-fine")) $("order-refusal-fine").value = existing && existing.refusalFine ? formatFull(existing.refusalFine) : "";
   if ($("order-error")) $("order-error").textContent = "";
   if ($("order-photos")) $("order-photos").value = "";
   fillOrderAccountPicker();
@@ -10388,6 +10443,11 @@ function confirmOrder() {
     error.textContent = "Add at least one charge.";
     return;
   }
+  const refusalFine = moneyText($("order-refusal-fine")?.value || "", false);
+  if (!refusalFine || refusalFine === "0") {
+    error.textContent = "Enter the fine if this person refuses to go to jail.";
+    return;
+  }
   const totals = orderTotals(orderCharges);
   const payouts = orderPayouts(orderCharges);
   const existing = orders.find((item) => item.id === orderEditId);
@@ -10419,6 +10479,7 @@ function confirmOrder() {
     photos: cleanOrderPhotos(orderPhotos),
     paidFine: paid.paidFine,
     payouts: paid.payouts,
+    refusalFine,
   };
   if (existing) {
     Object.assign(existing, payload);
@@ -12122,16 +12183,17 @@ function disburseChips(id) {
   toast("Chips disbursed");
 }
 
-function cashOutPlay(id) {
+function cashOutPlay(id, typedAmount) {
   const play = plays.find((item) => item.id === id && item.status === "chips");
   const input = document.querySelector(`[data-play="${id}"] input`);
   const card = document.querySelector(`[data-play="${id}"] .game-error`);
   const fail = (text) => {
     if (card) card.textContent = text;
+    else if (text) toast(text);
   };
-  if (!play || !input) return;
+  if (!play || (!input && typedAmount == null)) return;
   if (card) card.textContent = "";
-  const amount = moneyText(input.value, false);
+  const amount = moneyText(typedAmount != null ? typedAmount : input.value, false);
   if (amount == null) {
     fail("Enter how much they are cashing out.");
     return;
@@ -12257,7 +12319,7 @@ function cashOutPlay(id) {
   render();
   publishLedger([]).catch(() => setStatus("Saved on this phone. The terminal will catch up when the connection is back."));
   publishPlay(play);
-  if (house > 0n) fileCasinoTax(play);
+  void house;
   if ($("play-sheet") && $("play-sheet").classList.contains("is-open")) fillPlaySheet(id);
   paintCasinoUndo();
   toast("Cash out saved");
@@ -12500,7 +12562,7 @@ function fillPlaySheet(id) {
       requestAnimationFrame(() => drawSignature(canvas, strokes));
     }
   } else if (play.status === "out") {
-    const taxId = `${play.id}-casino-tax`;
+    const taxId = `casino-day-${isoDay(play.ts || Date.now())}-casino-tax`;
     const taxLink = document.createElement("button");
     taxLink.type = "button";
     taxLink.className = "btn play-tax-btn";
@@ -12508,7 +12570,7 @@ function fillPlaySheet(id) {
     taxLink.addEventListener("click", () => {
       setSide("play-sheet", false);
       if (taxes.some((item) => item.id === taxId)) openTaxSheet(taxId);
-      else openGamingTax(play.id);
+      else toast("File today's casino return from the casino tab.");
     });
     body.append(taxLink);
     const strokes = cleanSign(play.sign);
@@ -15819,7 +15881,7 @@ if ($("network-exchange-back")) $("network-exchange-back").addEventListener("cli
 if ($("network-exchange-go")) $("network-exchange-go").addEventListener("click", runNetworkExchange);
 if ($("network-agree")) $("network-agree").addEventListener("change", paintNetworkExchangeSign);
 if ($("network-sign-clear")) $("network-sign-clear").addEventListener("click", () => {
-  networkExchangeInk = [];
+  networkExchangeInk.splice(0, networkExchangeInk.length);
   drawSignature($("network-sign"), networkExchangeInk);
 });
 if ($("network-sign-warn-ok")) $("network-sign-warn-ok").addEventListener("click", () => { $("network-sign-warn").hidden = true; });
@@ -15839,7 +15901,7 @@ document.addEventListener("input", (event) => {
   if (!(input instanceof HTMLInputElement)) return;
   if (input.inputMode !== "numeric") return;
   if (input.type === "search" || input.type === "password" || input.type === "tel") return;
-  if (/birth|date|hours|rate|pin|code|phone/i.test(`${input.id} ${input.name}`)) return;
+  if (/birth|date|hours|rate|pin|code|phone/i.test(`${input.id} ${input.name} ${input.placeholder} ${input.dataset.kind || ""}`)) return;
   placeGroupedCaret(input);
 });
 function hushFields(root) {

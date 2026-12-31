@@ -1,5 +1,5 @@
 // Shell cache only — never touch localStorage / IndexedDB / account data.
-const SHELL = "190";
+const SHELL = "191";
 const CACHE = `gizbit-v${SHELL}`;
 const ASSETS = [
   "./",
@@ -8,6 +8,7 @@ const ASSETS = [
   "network.js",
   "network-features.js",
   "network-updates.js",
+  "network-more.js",
   "network-link.js",
   "vendor/network-firebase-app-compat.js",
   "vendor/network-firebase-auth-compat.js",

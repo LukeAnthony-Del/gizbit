@@ -234,6 +234,7 @@
             <div id="gov-funds-key" class="tax-bar-key"></div>
             <div id="funds-flow" class="flow-chart" aria-label="Funds in, funds spent, and funds left"></div>
             <button type="button" id="view-expenses" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all expenses</button>
+            <button type="button" id="fund-forecast-go" class="btn">Fund forecast</button>
           </div>
           <div id="gov-taxes" hidden>
             <div class="gov-actions">
@@ -264,6 +265,7 @@
             <p id="order-count" class="gov-figure">0</p>
             <table id="order-stats" class="facts-table"></table>
             <button type="button" id="view-charges" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all charges</button>
+            <button type="button" id="unpaid-fines-go" class="btn">Unpaid fines</button>
             <button type="button" id="edit-order-law" class="btn"><svg class="btn-pen" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Edit The Judicial Order</button>
           </div>
         </section>
@@ -278,6 +280,7 @@
       <button type="button" id="add-account" class="btn fab" aria-label="Add account">+</button>
       <button type="button" id="exchange-add" class="btn fab" aria-label="Withdraw or transfer" hidden>+</button>
       <button type="button" id="casino-add" class="btn fab" aria-label="Add a cash in" hidden>+</button>
+      <button type="button" id="casino-calc" class="btn fab" aria-label="Chip calculator" hidden>▦</button>
       <button type="button" id="pair-add" class="btn fab" aria-label="Add a terminal" hidden>+</button>
       <button type="button" id="backup-export" class="btn fab backup-fab" aria-label="Create a backup" hidden>+</button>
       <button type="button" id="backup-import" class="btn fab backup-fab restore" aria-label="Restore a backup" hidden>↥</button>
@@ -415,6 +418,7 @@
         </div>
         <div class="archive-body">
           <table class="session-facts">
+            <tr><th>Location:</th><td id="session-location"></td></tr>
             <tr><th>Session No.:</th><td id="session-no"></td></tr>
             <tr><th>Date:</th><td id="session-date"></td></tr>
             <tr><th>Beginning time:</th><td id="session-started"></td></tr>
@@ -445,7 +449,7 @@
           </div>
           <p id="session-clock" class="session-clock" hidden>0:00</p>
           <button type="button" id="session-books-go" class="btn"><span class="pl-mark" aria-hidden="true">↑↓</span> Profits and losses</button>
-          <button type="button" id="session-exchanges-go" class="btn">View all exchanges</button>
+          <button type="button" id="session-exchanges-go" class="btn"><span class="exchange-tab-icon" aria-hidden="true"></span>View all exchanges</button>
           <div class="session-end-row">
             <button type="button" id="end-session" class="btn" hidden>End session</button>
           </div>
@@ -557,9 +561,10 @@
           <h1>Statement</h1>
         </div>
         <div class="archive-body">
-          <div id="statement-range-slider" class="exchange-switch statement-range-switch" role="tablist" aria-label="Statement range" data-pane="period">
+          <div id="statement-range-slider" class="exchange-switch statement-range-switch" role="tablist" aria-label="Statement range" data-pane="today">
             <span class="exchange-switch-pill" aria-hidden="true"></span>
-            <button type="button" role="tab" data-pane="period" aria-selected="true">Period</button>
+            <button type="button" role="tab" data-pane="today" aria-selected="true">Today</button>
+            <button type="button" role="tab" data-pane="period" aria-selected="false">Period</button>
             <button type="button" role="tab" data-pane="all" aria-selected="false">All time</button>
           </div>
           <div id="statement-period-fields">
@@ -601,8 +606,8 @@
           <div class="field"><span id="network-from-label">From</span><div id="network-from" class="picker" data-value=""></div></div>
           <div class="field" id="network-to-field"><span>To</span><div id="network-to" class="picker" data-value=""></div></div>
           <label class="field"><span>Amount</span><input id="network-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
-          <p id="network-terms-text" class="quiet"></p>
-          <label class="agree"><input id="network-agree" type="checkbox" /> <span>I agree to the terms and conditions</span></label>
+          <p id="network-terms-text" class="quiet" hidden></p>
+          <label class="agree"><input id="network-agree" type="checkbox" /> <span>I agree to the <button type="button" id="network-terms-open" class="terms-link">terms and conditions</button></span></label>
           <div id="network-sign-block" class="sign-block" hidden>
             <div class="sign-head">
               <p class="field"><span>Signature of the account sending or withdrawing</span></p>
@@ -885,6 +890,7 @@
         <p class="tax-kicker">Buyer signature</p>
         <canvas id="asset-detail-sign" class="sign-view" hidden></canvas>
         <button type="button" id="asset-assign-go" class="btn" hidden>Assign</button>
+        <button type="button" id="asset-gov-go" class="btn" hidden>Assign to government</button>
         <button type="button" id="asset-transfer-go" class="btn" hidden>Transfer to another account</button>
       </div>
     </section>
@@ -1027,6 +1033,7 @@
         <div id="order-charge-list" class="order-charge-list"></div>
         <p class="field"><span>Time served</span><strong id="order-time">0 minutes</strong></p>
         <p class="field"><span>Fine</span><strong id="order-fine">0 ₲</strong></p>
+        <label class="field"><span>Fine if they refuse to go to jail (₲)</span><input id="order-refusal-fine" inputmode="numeric" autocomplete="off" placeholder="Required" /></label>
         <p class="field"><span>Compensation</span><strong id="order-comp">0 ₲</strong></p>
         <p id="order-error" class="error" role="status"></p>
         <button type="button" id="order-confirm" class="btn">Confirm</button>
@@ -1665,5 +1672,6 @@
     <script src="network.js"></script>
     <script src="network-features.js"></script>
     <script src="network-updates.js"></script>
+    <script src="network-more.js"></script>
   </body>
 </html>

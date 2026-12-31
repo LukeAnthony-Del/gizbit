@@ -9,7 +9,7 @@
   let viewingExchangeId = "";
   let calendarMonth = new Date();
   let copyAmount = "";
-  let statementPane = "period";
+  let statementPane = "today";
   let guestFoldReady = false;
 
   function mountKindPicker(root, value, onPick) {
@@ -57,7 +57,7 @@
     slider.dataset.bound = "1";
     slider.querySelectorAll("button").forEach((button) => {
       button.addEventListener("click", () => {
-        statementPane = button.dataset.pane === "all" ? "all" : "period";
+        statementPane = button.dataset.pane === "all" || button.dataset.pane === "today" ? button.dataset.pane : "period";
         paintStatementChoice();
       });
     });
@@ -71,9 +71,12 @@
         button.setAttribute("aria-selected", button.dataset.pane === statementPane ? "true" : "false");
       });
     }
-    if ($("statement-period-fields")) $("statement-period-fields").hidden = statementPane === "all";
+    if ($("statement-period-fields")) $("statement-period-fields").hidden = statementPane !== "period";
     if (statementPane === "all" && typeof window.setStatementRange === "function") window.setStatementRange("", "");
-    else if (typeof applyStatementRange === "function") applyStatementRange();
+    else if (statementPane === "today" && typeof window.setStatementRange === "function") {
+      const today = isoDay(Date.now());
+      window.setStatementRange(today, today);
+    } else if (typeof applyStatementRange === "function") applyStatementRange();
     if (typeof paintStatementPage === "function") paintStatementPage();
   }
 
@@ -310,7 +313,7 @@
       page.id = "casino-cash-page";
       page.className = "side-page";
       page.setAttribute("aria-hidden", "true");
-      page.innerHTML = `<div class="archive-head"><button type="button" id="casino-cash-back" class="side-back">Back</button><h1>Cash in</h1></div><div class="archive-body"><div class="field"><span>Account</span><div id="casino-cash-account" class="picker" data-value=""></div></div><label class="field"><span>Amount</span><input id="casino-cash-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label><p id="casino-cash-terms" class="quiet"></p><label class="agree"><input id="casino-cash-agree" type="checkbox" /> <span>I agree to the terms and conditions</span></label><div class="sign-block"><div class="sign-head"><p class="field"><span>Signature of the account cashing in</span></p><button type="button" id="casino-cash-clear" class="pad-clear" aria-label="Clear signature">×</button></div><canvas id="casino-cash-sign" class="sign-view"></canvas></div><p id="casino-cash-error" class="error" role="status"></p><button type="button" id="casino-cash-go" class="btn">Cash in</button></div>`;
+      page.innerHTML = `<div class="archive-head"><button type="button" id="casino-cash-back" class="side-back"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button><h1>Cash in</h1></div><div class="archive-body"><div id="casino-cash-slider" class="exchange-switch" role="tablist" aria-label="Cash type" data-pane="in"><span class="exchange-switch-pill" aria-hidden="true"></span><button type="button" role="tab" data-pane="in" aria-selected="true">Cash in</button><button type="button" role="tab" data-pane="out" aria-selected="false">Cash out</button></div><div class="field"><span>Account</span><div id="casino-cash-account" class="picker" data-value=""></div></div><label class="field"><span>Amount</span><input id="casino-cash-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label><p id="casino-cash-terms" class="quiet" hidden></p><label class="agree"><input id="casino-cash-agree" type="checkbox" /> <span>I agree to the <button type="button" id="casino-cash-terms-open" class="terms-link">terms and conditions</button></span></label><div class="sign-block"><div class="sign-head"><p class="field"><span>Signature of the account</span></p><button type="button" id="casino-cash-clear" class="pad-clear" aria-label="Clear signature">×</button></div><canvas id="casino-cash-sign" class="sign-view"></canvas></div><p id="casino-cash-error" class="error" role="status"></p><button type="button" id="casino-cash-go" class="btn">Cash in</button></div>`;
       document.querySelector(".app")?.append(page);
       $("casino-cash-back").addEventListener("click", () => {
         setSide("casino-cash-page", false);
@@ -321,6 +324,16 @@
         drawSignature($("casino-cash-sign"), casinoCashInk);
       });
       $("casino-cash-go").addEventListener("click", runCasinoCashIn);
+      $("casino-cash-slider")?.querySelectorAll("button").forEach((button) => {
+        button.addEventListener("click", () => {
+          const pane = button.dataset.pane === "out" ? "out" : "in";
+          $("casino-cash-slider").dataset.pane = pane;
+          $("casino-cash-slider").querySelectorAll("button").forEach((item) => item.setAttribute("aria-selected", item.dataset.pane === pane ? "true" : "false"));
+          if ($("casino-cash-go")) $("casino-cash-go").textContent = pane === "out" ? "Cash out" : "Cash in";
+          const title = $("casino-cash-page")?.querySelector("h1");
+          if (title) title.textContent = pane === "out" ? "Cash out" : "Cash in";
+        });
+      });
       bindSignPad($("casino-cash-sign"), casinoCashInk, () => drawSignature($("casino-cash-sign"), casinoCashInk));
     }
     const button = $("casino-add");
@@ -376,7 +389,8 @@
       if (error) error.textContent = "Enter a whole number of gizbits.";
       return;
     }
-    if (BigInt(account.bal) < BigInt(amount)) {
+    const cashOutOnly = $("casino-cash-slider")?.dataset.pane === "out";
+    if (!cashOutOnly && BigInt(account.bal) < BigInt(amount)) {
       if (error) error.textContent = "Not enough gizbits.";
       return;
     }
@@ -394,16 +408,17 @@
       id,
       accountId: account.id,
       name: account.name,
-      amount,
+      amount: cashOutOnly ? "0" : amount,
       cashOut: "",
-      status: "review",
+      status: cashOutOnly ? "chips" : "review",
       sign,
       session: typeof currentSessionLabel === "function" ? currentSessionLabel() : "",
       ts: Date.now(),
     });
     plays.splice(40);
     savePlays();
-    disburseChips(id);
+    if (cashOutOnly) cashOutPlay(id, amount);
+    else disburseChips(id);
     setSide("casino-cash-page", false);
     paintFabs();
   }
@@ -468,8 +483,7 @@
     if (tools && !$("account-card-print")) {
       tools.innerHTML = `
         <button type="button" id="account-card-print" class="icon-btn account-tool-btn" aria-label="Print account card"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 8V4h10v4M7 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-        <button type="button" id="account-start-exchange" class="icon-btn account-tool-btn" aria-label="Start exchange"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 7h10M14 4l3 3-3 3M17 17H7M10 14l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button type="button" id="account-day-statement" class="icon-btn account-tool-btn" aria-label="Statement for today"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>`;
+        <button type="button" id="account-start-exchange" class="icon-btn account-tool-btn" aria-label="Start exchange"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M18 4l-9 9h6v9c0 5.2 3.2 8.6 8.2 10.4v-6.2c-1.8-1.2-3-3.2-3-4.2V13h6L18 4z"/><path fill="currentColor" d="M30 44l9-9h-6V26c0-5.2-3.2-8.6-8.2-10.4v6.2c1.8 1.2 3 3.2 3 4.2V35h-6l8.2 9z"/></svg><span class="start-plus">+</span></button>`;
       [$("account-view-pass"), $("account-view-transfers")].forEach((button) => {
         if (button) {
           button.hidden = false;
@@ -481,34 +495,17 @@
         openNetworkExchange();
         if ($("network-from")) $("network-from").dataset.value = viewingAccountId;
         paintNetworkExchange();
+        const body = $("network-exchange")?.querySelector(".archive-body");
+        if (body) body.scrollTop = 0;
       });
-      $("account-day-statement").addEventListener("click", () => {
-        const today = new Date();
-        const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-        statementPane = "period";
-        if (typeof window.setStatementRange === "function") window.setStatementRange(iso, iso);
-        openAccountStatement();
-        if ($("statement-from")) $("statement-from").value = showDay(iso);
-        if ($("statement-to")) $("statement-to").value = showDay(iso);
-        paintStatementChoice();
-      });
-    }
-    const exchangeBody = $("network-exchange")?.querySelector(".archive-body");
-    if (exchangeBody && !$("network-note")) {
-      const field = document.createElement("label");
-      field.className = "field";
-      field.innerHTML = `<span>Note</span><input id="network-note" maxlength="40" autocomplete="off" placeholder="Required above the note amount" />`;
-      $("network-amount")?.closest("label")?.after(field);
     }
     const taxes = $("set-taxes")?.querySelector(".archive-body");
-    if (taxes && !$("note-amount")) {
+    if (taxes && !$("default-place")) {
       taxes.insertAdjacentHTML("beforeend", `
-        <label class="field"><span>Note required above (₲)</span><input id="note-amount" inputmode="numeric" autocomplete="off" placeholder="0 turns this off" /></label>
         <label class="field"><span>Default session place</span><input id="default-place" maxlength="40" autocomplete="off" /></label>
         <label class="hide-auto"><input id="streaks-on" type="checkbox" /> Show attendance streaks</label>
         <button type="button" id="limits-save" class="btn">Save these settings</button>`);
       $("limits-save").addEventListener("click", () => {
-        state.settings.noteAmount = moneyText($("note-amount").value, false) || "0";
         state.settings.defaultPlace = cleanPlace($("default-place").value);
         state.settings.streaksOn = $("streaks-on").checked;
         saveAccounts();
@@ -528,8 +525,11 @@
     if (attend && !$("session-place")) {
       const field = document.createElement("label");
       field.className = "field";
+      field.id = "session-place-field";
       field.innerHTML = `<span>Place</span><input id="session-place" list="session-places" maxlength="40" autocomplete="off" /><datalist id="session-places"></datalist>`;
-      $("attend-rows")?.before(field);
+      $("session-attend")?.querySelector(".attend-cols")?.before(field);
+      const placeInput = $("session-place");
+      if (placeInput && !placeInput.value) placeInput.value = state.settings.defaultPlace || "";
     }
     const sessionHead = $("sessions")?.querySelector(".head-tools");
     if (sessionHead && !$("session-calendar-go")) {
@@ -799,15 +799,27 @@
     if (!cell || cell.querySelector("input, .picker")) return;
     if (label === "Birthday") {
       const input = document.createElement("input");
+      input.id = "account-birth-inline";
+      input.dataset.kind = "birth";
       input.value = account.birth ? showDay(account.birth) : "";
       input.placeholder = "DD/MM/YYYY";
-      input.inputMode = "numeric";
+      input.inputMode = "text";
       cell.replaceChildren(input);
       input.focus();
-      input.addEventListener("blur", () => {
+      input.addEventListener("input", () => {
+        const digits = input.value.replace(/\D/g, "").slice(0, 8);
+        const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean);
+        input.value = parts.join("/");
+      });
+      const saveBirth = () => {
         if ($("account-birth")) $("account-birth").value = input.value;
         saveAccountBirth();
-      }, { once: true });
+        if (account.birth) fillAccountPage(account.id);
+      };
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") input.blur();
+      });
+      input.addEventListener("blur", saveBirth, { once: true });
       return;
     }
     const root = document.createElement("div");
@@ -1103,7 +1115,7 @@
         list.append(option);
       });
     }
-    if (input && !input.value) input.value = state.settings.defaultPlace || knownPlaces()[0] || "";
+    if (input) input.value = input.value || state.settings.defaultPlace || knownPlaces()[0] || "";
   };
 
   const baseFacts = fillSessionFacts;
@@ -1111,35 +1123,10 @@
     baseFacts(record);
     const extra = $("session-extra");
     if (!extra || !record) return;
-    const moves = sessionExchanges(record).filter((item) => item.status !== "denied");
-    let biggest = null;
-    const counts = {};
-    moves.forEach((item) => {
-      const amount = BigInt(item.applied || item.amount || "0");
-      if (!biggest || amount > BigInt(biggest.applied || biggest.amount || "0")) biggest = item;
-      counts[item.accountId] = (counts[item.accountId] || 0) + 1;
-      if (item.toId) counts[item.toId] = (counts[item.toId] || 0) + 1;
-    });
-    const activeId = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-    const active = state.accounts.find((item) => item.id === activeId);
-    const prev = sessions.filter((item) => item.id !== record.id && Number(item.started) < Number(record.started)).sort((a, b) => Number(b.started) - Number(a.started))[0];
     extra.innerHTML = `
-      <p>Place: ${record.place || state.settings.defaultPlace || "Not set"}</p>
       <label class="field"><span>Session photos</span><input id="session-photo-add" type="file" accept="image/*" /></label>
-      <div id="session-photos" class="session-photos"></div>
-      <button type="button" class="btn ghost" id="session-compare">Compare with the session before</button>
-      <button type="button" class="btn ghost" id="session-report">Share or print session report</button>
-      <div id="session-compare-body"></div>`;
-    const panels = $("session-view")?.querySelector(".attend-panels");
+      <div id="session-photos" class="session-photos"></div>`;
     $("session-stat-panels")?.remove();
-    if (panels) {
-      const box = document.createElement("div");
-      box.id = "session-stat-panels";
-      box.innerHTML = `
-        <div class="session-stat-panel"><span>Biggest exchange</span><strong>${biggest ? `${biggest.name} · ${formatAmount(biggest.applied || biggest.amount)} ₲` : "None"}</strong></div>
-        <div class="session-stat-panel"><span>Most active account</span><strong>${active ? active.name : "None"}</strong></div>`;
-      panels.before(box);
-    }
     const photos = $("session-photos");
     const storedSession = () => (sessionLive && sessionLive.id === record.id ? sessionLive : sessions.find((item) => item.id === record.id)) || record;
     (record.photos || []).forEach((src, index) => {
@@ -1187,41 +1174,6 @@
       };
       reader.readAsDataURL(file);
     });
-    $("session-compare")?.addEventListener("click", () => {
-      const box = $("session-compare-body");
-      if (!box) return;
-      if (!prev) {
-        box.textContent = "There is no earlier session.";
-        return;
-      }
-      box.innerHTML = `<table class="facts-table">
-        <tr><th></th><th>This session</th><th>Session before</th></tr>
-        <tr><th>Place</th><td>${record.place || "—"}</td><td>${prev.place || "—"}</td></tr>
-        <tr><th>Present</th><td>${(record.present || []).length}</td><td>${(prev.present || []).length}</td></tr>
-        <tr><th>Duration</th><td>${sessionDurationText(record)}</td><td>${sessionDurationText(prev)}</td></tr>
-      </table>`;
-    });
-    $("session-report")?.addEventListener("click", () => shareSessionReport(record, biggest, active));
-  };
-
-  async function shareSessionReport(record, biggest, active) {
-    const text = [
-      `Session ${sessionNumber(record.id)}`,
-      `Place: ${record.place || "Not set"}`,
-      `Date: ${sessionDateLong(record.started)}`,
-      `Present: ${(record.present || []).length}`,
-      `Biggest exchange: ${biggest ? formatAmount(biggest.applied || biggest.amount) + " ₲" : "None"}`,
-      `Most active: ${active ? active.name : "None"}`,
-    ].join("\n");
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: "Session report", text });
-        return;
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") return;
-    }
-    window.print();
   }
 
   function openCalendar() {
@@ -1271,12 +1223,17 @@
       if (typeof window.setStatementRange === "function") window.setStatementRange("", "");
       return;
     }
+    if (statementPane === "today") {
+      const today = isoDay(Date.now());
+      if (typeof window.setStatementRange === "function") window.setStatementRange(today, today);
+      return;
+    }
     baseApplyRange();
   };
 
   const baseOpenStatement = openAccountStatement;
   openAccountStatement = function () {
-    if (statementPane !== "period" && statementPane !== "all") statementPane = "period";
+    if (statementPane !== "period" && statementPane !== "all" && statementPane !== "today") statementPane = "today";
     baseOpenStatement();
     paintStatementChoice();
   };
@@ -1319,7 +1276,6 @@
   const baseFillSettings = fillSettings;
   fillSettings = function () {
     baseFillSettings();
-    if ($("note-amount") && document.activeElement !== $("note-amount")) $("note-amount").value = state.settings.noteAmount === "0" ? "" : formatFull(state.settings.noteAmount);
     if ($("default-place") && document.activeElement !== $("default-place")) $("default-place").value = state.settings.defaultPlace || "";
     if ($("streaks-on")) $("streaks-on").checked = state.settings.streaksOn !== false;
   };
@@ -1328,21 +1284,10 @@
 
   const baseNetworkExchange = runNetworkExchange;
   runNetworkExchange = function () {
-    const fromId = $("network-from")?.dataset.value || "";
-    const toId = networkExchangeOp === "transfer" ? ($("network-to")?.dataset.value || "") : "";
-    const amount = parseAmount($("network-amount")?.value || "");
-    const note = String($("network-note")?.value || "").trim();
-    if (amount && noteNeeded(amount, fromId, toId, "")) {
-      if (!note) {
-        if ($("network-exchange-error")) $("network-exchange-error").textContent = "Add a note for this amount.";
-        return;
-      }
-    }
     const before = requests[0] && requests[0].id;
     baseNetworkExchange();
     const item = requests[0];
     if (item && item.id !== before) {
-      if (note) item.memo = note.slice(0, 40);
       stampReceipt(item);
       saveRequests();
       renderActivity();
@@ -1351,12 +1296,6 @@
 
   const baseTakeRequest = takeRequest;
   takeRequest = function (req) {
-    const amount = parseAmount(req && req.amount);
-    if (amount && noteNeeded(amount, req.accountId, "", "") && !String(req.memo || "").trim()) {
-      if (!req.id || !remember(req.id)) return false;
-      publishReject(req.id, "Add a note for this amount.");
-      return false;
-    }
     const ok = baseTakeRequest(req);
     if (ok && requests[0] && req.memo) {
       requests[0].memo = String(req.memo).slice(0, 40);
@@ -1367,12 +1306,6 @@
 
   const baseTakeTransfer = takeTransfer;
   takeTransfer = function (body) {
-    const amount = parseAmount(body && body.amount);
-    if (amount && noteNeeded(amount, body.fromId, body.toId, "") && !String(body.memo || "").trim()) {
-      if (!body.id || !remember(body.id)) return false;
-      publishReject(body.id, "Add a note for this amount.");
-      return false;
-    }
     const ok = baseTakeTransfer(body);
     if (ok && requests[0]) {
       if (body.memo) requests[0].memo = String(body.memo).slice(0, 40);
@@ -1527,14 +1460,6 @@
       const amount = parseAmount(body.amount);
       if (!from || !to || from.id === to.id || amount == null || body.ph !== from.ph) {
         publishReject(body.id, from ? "The password did not match." : "That account was removed.");
-        return false;
-      }
-      const noteFloor = moneyText(state.settings.noteAmount, false) || "0";
-      const gov = state.settings.taxAccountId;
-      const casino = state.settings.gamingAccountId;
-      const noteExempt = from.id === gov || from.id === casino || to.id === gov || to.id === casino;
-      if (noteFloor !== "0" && BigInt(amount) > BigInt(noteFloor) && !noteExempt && !String(body.memo || "").trim()) {
-        publishReject(body.id, "Add a note for this amount.");
         return false;
       }
       requests.unshift({
@@ -1725,15 +1650,7 @@
     line.textContent = score == null ? "Signature score: not enough earlier signatures yet." : `Signature score: ${score} · ${scoreWord(score)}`;
   }
 
-  const signCanvas = $("network-sign");
-  if (signCanvas) {
-    const tick = () => {
-      const fromId = $("network-from")?.dataset.value || "";
-      paintScoreLine(signCanvas, fromId, typeof networkExchangeInk !== "undefined" ? networkExchangeInk : []);
-    };
-    signCanvas.addEventListener("pointerup", tick);
-    signCanvas.addEventListener("pointercancel", tick);
-  }
+  void paintScoreLine;
 
   const baseShow = showSignature;
   showSignature = function (item, fromExchanges) {

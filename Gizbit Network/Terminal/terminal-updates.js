@@ -12,14 +12,8 @@
     return moneyText(activeSettings().noteAmount, false) || "0";
   }
 
-  function needsNote(amount, fromId, toId) {
-    const floor = noteFloor();
-    if (!floor || floor === "0" || !amount) return false;
-    if (BigInt(amount) <= BigInt(floor)) return false;
-    const settings = activeSettings();
-    if (fromId && (fromId === settings.taxAccountId || fromId === settings.gamingAccountId)) return false;
-    if (toId && (toId === settings.taxAccountId || toId === settings.gamingAccountId)) return false;
-    return true;
+  function needsNote() {
+    return false;
   }
 
   const baseSanitize = sanitize;
@@ -40,18 +34,6 @@
   };
 
   function mountNotes() {
-    if (!$("exchange-note") && $("other-amount")) {
-      const field = document.createElement("label");
-      field.className = "field";
-      field.innerHTML = `<span>Note</span><input id="exchange-note" maxlength="40" autocomplete="off" placeholder="Required above the note amount" />`;
-      $("other-amount").closest("label")?.after(field);
-    }
-    if (!$("send-note") && $("send-amount")) {
-      const field = document.createElement("label");
-      field.className = "field";
-      field.innerHTML = `<span>Note</span><input id="send-note" maxlength="40" autocomplete="off" placeholder="Required above the note amount" />`;
-      $("send-amount").closest("label")?.after(field);
-    }
     if (!$("force-pass")) {
       const sheet = document.createElement("div");
       sheet.id = "force-pass";
@@ -279,8 +261,7 @@
     canvas.addEventListener("pointerup", tick);
     canvas.addEventListener("pointercancel", tick);
   }
-  watchPad($("sign"), () => pad.strokes());
-  watchPad($("send-sign"), () => sendPad.strokes());
+  void watchPad;
 
   function keepLedgerExtras() {
     try {

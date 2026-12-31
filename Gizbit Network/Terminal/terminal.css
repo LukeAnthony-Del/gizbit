@@ -1314,6 +1314,15 @@ input, select {
 .btn.slim { width: auto; min-height: 40px; justify-self: start; }
 .btn:disabled { opacity: 0.45; }
 .btn:active { transform: translateY(1px); }
+html { font-size: calc(16px * var(--text-scale, 1)); }
+body.buttons-big .btn, body.buttons-big .home-btn, body.buttons-big .app-tile { min-height: 64px; font-size: 1.15em; }
+#balance.is-lucky { text-shadow: 0 0 12px #f0c14b, 0 0 24px #ffe08a; }
+.frozen-screen { position: fixed; inset: 0; z-index: 30; background: var(--paper); color: var(--ink); display: grid; align-content: center; gap: 12px; padding: 24px; }
+.frozen-screen[hidden] { display: none; }
+.history-day-btn { width: 100%; border: 0; background: transparent; color: var(--navy); font-weight: 800; text-align: left; padding: 8px 0; }
+.history-day.is-shut .history-day-btn { opacity: 0.7; }
+.tile-move { display: flex; gap: 6px; }
+.fav-star { border: 0; background: transparent; color: var(--navy); font-size: 18px; }
 .sign-score { margin: 4px 0 8px; font-size: 12px; }
 #counter-sheet .sheet-card, .sheet-card:has([data-photo]), .sheet-card:has([data-crop]) { display: grid; gap: 8px; }
 #counter-sheet .btn, .sheet-card:has([data-photo]) .btn, .sheet-card:has([data-crop]) .btn { width: 100%; }
@@ -1889,7 +1898,7 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
 .exchange-switch {
   position: relative;
   display: grid;
-  grid-template-columns: 0.72fr 1.56fr 0.92fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 10px 0 12px;
   padding: 4px;
   border-radius: 999px;
@@ -1901,13 +1910,14 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   position: absolute;
   top: 4px;
   left: 4px;
-  width: calc(22.5% - 3px);
+  width: calc(25% - 4px);
   height: calc(100% - 8px);
   border-radius: 999px;
   background: var(--navy);
   transition: transform 0.22s ease, width 0.22s ease, left 0.22s ease;
   pointer-events: none;
 }
+#activity-filters button { font-size: 12px; padding: 0 4px; }
 .exchange-switch button {
   position: relative;
   z-index: 1;

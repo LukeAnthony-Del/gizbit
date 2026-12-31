@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.75.000";
+const VERSION = "2.76.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1190,6 +1190,7 @@ function acceptLedger(body) {
     sessionNo: String(body.sessionNo || ledger?.sessionNo || "").replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
     sessionLive: body.sessionLive === true,
     sessionPresent: Array.isArray(body.sessionPresent) ? body.sessionPresent.filter((id) => typeof id === "string").slice(0, 40) : (ledger?.sessionPresent || []),
+    sessionStarted: Number(body.sessionStarted) || ledger?.sessionStarted || 0,
   };
   localStorage.setItem(LEDGER, JSON.stringify(ledger));
   syncSignReports(ledger.settings?.signReports);
@@ -1393,6 +1394,7 @@ async function handleMessage(data) {
     resolveWait(body.id, "ok");
   }
   if (body.kind === "reject" && body.id) {
+    if (typeof window.playReject === "function") window.playReject();
     reasons.set(body.id, body.reason || "The main phone refused that.");
     if (body.id === pendingExchangeId) finishExchange(body.id, "denied");
     if (body.id === pendingSendId) {
@@ -2205,7 +2207,7 @@ function paintSearchText(node, text, query) {
 }
 
 function setActivityPane(pane) {
-  const next = pane === "cash" || pane === "transfers" ? pane : "all";
+  const next = pane === "deposit" || pane === "withdraw" || pane === "transfers" ? pane : "all";
   const box = $("activity-filters");
   if (!box) return;
   box.dataset.pane = next;
@@ -2243,7 +2245,8 @@ function renderHistory() {
   const filter = document.querySelector("#activity-filters button[aria-selected='true']")?.dataset.pane || "all";
   const items = pendingRows.concat(networkRows).filter((item) => {
     const kind = item.op === "send" || item.op === "transfer" ? "transfer" : item.op;
-    if (filter === "cash" && kind !== "deposit" && kind !== "withdraw") return false;
+    if (filter === "deposit" && kind !== "deposit") return false;
+    if (filter === "withdraw" && kind !== "withdraw") return false;
     if (filter === "transfers" && kind !== "transfer") return false;
     const hay = `${item.name || ""} ${item.toName || ""} ${item.note || ""} ${item.op || ""}`.toLowerCase();
     return !needle || hay.includes(needle);
@@ -2259,6 +2262,7 @@ function renderHistory() {
     main.className = "history-main";
     const when = document.createElement("time");
     const ts = Number(item.ts) || Date.now();
+    when.dateTime = new Date(ts).toISOString();
     when.textContent = `${formatDate(ts)} · ${formatClock(ts)}`;
     const incoming = account && item.toId === account.id && item.accountId !== account.id;
     const ownSign = !incoming;
@@ -2470,7 +2474,13 @@ function bumpIdle() {
     idleUntil = 0;
     return;
   }
-  idleUntil = Date.now() + 120000;
+  let idleMs = 120000;
+  try {
+    const prefs = JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
+    const seconds = Math.round(Number(prefs.idleSec));
+    if (Number.isFinite(seconds)) idleMs = Math.max(30, Math.min(180, seconds)) * 1000;
+  } catch { /* The usual two minute timer still runs. */ }
+  idleUntil = Date.now() + idleMs;
 }
 
 function checkIdle() {
@@ -5814,7 +5824,7 @@ if ($("open-note")) {
   showSide("note");
   });
 }
-if ($("note-back")) $("note-back").addEventListener("click", () => showSide("inbox"));
+if ($("note-back")) $("note-back").addEventListener("click", () => showHome());
 function paintNoteSlide() {
   const slide = $("note-anon-slide");
   const anon = $("note-anon");

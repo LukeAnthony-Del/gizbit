@@ -94,10 +94,6 @@
                   </svg>
                   Activity
                 </button>
-                <button type="button" id="open-inbox" class="btn ghost home-btn inbox-launch">
-                  Inbox
-                  <span id="inbox-count" class="head-count" hidden></span>
-                </button>
               </div>
               <div class="app-row">
                 <button type="button" id="open-calc" class="app-tile" aria-label="Calculator">
@@ -274,7 +270,8 @@
               <div id="activity-filters" class="exchange-switch" role="tablist" aria-label="Activity type" data-pane="all">
                 <span class="exchange-switch-pill" aria-hidden="true"></span>
                 <button type="button" role="tab" data-pane="all" aria-selected="true">All</button>
-                <button type="button" role="tab" data-pane="cash" aria-selected="false">Withdrawals and deposits</button>
+                <button type="button" role="tab" data-pane="deposit" aria-selected="false">Deposits</button>
+                <button type="button" role="tab" data-pane="withdraw" aria-selected="false">Withdrawals</button>
                 <button type="button" role="tab" data-pane="transfers" aria-selected="false">Transfers</button>
               </div>
               <p id="activity-empty" class="quiet">Withdrawals, deposits, and transfers show up here.</p>
@@ -705,5 +702,6 @@
     <script src="terminal.js"></script>
     <script src="terminal-features.js"></script>
     <script src="terminal-updates.js"></script>
+    <script src="terminal-more.js"></script>
   </body>
 </html>

@@ -79,6 +79,25 @@
     return (activeSettings().frozenAccounts || []).includes(id);
   }
 
+  function showFrozenScreen() {
+    showLogin();
+    let screen = $("frozen-screen");
+    if (!screen) {
+      screen = document.createElement("section");
+      screen.id = "frozen-screen";
+      screen.className = "frozen-screen";
+      screen.innerHTML = `<h1>This account is frozen</h1><p>Ask Network to unfreeze it before you log in again.</p><button type="button" id="frozen-back" class="btn">Back to login</button>`;
+      document.body.append(screen);
+      screen.querySelector("#frozen-back").addEventListener("click", () => {
+        screen.hidden = true;
+        showLogin();
+      });
+    }
+    $("login").hidden = true;
+    $("bank").hidden = true;
+    screen.hidden = false;
+  }
+
   function words(value) {
     let amount = 0n;
     try { amount = BigInt(signedMoney(value) || "0"); } catch { amount = 0n; }
@@ -160,8 +179,7 @@
       if (account && frozen(account.id)) {
         sessionPh = "";
         accountId = "";
-        showLogin();
-        message.textContent = "This account is frozen.";
+        showFrozenScreen();
         return;
       }
       showCourtNotice();
@@ -284,10 +302,23 @@
       const stamp = Date.parse(time.dateTime) || Date.now();
       const day = formatDate(stamp);
       time.textContent = formatClock(stamp);
+      row.dataset.day = day;
       if (day !== lastDay) {
         const head = document.createElement("li");
         head.className = "history-day";
-        head.textContent = day;
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "history-day-btn";
+        toggle.textContent = day;
+        toggle.addEventListener("click", () => {
+          const shut = head.classList.toggle("is-shut");
+          let next = head.nextElementSibling;
+          while (next && !next.classList.contains("history-day")) {
+            next.hidden = shut;
+            next = next.nextElementSibling;
+          }
+        });
+        head.append(toggle);
         row.before(head);
         lastDay = day;
       }
