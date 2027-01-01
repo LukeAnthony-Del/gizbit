@@ -358,12 +358,12 @@ const taxes = loadList(TAXES);
 const assets = loadList(LISTED);
 const assetBuys = loadList(ASSET_BUYS);
 const plays = loadList(PLAYS);
-const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
-const MAX_SERVED_DAYS = 3650;
-const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const ORDER_PHOTO_MAX = 4;
 const ORDER_PHOTO_EDGE = 960;
 const ORDER_PHOTO_CHARS = 240000;
+const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
+const MAX_SERVED_DAYS = 3650;
+const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const OLD_STARTER_LAW_IDS = ["law-theft", "law-fraud", "law-signature", "law-tax", "law-peace"];
 const DEFAULT_LAWS = [
   {
