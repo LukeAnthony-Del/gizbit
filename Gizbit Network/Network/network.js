@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.07.001";
+const VERSION = "3.08.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -3121,7 +3121,7 @@ let notesBin = false;
 function setBalanceHead() {
   const head = $("bal-head");
   if (!head) return;
-  head.textContent = balanceEdit ? "Editing balance:" : "Current Balance (₲):";
+  head.textContent = balanceEdit ? "Editing balance:" : "Balance (₲):";
 }
 
 function writeQuietBalance(account, input) {
@@ -3309,7 +3309,7 @@ function hideBalancePasswords() {
     return;
   }
   const head = $("bal-head");
-  if (head) head.textContent = "Current Balance (₲):";
+  if (head) head.textContent = "Balance (₲):";
   document.querySelectorAll(".acct").forEach((row) => {
     const short = row.querySelector(".bal-short");
     const full = row.querySelector(".bal-full");
@@ -3374,7 +3374,7 @@ function renderAccounts() {
   select.replaceChildren();
   const blank = document.createElement("option");
   blank.value = "";
-  blank.textContent = state.accounts.length ? "Choose an account" : "No accounts yet";
+  blank.textContent = state.accounts.length ? "Select an account" : "No accounts yet";
   select.append(blank);
   state.accounts.forEach((account) => {
     const option = document.createElement("option");
@@ -5112,7 +5112,7 @@ function saveContracts() {
 }
 
 function contractChoices() {
-  return [{ value: "", label: "Choose an account" }].concat(
+  return [{ value: "", label: "Select an account" }].concat(
     state.accounts.map((account) => ({ value: account.id, label: account.name })),
   );
 }
@@ -6968,7 +6968,7 @@ function fillSpendAccountPicker() {
   const root = $("spend-account");
   if (!root) return;
   const sinkId = state.settings.taxAccountId || "";
-  const options = [{ value: "", label: "Choose an account" }];
+  const options = [{ value: "", label: "Select an account" }];
   state.accounts.forEach((account) => {
     if (account.id !== sinkId) options.push({ value: account.id, label: account.name });
   });
@@ -7652,12 +7652,12 @@ function fillAccountStatement(account) {
   when.textContent = `${formatWhen(Date.now())} · ${lines.length} exchange${lines.length === 1 ? "" : "s"}`;
   const balance = document.createElement("p");
   balance.className = "statement-balance";
-  balance.textContent = `Current balance: ${formatFull(account.bal)} GZBT`;
+  balance.textContent = `Balance: ${formatFull(account.bal)} GZBT`;
   box.append(title, when, balance);
   const facts = document.createElement("table");
   facts.className = "exchange-print-table statement-facts";
   const factHead = document.createElement("tr");
-  const factLabels = ["Balance", "Money received", "Money spent"];
+  const factLabels = ["Balance", "Amount received", "Amount spent"];
   const factValues = [
     `${formatFull(account.bal)} GZBT`,
     `${formatFull(flow.received.toString())} GZBT`,
@@ -7849,15 +7849,13 @@ function printAssetCertificate() {
 const exchangePrintInk = new WeakMap();
 
 function exchangePrintStatus(item) {
+  if (item.refunded) return "Refunded";
   if (item.status === "denied") return "Denied";
-  if (item.status === "pending") return "Needs review";
-  if (item.status === "pending-debt") {
-    const applied = BigInt(item.applied || "0");
-    const total = BigInt(item.amount || "0");
-    const left = total > applied ? total - applied : 0n;
-    return left > 0n ? "Partial" : "Partial complete";
-  }
-  return "Done";
+  if (item.status === "pending") return "Pending";
+  if (item.status === "pending-debt") return "Partly paid";
+  if (item.status === "disbursed") return "Disbursed";
+  if (item.status === "done" || item.status === "sent" || item.status === "whole") return "Approved";
+  return "Approved";
 }
 
 function exchangePrintFrom(item) {
@@ -7892,8 +7890,8 @@ function appendPrintDays(box, lines, statement) {
     table.className = "exchange-print-table";
     const header = document.createElement("tr");
     (statement
-      ? ["Time", "Type", "From", "To", "Amount", "Note", "Signature"]
-      : ["When", "Type", "From", "To", "Amount", "Note", "Status", "Signature"]).forEach((label) => {
+      ? ["Time", "Type", "Sender", "Recipient", "Amount", "Description", "Signature"]
+      : ["When", "Type", "Sender", "Recipient", "Amount", "Description", "Status", "Signature"]).forEach((label) => {
       const cell = document.createElement("th");
       cell.textContent = withColon(label);
       header.append(cell);
@@ -8453,7 +8451,7 @@ function saveAccountBirth() {
 }
 
 function networkAccountChoices() {
-  const options = [{ value: "", label: "Choose an account" }];
+  const options = [{ value: "", label: "Select an account" }];
   state.accounts.forEach((account) => {
     if (account.closed) return;
     options.push({ value: account.id, label: account.name });
@@ -8469,7 +8467,7 @@ function paintNetworkExchange() {
   });
   const transfer = networkExchangeOp === "transfer";
   if ($("network-to-field")) $("network-to-field").hidden = !transfer;
-  if ($("network-from-label")) $("network-from-label").textContent = transfer ? "From" : "Account";
+  if ($("network-from-label")) $("network-from-label").textContent = "Sender";
   if ($("network-exchange-go")) $("network-exchange-go").textContent = transfer ? "Transfer" : "Withdraw";
   const from = $("network-from");
   const to = $("network-to");
@@ -8524,7 +8522,7 @@ function runNetworkExchange() {
   const from = state.accounts.find((item) => item.id === fromId);
   const amount = parseAmount($("network-amount")?.value || "");
   if (!from) {
-    if (error) error.textContent = "Choose an account.";
+    if (error) error.textContent = "Select an account.";
     return;
   }
   if (from.closed || (state.settings.frozenAccounts || []).includes(from.id)) {
@@ -8638,46 +8636,38 @@ function paintFundsFlow(incoming, spent, left) {
   const box = $("funds-flow");
   if (!box) return;
   const rows = [
-    ["Funds in", incoming, "#1f4d76"],
-    ["Funds spent", spent, "#a33b3b"],
-    ["Funds left", left, left < 0n ? "#a33b3b" : "#1f8a4c"],
-  ];
+    ["Funds in", incoming, "#8ec5ff"],
+    ["Funds spent", spent, "#f08a8a"],
+    ["Funds left", left, left < 0n ? "#f08a8a" : "#7dcea0"],
+  ].sort((a, b) => {
+    const leftSize = a[1] < 0n ? -a[1] : a[1];
+    const rightSize = b[1] < 0n ? -b[1] : b[1];
+    return leftSize < rightSize ? 1 : leftSize > rightSize ? -1 : 0;
+  });
   const max = rows.reduce((top, [, amount]) => {
     const size = amount < 0n ? -amount : amount;
     return size > top ? size : top;
   }, 1n);
-  const hasNeg = rows.some(([, amount]) => amount < 0n);
-  box.classList.toggle("has-negative", hasNeg);
+  box.classList.remove("has-negative");
+  box.classList.add("is-ranked");
   box.replaceChildren();
   rows.forEach(([label, amount, color]) => {
-    const col = document.createElement("div");
-    col.className = "flow-col";
-    const size = amount < 0n ? -amount : amount;
-    const bar = document.createElement("div");
-    bar.className = amount < 0n ? "flow-bar is-negative" : "flow-bar";
-    bar.style.height = `${Math.max(8, Number((size * (hasNeg ? 48n : 96n)) / max))}px`;
-    bar.style.background = color;
+    const row = document.createElement("div");
+    row.className = "flow-rank";
     const name = document.createElement("p");
     name.textContent = withColon(label);
+    const track = document.createElement("div");
+    track.className = "flow-track";
+    const bar = document.createElement("div");
+    bar.className = amount < 0n ? "flow-bar is-negative" : "flow-bar";
+    const size = amount < 0n ? -amount : amount;
+    bar.style.width = size > 0n ? `${Math.max(4, Number((size * 100n) / max))}%` : "0";
+    bar.style.background = color;
+    track.append(bar);
     const value = document.createElement("strong");
     value.textContent = `${formatFunds(amount)} ₲`;
-    if (hasNeg) {
-      const plot = document.createElement("div");
-      plot.className = "flow-plot";
-      const up = document.createElement("div");
-      up.className = "flow-up";
-      const zero = document.createElement("div");
-      zero.className = "flow-zero";
-      const down = document.createElement("div");
-      down.className = "flow-down";
-      if (amount < 0n) down.append(bar);
-      else up.append(bar);
-      plot.append(up, zero, down);
-      col.append(plot, name, value);
-    } else {
-      col.append(bar, name, value);
-    }
-    box.append(col);
+    row.append(name, track, value);
+    box.append(row);
   });
 }
 
@@ -9127,7 +9117,7 @@ function openSpend(id) {
     : [
       ["Category", spendCategoryName(item)],
       ["Description", item.note],
-      ["Funds allocated", `${formatAmount(item.amount)} ₲`],
+      ["Amount", `${formatAmount(item.amount)} ₲`],
       ["Date", sessionDateLong(item.ts)],
       ["Time", sessionClockTime(item.ts)],
       ["Session", item.session],
@@ -10000,7 +9990,7 @@ function paintOrderTotals() {
 function fillOrderAccountPicker() {
   const root = $("order-account");
   if (!root) return;
-  const options = [{ value: "", label: "Choose an account" }];
+  const options = [{ value: "", label: "Select an account" }];
   state.accounts.forEach((account) => options.push({ value: account.id, label: account.name }));
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
   mountPicker(root, options, value, (picked) => {
@@ -10051,7 +10041,7 @@ function fillOrderCompPicker() {
   const root = $("order-comp-account");
   if (!root) return;
   const charged = $("order-account")?.dataset.value || "";
-  const options = [{ value: "", label: "Choose an account" }];
+  const options = [{ value: "", label: "Select an account" }];
   state.accounts.forEach((account) => {
     if (account.id === charged) return;
     options.push({ value: account.id, label: account.name });
@@ -10089,7 +10079,7 @@ function addOrderCompPay() {
   if (error) error.textContent = "";
   const account = state.accounts.find((item) => item.id === ($("order-comp-account")?.dataset.value || ""));
   if (!account) {
-    if (error) error.textContent = "Choose an account for the compensation.";
+    if (error) error.textContent = "Select an account for the compensation.";
     return;
   }
   if (account.id === ($("order-account")?.dataset.value || "")) {
@@ -10436,7 +10426,7 @@ function confirmOrder() {
   error.textContent = "";
   const account = state.accounts.find((item) => item.id === ($("order-account")?.dataset.value || ""));
   if (!account) {
-    error.textContent = "Choose an account.";
+    error.textContent = "Select an account.";
     return;
   }
   if (!orderCharges.length) {
@@ -11215,7 +11205,7 @@ function move(op) {
   const account = state.accounts.find((item) => item.id === $("move-account").value);
   const amount = parseAmount($("move-amount").value);
   if (!account) {
-    error.textContent = "Choose an account.";
+    error.textContent = "Select an account.";
     return;
   }
   if (amount == null) {
@@ -12685,8 +12675,8 @@ function renderResort() {
   rows.className = "facts-table resort-stats";
   rows.replaceChildren();
   [
-    ["Money received", disbursed],
-    ["Money paid", received],
+    ["Amount received", disbursed],
+    ["Amount paid", received],
     ["Tax on gaming profits", tax],
     ["Profit shares paid", finished.reduce((sum, play) => sum + looseBig(play.cut), 0n)],
     ["Casino taxes paid", listedTaxes().filter((item) => isCasinoFiledTax(item) && item.status === "paid").reduce((sum, item) => sum + looseBig(item.totals?.invoice || "0"), 0n)],
@@ -13106,7 +13096,7 @@ function openDecision(id) {
     });
     actions.append(button);
   };
-  if (item.op === "withdraw") add("Money disbursed", "green", "disbursed");
+  if (item.op === "withdraw") add("Amount disbursed", "green", "disbursed");
   else {
     add("Received money in whole", "green", "whole");
     add("Did not receive money", "red", "denied");
@@ -13277,7 +13267,7 @@ function mountPicker(root, options, value, onPick) {
 }
 
 function accountChoices() {
-  const options = [{ value: "", label: "Choose an account" }];
+  const options = [{ value: "", label: "Select an account" }];
   state.accounts.forEach((account) => options.push({ value: account.id, label: account.name }));
   return options;
 }

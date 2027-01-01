@@ -57,9 +57,9 @@
           </div>
           <div id="bank-flags" class="bank-flags" hidden></div>
           <div class="cols" aria-hidden="true">
-            <span>Full Name:</span>
+            <span>Account name:</span>
             <span>Account Type:</span>
-            <span id="bal-head">Current Balance (₲):</span>
+            <span id="bal-head">Balance (₲):</span>
           </div>
           <div id="rows"></div>
           <p id="empty" class="empty">No accounts yet. Add one to start at 0 gizbits.</p>
@@ -242,7 +242,7 @@
               <div id="tax-bar" class="tax-bar" hidden></div>
               <div id="tax-bar-key" class="tax-bar-key" hidden></div>
               <table id="tax-more-stats" class="facts-table"></table>
-              <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all Tax returns</button>
+              <button type="button" id="view-taxes" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all tax returns</button>
             </div>
           </div>
           <div id="gov-assets" hidden>
@@ -264,7 +264,7 @@
             <p id="order-count" class="gov-figure">0</p>
             <table id="order-stats" class="facts-table"></table>
             <button type="button" id="view-charges" class="btn"><span class="doc-icon" aria-hidden="true"></span>View all charges</button>
-            <button type="button" id="unpaid-fines-go" class="btn">Unpaid fines</button>
+            <button type="button" id="unpaid-fines-go" class="btn"><span class="doc-icon" aria-hidden="true"></span>Unpaid fines</button>
             <button type="button" id="edit-order-law" class="btn"><svg class="btn-pen" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Edit The Judicial Order</button>
           </div>
         </section>
@@ -482,7 +482,7 @@
         </div>
         <div class="archive-body">
           <div class="cols" aria-hidden="true">
-            <span>Full Name:</span>
+            <span>Account name:</span>
             <span>Account Type:</span>
             <span>Profit/Loss (₲):</span>
           </div>
@@ -603,9 +603,9 @@
             <button type="button" role="tab" data-op="transfer" aria-selected="true">Transfer</button>
             <button type="button" role="tab" data-op="withdraw" aria-selected="false">Withdrawal</button>
           </div>
-          <div class="field"><span id="network-from-label">From</span><div id="network-from" class="picker" data-value=""></div></div>
-          <div class="field" id="network-to-field"><span>To</span><div id="network-to" class="picker" data-value=""></div></div>
-          <label class="field"><span>Amount</span><input id="network-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
+          <div class="field"><span id="network-from-label">Sender</span><div id="network-from" class="picker" data-value=""></div></div>
+          <div class="field" id="network-to-field"><span>Recipient</span><div id="network-to" class="picker" data-value=""></div></div>
+          <label class="field"><span>Amount</span><input id="network-amount" inputmode="numeric" autocomplete="off" placeholder="Enter an amount" /></label>
           <p id="network-terms-text" class="quiet" hidden></p>
           <label class="agree"><input id="network-agree" type="checkbox" /> <span>I agree to the <button type="button" id="network-terms-open" class="terms-link">terms and conditions</button></span></label>
           <div id="network-sign-block" class="sign-block" hidden>
@@ -959,7 +959,7 @@
         <div id="spend-regular" hidden>
           <label class="field"><span>Name of expense</span><input id="spend-name" maxlength="40" autocomplete="off" /></label>
           <label class="field"><span>Expense description</span><textarea id="spend-note" maxlength="160" rows="3"></textarea></label>
-          <label class="field"><span>Funds allocated</span><input id="spend-amount" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
+          <label class="field"><span>Amount</span><input id="spend-amount" inputmode="numeric" autocomplete="off" placeholder="At least 1 billion" /></label>
         </div>
         <div id="spend-salary">
           <div class="field"><span>Account to be paid</span><div id="spend-account" class="picker" data-value=""></div></div>
@@ -1285,7 +1285,7 @@
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="review-title">
         <h2 id="review-title">Review</h2>
         <p id="review-text"></p>
-        <button type="button" id="review-yes" class="btn">Money given</button>
+        <button type="button" id="review-yes" class="btn">Amount given</button>
         <button type="button" id="review-no" class="btn ghost">Cancel</button>
       </div>
     </div>

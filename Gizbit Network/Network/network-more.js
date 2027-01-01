@@ -296,7 +296,7 @@
         <button type="button" role="tab" data-pane="chips" aria-selected="false">Chip-Amount</button>
       </div>
       <div id="chip-pane-amount">
-        <label class="field"><span>Amount (₲)</span><input id="chip-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
+        <label class="field"><span>Amount (₲)</span><input id="chip-amount" inputmode="numeric" autocomplete="off" placeholder="Enter an amount" /></label>
         <div class="field"><span>Chip</span><div id="chip-need" class="picker" data-value=""></div></div>
       </div>
       <div id="chip-pane-swap" hidden>
@@ -384,7 +384,7 @@
       const row = document.createElement("div");
       row.className = "chip-setting";
       row.dataset.id = chip.id;
-      row.innerHTML = `<label class="field"><span>Chip name</span><input data-chip-name maxlength="20" autocomplete="off" /></label><label class="field"><span>Chip value (₲)</span><input data-chip-value inputmode="numeric" autocomplete="off" /></label>`;
+      row.innerHTML = `<label class="field"><span>Chip name</span><input data-chip-name maxlength="20" autocomplete="off" /></label><label class="field"><span>Chip amount (₲)</span><input data-chip-value inputmode="numeric" autocomplete="off" /></label>`;
       row.querySelector("[data-chip-name]").value = chip.name;
       row.querySelector("[data-chip-value]").value = formatFull(chip.value);
       box.append(row);
@@ -599,8 +599,9 @@
   }
 
   function paintButtonMarks() {
+    document.querySelectorAll(".exchange-switch .btn-mark, .tax-switch .btn-mark, .asset-switch .btn-mark, [role='tablist'] .btn-mark, .picker-btn .btn-mark, .picker-item .btn-mark, .terms-link .btn-mark").forEach((mark) => mark.remove());
     document.querySelectorAll("button").forEach((button) => {
-      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.closest(".exchange-switch")) return;
+      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("picker-item") || button.classList.contains("terms-link") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.closest(".exchange-switch, .tax-switch, .asset-switch, [role='tablist']")) return;
       if (button.querySelector(".btn-mark")) return;
       const settingsRow = button.classList.contains("settings-row");
       if (!settingsRow && button.querySelector("svg, img, .doc-icon, .exchange-tab-icon, .pl-mark, .gov-mark")) return;

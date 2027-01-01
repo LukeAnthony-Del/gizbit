@@ -313,7 +313,7 @@
       page.id = "casino-cash-page";
       page.className = "side-page";
       page.setAttribute("aria-hidden", "true");
-      page.innerHTML = `<div class="archive-head"><button type="button" id="casino-cash-back" class="side-back"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button><h1>Cash in</h1></div><div class="archive-body"><div id="casino-cash-slider" class="exchange-switch" role="tablist" aria-label="Cash type" data-pane="in"><span class="exchange-switch-pill" aria-hidden="true"></span><button type="button" role="tab" data-pane="in" aria-selected="true">Cash in</button><button type="button" role="tab" data-pane="out" aria-selected="false">Cash out</button></div><div class="field"><span>Account</span><div id="casino-cash-account" class="picker" data-value=""></div></div><label class="field"><span>Amount</span><input id="casino-cash-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label><p id="casino-cash-terms" class="quiet" hidden></p><label class="agree"><input id="casino-cash-agree" type="checkbox" /> <span>I agree to the <button type="button" id="casino-cash-terms-open" class="terms-link">terms and conditions</button></span></label><div class="sign-block"><div class="sign-head"><p class="field"><span>Signature of the account</span></p><button type="button" id="casino-cash-clear" class="pad-clear" aria-label="Clear signature">×</button></div><canvas id="casino-cash-sign" class="sign-view"></canvas></div><p id="casino-cash-error" class="error" role="status"></p><button type="button" id="casino-cash-go" class="btn">Cash in</button></div>`;
+      page.innerHTML = `<div class="archive-head"><button type="button" id="casino-cash-back" class="side-back"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button><h1>Cash in</h1></div><div class="archive-body"><div id="casino-cash-slider" class="exchange-switch" role="tablist" aria-label="Cash type" data-pane="in"><span class="exchange-switch-pill" aria-hidden="true"></span><button type="button" role="tab" data-pane="in" aria-selected="true">Cash in</button><button type="button" role="tab" data-pane="out" aria-selected="false">Cash out</button></div><div class="field"><span>Account</span><div id="casino-cash-account" class="picker" data-value=""></div></div><label class="field"><span>Amount</span><input id="casino-cash-amount" inputmode="numeric" autocomplete="off" placeholder="Enter an amount" /></label><p id="casino-cash-terms" class="quiet" hidden></p><label class="agree"><input id="casino-cash-agree" type="checkbox" /> <span>I agree to the <button type="button" id="casino-cash-terms-open" class="terms-link">terms and conditions</button></span></label><div class="sign-block"><div class="sign-head"><p class="field"><span>Signature of the account</span></p><button type="button" id="casino-cash-clear" class="pad-clear" aria-label="Clear signature">×</button></div><canvas id="casino-cash-sign" class="sign-view"></canvas></div><p id="casino-cash-error" class="error" role="status"></p><button type="button" id="casino-cash-go" class="btn">Cash in</button></div>`;
       document.querySelector(".app")?.append(page);
       $("casino-cash-back").addEventListener("click", () => {
         setSide("casino-cash-page", false);
@@ -351,7 +351,7 @@
     if ($("casino-cash-terms")) $("casino-cash-terms").textContent = state.settings.gameTerms || "";
     const root = $("casino-cash-account");
     if (root && typeof mountPicker === "function") {
-      const choices = [{ value: "", label: "Choose an account" }];
+      const choices = [{ value: "", label: "Select an account" }];
       state.accounts.filter((account) => !account.archived && !account.closed).forEach((account) => {
         choices.push({ value: account.id, label: account.name });
       });
@@ -370,7 +370,7 @@
     const amount = parseAmount($("casino-cash-amount")?.value || "");
     const sink = state.accounts.find((item) => item.id === state.settings.gamingAccountId);
     if (!account) {
-      if (error) error.textContent = "Choose an account.";
+      if (error) error.textContent = "Select an account.";
       return;
     }
     if (account.closed || (state.settings.frozenAccounts || []).includes(account.id)) {
@@ -884,10 +884,42 @@
     if (item.status === "done" || item.status === "sent" || item.status === "whole") return "Approved";
     if (item.status === "disbursed") return "Disbursed";
     if (item.status === "pending") return "Pending";
-    if (item.status === "pending-debt") return "Partly paid";
+    if (item.status === "pending-debt" || item.status === "part") return "Partly paid";
     if (item.status === "denied") return "Denied";
-    if (item.status === "part") return "Partly received";
     return item.status || "—";
+  }
+
+  function exchangeTypeLabel(item) {
+    const memo = `${item.memo || ""} ${typeof exchangeMemo === "function" ? exchangeMemo(item) : ""}`;
+    const id = String(item.id || "");
+    if (item.op === "interest" || /interest/i.test(memo)) return "Interest";
+    if (/casino|chips|cash out/i.test(memo) || id.includes("casino")) return "Casino";
+    if (/tax/i.test(memo) || id.endsWith("-pay") || id.includes("tax")) return "Tax";
+    if (item.op === "withdraw") return "Withdrawal";
+    if (item.op === "deposit") return "Deposit";
+    if (typeof isTransfer === "function" && isTransfer(item)) return "Transfer";
+    return "Transfer";
+  }
+
+  function accountReference(id, name) {
+    const account = state.accounts.find((row) => row.id === id);
+    const label = account?.name || name || "";
+    if (!label && !id) return "—";
+    const code = String(id || "").replace(/-/g, "").slice(-6).toUpperCase();
+    if (!label) return code || "—";
+    return code ? `${label} · ${code}` : label;
+  }
+
+  function exchangeSenderAccount(item) {
+    if (item.op === "deposit") return "—";
+    return accountReference(item.accountId, item.name);
+  }
+
+  function exchangeRecipientAccount(item) {
+    if (item.op === "withdraw") return "—";
+    if (item.toId || item.toName) return accountReference(item.toId, item.toName);
+    if (item.op === "deposit") return accountReference(item.accountId, item.name);
+    return "—";
   }
 
   function openExchangeDetail(id) {
@@ -900,12 +932,15 @@
     body.innerHTML = `
       <table class="facts-table">
         <tr><th>Exchange No.:</th><td>${item.receipt || "—"}</td></tr>
+        <tr><th>Exchange type:</th><td>${exchangeTypeLabel(item)}</td></tr>
         <tr><th>Exchange date:</th><td>${sessionDateLong(item.ts)}</td></tr>
         <tr><th>Exchange time:</th><td>${sessionClockTime(item.ts)}</td></tr>
-        <tr><th>From:</th><td>${item.name || ""}</td></tr>
-        <tr><th>To:</th><td>${item.toName || "—"}</td></tr>
+        <tr><th>Sender:</th><td>${item.op === "deposit" ? "Cash" : (item.name || "—")}</td></tr>
+        <tr><th>Sender account:</th><td>${exchangeSenderAccount(item)}</td></tr>
+        <tr><th>Recipient:</th><td>${item.op === "withdraw" ? "Cash" : (item.toName || (item.op === "deposit" ? item.name : "") || "—")}</td></tr>
+        <tr><th>Recipient account:</th><td>${exchangeRecipientAccount(item)}</td></tr>
         <tr><th>Amount:</th><td>${formatAmount(item.applied || item.amount)} ₲</td></tr>
-        <tr><th>Note:</th><td>${exchangeMemo(item)}</td></tr>
+        <tr><th>Description:</th><td>${exchangeMemo(item)}</td></tr>
         <tr><th>Status:</th><td>${exchangeStatusLabel(item)}</td></tr>
       </table>
       <div class="receipt-actions">
@@ -951,14 +986,14 @@
   async function shareReceipt(item) {
     const canvas = document.createElement("canvas");
     canvas.width = 720;
-    canvas.height = 980;
+    canvas.height = 1180;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#f4f1ea";
-    ctx.fillRect(0, 0, 720, 980);
+    ctx.fillRect(0, 0, 720, 1180);
     ctx.fillStyle = "#fff";
-    ctx.fillRect(36, 28, 648, 924);
+    ctx.fillRect(36, 28, 648, 1124);
     ctx.strokeStyle = "#d7d0c4";
-    ctx.strokeRect(36.5, 28.5, 647, 923);
+    ctx.strokeRect(36.5, 28.5, 647, 1123);
     ctx.fillStyle = "#1f4d76";
     ctx.fillRect(36, 28, 648, 118);
     ctx.fillStyle = "#fff";
@@ -970,11 +1005,14 @@
     const status = exchangeStatusLabel(item);
     const rows = [
       ["Exchange No.", item.receipt || "—"],
+      ["Exchange type", exchangeTypeLabel(item)],
       ["Exchange date", sessionDateLong(item.ts)],
       ["Exchange time", sessionClockTime(item.ts)],
-      ["From", item.name || "—"],
-      ["To", item.toName || "—"],
-      ["Note", exchangeMemo(item) || "—"],
+      ["Sender", item.op === "deposit" ? "Cash" : (item.name || "—")],
+      ["Sender account", exchangeSenderAccount(item)],
+      ["Recipient", item.op === "withdraw" ? "Cash" : (item.toName || (item.op === "deposit" ? item.name : "") || "—")],
+      ["Recipient account", exchangeRecipientAccount(item)],
+      ["Description", exchangeMemo(item) || "—"],
       ["Status", status || "—"],
     ];
     let y = 190;
@@ -1003,7 +1041,7 @@
     ctx.fillText(`${formatAmount(item.applied || item.amount)} ₲`, 84, y + 80);
     ctx.fillStyle = "#5d7386";
     ctx.font = "600 14px sans-serif";
-    ctx.fillText("Thank you for using Gizbit.", 64, 910);
+    ctx.fillText("Thank you for using Gizbit.", 64, 1108);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) return;
     const file = new File([blob], `receipt-${item.receipt || "gizbit"}.png`, { type: "image/png" });

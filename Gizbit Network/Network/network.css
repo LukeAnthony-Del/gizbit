@@ -307,6 +307,24 @@ input, select {
   font-weight: 600;
   padding: 12px;
 }
+input[type="checkbox"],
+input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex: none;
+  accent-color: var(--navy);
+}
+.agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--ink);
+  font-weight: 650;
+}
+.agree input { margin-top: 2px; }
+.agree span { line-height: 1.35; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btn {
   border: 0;
@@ -1747,6 +1765,7 @@ textarea {
 #view-expenses,
 #view-assets,
 #view-charges,
+#unpaid-fines-go,
 #edit-order-law { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
 #gov-order { padding-bottom: 84px; }
 #gov-law-list { display: grid; gap: 8px; margin-top: 14px; }
@@ -1774,6 +1793,7 @@ textarea {
 body.gov-theme #view-expenses,
 body.gov-theme #view-assets,
 body.gov-theme #view-charges,
+body.gov-theme #unpaid-fines-go,
 body.gov-theme #edit-order-law { background: #111; color: #fff; }
 #order-charge-list { display: grid; gap: 8px; margin: 12px 0; }
 .order-charge {
@@ -2326,6 +2346,39 @@ body.gov-theme .gov-detail td,
   align-items: end;
   min-height: 132px;
   margin: 14px 0 8px;
+}
+.flow-chart.is-ranked {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  min-height: 0;
+  gap: 8px;
+}
+.flow-rank {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.flow-rank p,
+.flow-rank strong {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.flow-rank p { color: #c8c8c8; }
+.flow-rank strong { color: #fff; text-align: right; }
+.flow-track {
+  height: 10px;
+  border-radius: 99px;
+  background: #2a2a2a;
+  overflow: hidden;
+}
+.flow-chart.is-ranked .flow-bar {
+  width: 0;
+  max-width: none;
+  height: 10px;
+  min-height: 10px;
+  border-radius: 99px;
 }
 .flow-col { display: grid; justify-items: center; gap: 6px; }
 .flow-bar {
@@ -2985,22 +3038,12 @@ body.print-statement .exchange-print-sign {
   border: 1px solid var(--line);
   border-radius: 12px;
   min-height: 48px;
-  padding: 12px 40px 12px 12px;
+  padding: 12px;
   font-weight: 650;
   color: var(--ink);
   position: relative;
 }
-.picker-btn::after {
-  content: "";
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid var(--navy);
-  border-bottom: 2px solid var(--navy);
-  transform: translateY(-70%) rotate(45deg);
-}
+.picker-btn::after { content: none; }
 .picker-menu {
   position: fixed;
   z-index: 80;
@@ -4030,7 +4073,7 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   .picker-item { color: var(--ink); }
   .picker-item.is-on { background: #243140; color: #d5e4f2; }
   .picker-detail { color: var(--muted); }
-  .picker-btn::after { border-right-color: #d5e4f2; border-bottom-color: #d5e4f2; }
+  .picker-btn::after { content: none; }
   .account-photo-edit { background: #243140; color: #d5e4f2; }
   .attend-panel, #session-attend .attend-row, .attend-row { background: var(--card); color: var(--ink); }
   .day-group .session-exchanges-back { color: #9ec1e6; }
@@ -4197,14 +4240,14 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .statement-range-switch .exchange-switch-pill { width: calc((100% - 8px) / 3); left: 4px; }
 .statement-range-switch[data-pane="period"] .exchange-switch-pill { transform: translateX(100%); }
 .statement-range-switch[data-pane="all"] .exchange-switch-pill { transform: translateX(200%); }
-.terms-link { border: 0; background: none; color: var(--navy); font-weight: 700; text-decoration: underline; padding: 0; }
+.terms-link { display: inline; border: 0; background: none; color: var(--navy); font-weight: 700; text-decoration: underline; padding: 0; }
 #session-place-field { margin: 0 0 16px; position: relative; z-index: 2; }
 #end-session-sheet .sheet-card { gap: 8px; }
 #end-session-sheet .end-now,
 #end-session-sheet #end-earlier-open,
 #end-session-sheet .end-cancel { margin-top: 0; }
 #casino-calc { right: calc(var(--edge) + 62px); font-size: 22px; display: grid; place-items: center; }
-#tax-add { background: #111; color: #fff; }
+#tax-add { background: #fff; color: #1f4d76; }
 .receipt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .receipt-icon-btn { display: grid; place-items: center; width: 100%; }
 .chip-calc-switch { grid-template-columns: 1fr 1fr 1fr; }
