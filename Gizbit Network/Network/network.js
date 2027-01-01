@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.08.001";
+const VERSION = "3.08.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -621,7 +621,7 @@ function spendByCategory() {
   spendCats.forEach((name) => map.set(name, 0n));
   spends.forEach((item) => {
     const key = spendCategoryName(item);
-    map.set(key, (map.get(key) || 0n) + BigInt(item.amount || "0"));
+    map.set(key, (map.get(key) || 0n) + looseBig(item && item.amount));
   });
   return map;
 }
@@ -6124,7 +6124,9 @@ function fundSources() {
 }
 
 function spendTotal() {
-  return spends.reduce((sum, item) => sum + BigInt(item.amount || "0"), 0n);
+  // Saved rows can come back from storage before they are cleaned. A bad amount
+  // must not stop the Funds page, or View all expenses never opens.
+  return spends.reduce((sum, item) => sum + looseBig(item && item.amount), 0n);
 }
 
 function fundsLeft() {
@@ -7006,6 +7008,7 @@ function renderSpendArchive() {
   groupByDay(ordered, (item) => item.ts || Date.now()).forEach((group, index) => {
     list.append(makeDayGroup(group, listFolds.spends, (body, items) => {
       items.forEach((item) => {
+    if (!item || !item.id) return;
     const swipe = document.createElement("div");
     swipe.className = "swipe tax-swipe";
     const actions = document.createElement("div");
@@ -8806,6 +8809,20 @@ function renderFunds() {
   const expenseMoney = document.createElement("td");
   expenseMoney.textContent = spent > 0n ? `-${formatAmount(spent.toString())} ₲` : `${formatAmount("0")} ₲`;
   expenseRow.append(expenseName, expenseMoney);
+  expenseRow.classList.add("is-link");
+  expenseRow.tabIndex = 0;
+  expenseRow.setAttribute("role", "button");
+  expenseRow.setAttribute("aria-label", "View all expenses");
+  const openExpenses = () => {
+    try { renderSpendArchive(); } catch (err) { console.error(err); }
+    openArchive("spend-archive");
+  };
+  expenseRow.addEventListener("click", openExpenses);
+  expenseRow.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openExpenses();
+  });
   table.append(expenseRow);
   key.append(table);
   paintFundsFlow(gross, spent, fundsLeft());
@@ -14380,8 +14397,11 @@ function openArchive(id) {
   paintFabs();
 }
 if ($("view-expenses")) $("view-expenses").addEventListener("click", () => {
-  renderGovernment();
+  // Open the list even if a government paint throws. The old order returned
+  // before openArchive, so a bad saved expense made the button do nothing.
+  try { renderGovernment(); } catch (err) { console.error(err); }
   openArchive("spend-archive");
+  try { renderSpendArchive(); } catch (err) { console.error(err); }
 });
 if ($("view-assets")) $("view-assets").addEventListener("click", () => {
   renderGovernment();
