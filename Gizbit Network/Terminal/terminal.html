@@ -57,12 +57,13 @@
             <div class="pane-home">
               <div class="home-top">
                 <h1 id="welcome">Welcome</h1>
-                <button type="button" id="open-prefs" class="home-pass" aria-label="Settings">
-                  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
-                    <path fill="currentColor" fill-rule="evenodd" d="M10.1 1.6h3.8l.4 2.3a6.8 6.8 0 0 1 1.7.7l2.1-1.2 2.7 2.7-1.2 2.1c.3.5.5 1.1.7 1.7l2.3.4v3.8l-2.3.4a6.8 6.8 0 0 1-.7 1.7l1.2 2.1-2.7 2.7-2.1-1.2a6.8 6.8 0 0 1-1.7.7l-.4 2.3h-3.8l-.4-2.3a6.8 6.8 0 0 1-1.7-.7l-2.1 1.2-2.7-2.7 1.2-2.1a6.8 6.8 0 0 1-.7-1.7l-2.3-.4V10.3l2.3-.4c.2-.6.4-1.2.7-1.7L3.5 6.1 6.2 3.4l2.1 1.2c.5-.3 1.1-.5 1.7-.7l.1-2.3zM12 9.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z"/>
-                  </svg>
-                </button>
               </div>
+              <button type="button" id="open-prefs" class="btn home-settings">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path fill="currentColor" fill-rule="evenodd" d="M10.1 1.6h3.8l.4 2.3a6.8 6.8 0 0 1 1.7.7l2.1-1.2 2.7 2.7-1.2 2.1c.3.5.5 1.1.7 1.7l2.3.4v3.8l-2.3.4a6.8 6.8 0 0 1-.7 1.7l1.2 2.1-2.7 2.7-2.1-1.2a6.8 6.8 0 0 1-1.7.7l-.4 2.3h-3.8l-.4-2.3a6.8 6.8 0 0 1-1.7-.7l-2.1 1.2-2.7-2.7 1.2-2.1a6.8 6.8 0 0 1-.7-1.7l-2.3-.4V10.3l2.3-.4c.2-.6.4-1.2.7-1.7L3.5 6.1 6.2 3.4l2.1 1.2c.5-.3 1.1-.5 1.7-.7l.1-2.3zM12 9.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z"/>
+                </svg>
+                Settings
+              </button>
               <label class="field" id="account-pick-wrap" hidden>
                 <span>Account</span>
                 <select id="account-pick" hidden></select>
@@ -73,7 +74,6 @@
                 <p id="balance-full" class="bal-full"></p>
               </article>
               <p id="attend-status" class="attend-status" hidden></p>
-              <p id="offline-banner" class="offline-banner" hidden>Network cannot be reached.</p>
               <p id="low-balance-warn" class="low-balance-warn" hidden>Low balance</p>
               <div id="exchange-wait" class="exchange-wait" hidden>
                 <p class="exchange-wait-kicker">Waiting on Network</p>
@@ -153,7 +153,11 @@
                 </svg>
                 <span id="game-back-label">Back</span>
               </button>
-              <h1>Gaming Centre</h1>
+              <div class="game-hero">
+                <p class="game-kicker">Casino floor</p>
+                <h1>Gaming Centre</h1>
+                <p class="game-lead">Cash in chips, then play at the table.</p>
+              </div>
               <div class="game-body">
                 <section id="game-dash" class="game-stats">
                   <article class="game-stat">
@@ -166,9 +170,11 @@
                   </article>
                   <button type="button" id="game-play-go" class="btn game-play-go">Play</button>
                 </section>
-                <section id="game-play" hidden>
+                <section id="game-play" class="game-cash" hidden>
+                  <p class="game-kicker">Buy chips</p>
+                  <h2>Cash in</h2>
                   <label class="field">
-                    <span>Cash in</span>
+                    <span>Amount</span>
                     <input id="game-amount" inputmode="numeric" autocomplete="off" placeholder="Amount" />
                   </label>
                   <label class="agree"><input id="game-agree" type="checkbox" /> <span>I agree to the <button type="button" id="game-terms-open" class="terms-link">terms and conditions</button></span></label>
@@ -366,10 +372,7 @@
                 Back
               </button>
               <h1>Settings</h1>
-              <div class="password-line">
-                <span class="password-dots" aria-hidden="true">••••</span>
-                <button type="button" id="change-password" class="btn">Change password</button>
-              </div>
+              <button type="button" id="change-password" class="btn">Change password</button>
               <label class="field">
                 <span>Birthday</span>
                 <input id="prefs-birth" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" />
@@ -411,11 +414,17 @@
                     <p>National Gizbit Government</p>
                   </div>
                 </div>
-                <h1>My Gov Centre</h1>
+                <div class="gov-hero">
+                  <p class="gov-kicker">Civic desk</p>
+                  <h1>My Gov Centre</h1>
+                  <p class="gov-lead">File returns, check tax paid, and review orders for this account.</p>
+                </div>
                 <button type="button" id="gov-plus" class="btn tax-launch" hidden>+ New tax return</button>
                 <div id="gov-taxes-panel">
-                  <p class="quiet">Total tax paid</p>
-                  <p id="tax-paid" class="dash-figure">0 ₲</p>
+                  <article class="gov-paid-card">
+                    <p class="quiet">Total tax paid</p>
+                    <p id="tax-paid" class="dash-figure">0 ₲</p>
+                  </article>
                   <div id="tax-bars" class="tax-bars"></div>
                   <div id="gov-tax-list">
                     <p class="quiet">No tax returns yet, file a return to get started.</p>

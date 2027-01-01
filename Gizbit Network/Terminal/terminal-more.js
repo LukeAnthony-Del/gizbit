@@ -1,12 +1,10 @@
 /* Terminal extras: settings, favourites, history, and sounds. */
 (function () {
   const PREFS = "gizbit-terminal-prefs";
-  const FAV_PEOPLE = "gizbit-terminal-fav-send";
-  const FAV_AMOUNT = "gizbit-terminal-fav-amount";
-  const CALC_HIST = "gizbit-terminal-calc-hist";
   const TILES = "gizbit-terminal-tiles";
 
   function prefs() {
+    if (typeof window.terminalAccountPrefs === "function") return window.terminalAccountPrefs();
     try {
       const data = JSON.parse(localStorage.getItem(PREFS) || "{}");
       return data && typeof data === "object" ? data : {};
@@ -16,8 +14,8 @@
   }
 
   function savePrefs(patch) {
-    const next = { ...prefs(), ...patch };
-    localStorage.setItem(PREFS, JSON.stringify(next));
+    if (typeof window.terminalSaveAccountPrefs === "function") window.terminalSaveAccountPrefs(patch);
+    else localStorage.setItem(PREFS, JSON.stringify({ ...prefs(), ...patch }));
     applyLook();
   }
 
@@ -32,8 +30,10 @@
 
   function applyLook() {
     const data = prefs();
-    const scale = Math.max(1, Math.min(1.7, Number(data.textScale) || 1));
-    document.documentElement.style.setProperty("--text-scale", String(scale));
+    const size = data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.large === true ? "large" : "normal";
+    document.body.classList.toggle("text-large", size === "large");
+    document.body.classList.toggle("text-xlarge", size === "xlarge");
+    document.documentElement.style.setProperty("--text-scale", size === "xlarge" ? "1.55" : size === "large" ? "1.22" : "1");
     document.body.classList.toggle("buttons-big", data.bigButtons === true);
   }
 
@@ -114,124 +114,45 @@
 
   function usualAmounts() {
     const account = currentAccount();
+    const to = sendAccountId;
     const counts = {};
+    if (!account || !to) return [];
     (ledger?.requests || []).forEach((item) => {
-      if (!account || item.accountId !== account.id) return;
+      if (item.accountId !== account.id) return;
+      if (item.op !== "transfer" && item.op !== "send") return;
+      if (item.toId !== to && item.toAccountId !== to && item.destId !== to) return;
       const amount = String(item.amount || "");
       if (!/^\d+$/.test(amount)) return;
       counts[amount] = (counts[amount] || 0) + 1;
     });
-    return Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 3);
+    return Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 2);
   }
 
   function addUsual(box, allowed) {
     if (!box) return;
-    const fav = localStorage.getItem(FAV_AMOUNT) || "";
-    const amounts = [];
-    if (fav) amounts.push(fav);
     usualAmounts().forEach((amount) => {
-      if (!amounts.includes(amount)) amounts.push(amount);
-    });
-    amounts.forEach((amount) => {
       if (allowed && !allowed(amount)) return;
-      if ([...box.querySelectorAll("button")].some((button) => button.dataset.amount === amount)) return;
+      if ([...box.querySelectorAll("button")].some((button) => button.dataset.amount === amount && /usual/.test(button.textContent))) return;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn line";
       button.dataset.amount = amount;
       button.textContent = `${formatAmount(amount)} · usual`;
       button.addEventListener("click", () => {
-        if (box.id === "send-presets") {
-          sendAmount = amount;
-          renderSendPresets();
-          revealSend();
-        } else {
-          chosenAmount = amount;
-          if ($("other-amount")) $("other-amount").value = "";
-          renderPresets();
-          revealSteps();
-        }
+        sendAmount = amount;
+        if ($("send-amount")) $("send-amount").value = formatTyping(amount);
+        renderSendPresets();
+        revealSend();
       });
       box.prepend(button);
     });
     box.hidden = box.childElementCount === 0;
   }
 
-  const basePresets = renderPresets;
-  renderPresets = function () {
-    basePresets();
-    addUsual($("presets"), (amount) => typeof amountAllowed === "function" ? amountAllowed(amount) : true);
-  };
-
   const baseSendPresets = renderSendPresets;
   renderSendPresets = function () {
     baseSendPresets();
     addUsual($("send-presets"), (amount) => typeof sendAmountAllowed === "function" ? sendAmountAllowed(amount) : true);
-  };
-
-  function paintFavourites() {
-    const select = $("send-account");
-    if (!select) return;
-    let box = $("fav-sends");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "fav-sends";
-      box.className = "recent-sends";
-      ($("recent-sends") || select.closest(".field"))?.after(box);
-    }
-    const favs = readList(FAV_PEOPLE);
-    box.replaceChildren();
-    favs.forEach((id) => {
-      const person = (ledger?.accounts || []).find((item) => item.id === id);
-      if (!person) return;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn ghost";
-      button.textContent = `★ ${person.name}`;
-      button.addEventListener("click", () => {
-        sendAccountId = person.id;
-        select.value = person.id;
-        revealSend();
-      });
-      box.append(button);
-    });
-    let star = $("fav-person");
-    if (!star) {
-      star = document.createElement("button");
-      star.type = "button";
-      star.id = "fav-person";
-      star.className = "btn ghost";
-      star.textContent = "Favourite this person";
-      box.after(star);
-      star.addEventListener("click", () => {
-        if (!sendAccountId) return;
-        const next = readList(FAV_PEOPLE).filter((id) => id !== sendAccountId);
-        next.unshift(sendAccountId);
-        localStorage.setItem(FAV_PEOPLE, JSON.stringify(next.slice(0, 8)));
-        paintFavourites();
-      });
-    }
-    let pin = $("pin-amount");
-    if (!pin && $("send-presets")) {
-      pin = document.createElement("button");
-      pin.type = "button";
-      pin.id = "pin-amount";
-      pin.className = "btn ghost";
-      pin.textContent = "Pin this amount";
-      $("send-presets").after(pin);
-      pin.addEventListener("click", () => {
-        if (!sendAmount) return;
-        localStorage.setItem(FAV_AMOUNT, sendAmount);
-        toast("Amount pinned");
-        renderSendPresets();
-      });
-    }
-  }
-
-  const baseSendAccounts = renderSendAccounts;
-  renderSendAccounts = function () {
-    baseSendAccounts();
-    paintFavourites();
   };
 
   function paintGovExtras() {
@@ -268,68 +189,8 @@
     paintGovExtras();
   };
 
-  function paintCalcHistory() {
-    const pane = $("calc-pane");
-    if (!pane) return;
-    let box = $("calc-history");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "calc-history";
-      pane.append(box);
-    }
-    const rows = readList(CALC_HIST);
-    box.innerHTML = `<h2>Calculator history</h2>`;
-    if (!rows.length) box.innerHTML += `<p class="quiet">Conversions show up here.</p>`;
-    rows.forEach((item) => {
-      const line = document.createElement("p");
-      line.className = "quiet";
-      line.textContent = `${item.euro || "0"} EUR = ${item.giz || "0"} ₲`;
-      box.append(line);
-    });
-  }
-
-  function rememberCalc() {
-    const euro = $("euro-input")?.value || "";
-    const giz = $("giz-input")?.value || "";
-    if (!euro && !giz) return;
-    const rows = readList(CALC_HIST);
-    const last = rows[0];
-    if (last && last.euro === euro && last.giz === giz) return;
-    rows.unshift({ euro, giz, ts: Date.now() });
-    localStorage.setItem(CALC_HIST, JSON.stringify(rows.slice(0, 20)));
-    paintCalcHistory();
-  }
-
-  ["euro-input", "giz-input"].forEach((id) => {
-    $(id)?.addEventListener("change", rememberCalc);
-    $(id)?.addEventListener("blur", rememberCalc);
-  });
-
-  function paintSignatures() {
-    const pane = $("prefs-pane");
-    if (!pane) return;
-    let box = $("past-signs");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "past-signs";
-      pane.append(box);
-    }
-    const signs = typeof loadSigns === "function" ? loadSigns() : {};
-    const ids = Object.keys(signs);
-    box.innerHTML = `<h2>Past signatures</h2>`;
-    if (!ids.length) box.innerHTML += `<p class="quiet">Signatures you make on this terminal show up here.</p>`;
-    ids.slice(0, 12).forEach((id) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn ghost";
-      button.textContent = "Show signature";
-      button.addEventListener("click", () => showSavedSignature(signs[id]));
-      box.append(button);
-    });
-  }
-
   function tileOrder() {
-    const saved = readList(TILES);
+    const saved = Array.isArray(prefs().tiles) ? prefs().tiles : readList(TILES);
     const fallback = ["open-calc", "open-board", "open-gov", "open-game"];
     const order = saved.filter((id) => fallback.includes(id));
     fallback.forEach((id) => {
@@ -354,56 +215,100 @@
     box.id = "more-prefs";
     const data = prefs();
     box.innerHTML = `
-      <label class="field"><span>Terminal name</span><input id="pref-terminal-name" maxlength="40" autocomplete="off" /></label>
-      <label class="field"><span><input id="pref-big-buttons" type="checkbox" /> Bigger buttons</span></label>
-      <label class="field"><span>Text size</span><input id="pref-text-scale" type="range" min="100" max="170" step="5" /></label>
-      <label class="field"><span>Auto log out</span><input id="pref-idle" type="range" min="30" max="180" step="15" /><span id="pref-idle-word" class="quiet"></span></label>
-      <p class="quiet">Home tiles</p>
-      <div id="tile-order" class="tile-move"></div>`;
+      <label class="tick"><input id="pref-big-buttons" type="checkbox" /><span>Bigger buttons</span></label>
+      <p class="quiet">Text size</p>
+      <div class="type-slider size-slider" id="text-slider" data-size="normal">
+        <span class="type-knob" aria-hidden="true"></span>
+        <button type="button" data-size="normal">Normal</button>
+        <button type="button" data-size="large">Large</button>
+        <button type="button" data-size="xlarge">Extra large</button>
+      </div>
+      <p class="quiet">Auto log out</p>
+      <div class="type-slider idle-slider" id="idle-slider" data-idle="120">
+        <span class="type-knob" aria-hidden="true"></span>
+        <button type="button" data-idle="30">30 sec</button>
+        <button type="button" data-idle="60">1 min</button>
+        <button type="button" data-idle="90">1 min 30</button>
+        <button type="button" data-idle="120">2 min</button>
+      </div>`;
     pane.append(box);
-    $("pref-terminal-name").value = localStorage.getItem("gizbit-terminal-name") || "";
     $("pref-big-buttons").checked = data.bigButtons === true;
-    $("pref-text-scale").value = String(Math.round((Number(data.textScale) || 1) * 100));
-    $("pref-idle").value = String(data.idleSec || 120);
-    const paintIdle = () => {
-      $("pref-idle-word").textContent = `${$("pref-idle").value} seconds`;
-    };
-    paintIdle();
-    const paintTiles = () => {
-      const host = $("tile-order");
-      host.replaceChildren();
-      tileOrder().forEach((id, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "btn ghost";
-        button.textContent = $(id)?.getAttribute("aria-label") || id;
-        button.addEventListener("click", () => {
-          const order = tileOrder();
-          if (index === 0) return;
-          const swap = order[index - 1];
-          order[index - 1] = order[index];
-          order[index] = swap;
-          localStorage.setItem(TILES, JSON.stringify(order));
-          paintTileOrder();
-          paintTiles();
-        });
-        host.append(button);
+    paintSizeSlider(data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.large === true ? "large" : "normal");
+    paintIdleSlider([30, 60, 90, 120].includes(Number(data.idleSec)) ? Number(data.idleSec) : 120);
+    box.querySelectorAll("#text-slider button").forEach((button) => {
+      button.addEventListener("click", () => {
+        savePrefs({ textSize: button.dataset.size, large: false });
+        paintSizeSlider(button.dataset.size);
       });
-    };
-    paintTiles();
-    box.addEventListener("change", () => {
-      localStorage.setItem("gizbit-terminal-name", $("pref-terminal-name").value.trim().slice(0, 40));
-      savePrefs({
-        bigButtons: $("pref-big-buttons").checked,
-        textScale: Number($("pref-text-scale").value) / 100,
-        idleSec: Number($("pref-idle").value) || 120,
+    });
+    box.querySelectorAll("#idle-slider button").forEach((button) => {
+      button.addEventListener("click", () => {
+        savePrefs({ idleSec: Number(button.dataset.idle) });
+        paintIdleSlider(Number(button.dataset.idle));
+        if (typeof bumpIdle === "function") bumpIdle();
       });
-      paintIdle();
     });
-    $("pref-text-scale").addEventListener("input", () => {
-      savePrefs({ textScale: Number($("pref-text-scale").value) / 100 });
+    $("pref-big-buttons").addEventListener("change", () => {
+      savePrefs({ bigButtons: $("pref-big-buttons").checked });
     });
-    $("pref-idle").addEventListener("input", paintIdle);
+  }
+
+  function paintSizeSlider(size) {
+    const slider = $("text-slider");
+    if (slider) slider.dataset.size = size;
+  }
+
+  function paintIdleSlider(seconds) {
+    const slider = $("idle-slider");
+    if (slider) slider.dataset.idle = String(seconds);
+  }
+
+  function bindTileDrag() {
+    const row = document.querySelector(".app-row");
+    if (!row || row.dataset.dragReady) return;
+    row.dataset.dragReady = "1";
+    let dragId = "";
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+    row.addEventListener("pointerdown", (event) => {
+      const tile = event.target.closest(".app-tile");
+      if (!tile) return;
+      dragId = tile.id;
+      startX = event.clientX;
+      startY = event.clientY;
+      moved = false;
+      tile.setPointerCapture?.(event.pointerId);
+    });
+    row.addEventListener("pointermove", (event) => {
+      if (!dragId) return;
+      if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) < 12) return;
+      moved = true;
+      const over = document.elementFromPoint(event.clientX, event.clientY)?.closest(".app-tile");
+      if (!over || over.id === dragId) return;
+      const order = tileOrder();
+      const from = order.indexOf(dragId);
+      const to = order.indexOf(over.id);
+      if (from < 0 || to < 0) return;
+      order.splice(from, 1);
+      order.splice(to, 0, dragId);
+      savePrefs({ tiles: order });
+      paintTileOrder();
+    });
+    const stop = (event) => {
+      if (moved) {
+        event.preventDefault();
+        const tile = $(dragId);
+        tile?.addEventListener("click", (click) => {
+          click.preventDefault();
+          click.stopImmediatePropagation();
+        }, { capture: true, once: true });
+      }
+      dragId = "";
+      moved = false;
+    };
+    row.addEventListener("pointerup", stop);
+    row.addEventListener("pointercancel", stop);
   }
 
   function paintHomeCancel() {
@@ -431,21 +336,62 @@
   const basePrefsOpen = typeof openPrefs === "function" ? null : null;
   void basePrefsOpen;
 
+  const BUTTON_MARKS = [
+    [/setting/i, "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM4 12h2m12 0h2M12 4v2m0 12v2"],
+    [/log ?out|login/i, "M10 7V5h9v14h-9v-2M4 12h10M11 8l4 4-4 4"],
+    [/password|lock/i, "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"],
+    [/save|birthday/i, "M5 12.5 9.5 17 19 7"],
+    [/exchange|transfer|deposit|withdraw/i, "M7 7h10M14 4l3 3-3 3M17 17H7M10 14l-3 3 3 3"],
+    [/activity|history/i, "M12 7v5l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"],
+    [/help|staff/i, "M12 17h.01M9.1 9a3 3 0 1 1 4.7 2.5c-.8.5-1.3 1-1.3 2"],
+    [/play|cash|game/i, "M8 6.5v11l9-5.5z"],
+    [/copy|clear/i, "M8 8h10v12H8zM6 16H5V4h11v1"],
+    [/back|cancel/i, "M15 6 9 12l6 6"],
+    [/send|message/i, "M4 12 20 5l-6 14-2-6z"],
+    [/tax|gov|return/i, "M4 20h16M6 20V9l6-4 6 4v11"],
+  ];
+
+  function buttonMark(label) {
+    const found = BUTTON_MARKS.find(([pattern]) => pattern.test(label));
+    const path = found ? found[1] : "M5 12h10M12 8l4 4-4 4";
+    return `<svg class="btn-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function paintButtonMarks() {
+    document.querySelectorAll("[role='tablist'] .btn-mark, .terms-link .btn-mark, .type-slider .btn-mark, .account-menu .btn-mark").forEach((mark) => mark.remove());
+    document.querySelectorAll("button").forEach((button) => {
+      if (button.classList.contains("terms-link") || button.classList.contains("peek") || button.classList.contains("pad-clear") || button.classList.contains("app-tile") || button.classList.contains("account-menu-btn") || button.classList.contains("account-menu-item") || button.closest(".type-slider, [role='tablist'], .account-menu, .gov-tabs, .game-tabs")) return;
+      if (button.querySelector(".btn-mark")) return;
+      if (button.querySelector("svg, img")) return;
+      const label = (button.textContent || "").replace(/\s+/g, " ").trim();
+      if (!label || label.length < 2 || /^[\d\s.,₲€*+-]+$/.test(label)) return;
+      button.insertAdjacentHTML("afterbegin", buttonMark(label));
+    });
+  }
+
   mountSettings();
   applyLook();
-  paintCalcHistory();
-  paintSignatures();
   paintTileOrder();
+  bindTileDrag();
+  paintButtonMarks();
   if ($("inbox-pane")) $("inbox-pane").hidden = true;
   window.addEventListener("gizbit-ledger", () => {
     if (sessionPh) paintAccount();
     paintGovExtras();
   });
   $("open-prefs")?.addEventListener("click", () => {
+    const pane = $("prefs-pane");
+    if (pane) {
+      pane.scrollTop = 0;
+      document.documentElement.style.zoom = "";
+    }
+    $("more-prefs")?.remove();
     mountSettings();
-    paintSignatures();
+    applyLook();
+    paintButtonMarks();
   });
   $("term-prefs")?.addEventListener("change", () => {
     window.setTimeout(applyLook, 0);
   });
+  new MutationObserver(() => paintButtonMarks()).observe(document.body, { childList: true, subtree: true });
 })();

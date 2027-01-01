@@ -2061,3 +2061,204 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   color: #fff;
   font-size: 11px;
 }
+.pane-home {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(36px + env(safe-area-inset-bottom));
+}
+.home-settings { width: 100%; }
+.account-panel { gap: 2px; padding: 12px 14px; }
+.account-panel .bal-full,
+.account-panel .bal-extra,
+.account-panel #session-spend,
+.account-panel #balance-words { margin: 0; }
+.bal-extra, .home-duties, .quiet { margin: 2px 0; }
+.pane-prefs {
+  touch-action: pan-y;
+  overscroll-behavior: none;
+}
+.pane-prefs input,
+.pane-prefs textarea,
+.pane-prefs select { font-size: 16px; }
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 750;
+}
+.tick input {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  margin: 0;
+  accent-color: var(--navy);
+}
+#term-prefs, #more-prefs { display: grid; gap: 10px; }
+.size-slider, .idle-slider { margin: 0 0 8px; }
+.size-slider { grid-template-columns: 1fr 1fr 1fr; }
+.idle-slider { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.size-slider .type-knob, .idle-slider .type-knob { opacity: 1; }
+.size-slider[data-size="large"] .type-knob { transform: translateX(100%); }
+.size-slider[data-size="xlarge"] .type-knob { transform: translateX(200%); }
+.idle-slider .type-knob { width: calc((100% - 8px) / 4); }
+.idle-slider[data-idle="60"] .type-knob { transform: translateX(100%); }
+.idle-slider[data-idle="90"] .type-knob { transform: translateX(200%); }
+.idle-slider[data-idle="120"] .type-knob { transform: translateX(300%); }
+.size-slider button, .idle-slider button { font-size: 11px; padding: 0 1px; line-height: 1.1; }
+.pane-prefs .size-slider, .pane-prefs .idle-slider { width: 100%; }
+.size-slider[data-size="normal"] button[data-size="normal"],
+.size-slider[data-size="large"] button[data-size="large"],
+.size-slider[data-size="xlarge"] button[data-size="xlarge"],
+.idle-slider[data-idle="30"] button[data-idle="30"],
+.idle-slider[data-idle="60"] button[data-idle="60"],
+.idle-slider[data-idle="90"] button[data-idle="90"],
+.idle-slider[data-idle="120"] button[data-idle="120"] { color: #fff; }
+body.text-xlarge { font-size: 22px; }
+body.text-xlarge .btn, body.text-xlarge .app-tile { min-height: 56px; }
+.account-menu-btn, .account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-menu-btn .acct-photo, .account-menu-item .acct-photo { flex: none; }
+.acct-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#amount-step { display: grid; gap: 12px; }
+#other-field { margin-top: 4px; position: relative; z-index: 1; }
+.presets { margin-bottom: 4px; }
+.btn-mark { flex: none; margin-right: 8px; }
+.btn, .home-btn, .logout { display: inline-flex; align-items: center; justify-content: center; }
+#staff-help.is-blocked, #staff-help:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  filter: grayscale(1);
+}
+.history > .day-group { list-style: none; margin: 0; padding: 0; }
+.day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #2a6fdb;
+  font-size: 16px;
+  font-weight: 800;
+  padding: 14px 2px 6px;
+}
+.day-head svg { transition: transform 0.28s ease; }
+.day-group.is-shut .day-head svg { transform: rotate(-90deg); }
+.day-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.32s ease, opacity 0.24s ease;
+}
+.day-group.is-shut .day-fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.day-body {
+  display: grid;
+  gap: 8px;
+  overflow: hidden;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.board-place .who,
+.board-rest li span:first-child,
+.board-out li span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.board-place .acct-photo,
+.board-rest .acct-photo,
+.board-out .acct-photo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.pane-game {
+  background:
+    radial-gradient(circle at 20% 0%, rgba(212, 175, 55, 0.28), transparent 36%),
+    linear-gradient(180deg, #0d3b2e 0%, #08261e 48%, #061910 100%);
+  color: #f4efe2;
+}
+.pane-game .back, .pane-game h1, .pane-game h2 { color: #f6e7b2; }
+.game-hero, .game-cash {
+  margin: 0 var(--edge);
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(8, 28, 22, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+.game-kicker {
+  margin: 0;
+  color: #d4af37;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.game-lead { margin: 4px 0 0; color: #d7c89a; }
+.pane-game .game-stat {
+  background: rgba(255, 248, 230, 0.08);
+  border-color: rgba(212, 175, 55, 0.35);
+  color: #f4efe2;
+}
+.pane-game .game-stat p { color: #d7c89a; }
+.pane-game .game-stat strong { color: #fff6d8; }
+.pane-game .game-play-go, .pane-game #game-send { background: #d4af37; color: #1a1406; }
+.pane-game .field, .pane-game .agree { color: #f4efe2; }
+.pane-game input { background: #10281f; color: #fff; border-color: #3d6b58; }
+.pane-gov.gov-app {
+  background:
+    linear-gradient(180deg, #16375c 0%, #10263f 42%, #0c1b2d 100%);
+  color: #f4f7fb;
+}
+.gov-hero {
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+.gov-kicker {
+  margin: 0;
+  color: #d4af37;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.gov-lead { margin: 4px 0 0; color: #d5e4f2; }
+.gov-paid-card {
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.pane-gov .tax-card, .pane-gov .asset-card, #gov-orders-panel p {
+  background: rgba(8, 20, 34, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.pane-gov .gov-tabs { background: #0c1b2d; }
+.pane-gov .gov-tabs button { background: #16375c; color: #d5e4f2; }
+.pane-gov .gov-tabs button.is-on { background: #d4af37; color: #1a1406; }

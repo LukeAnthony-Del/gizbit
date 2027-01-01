@@ -469,7 +469,6 @@
     });
   }
 
-  mountPhoto();
   showCounter();
 })();
 

@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "2.76.000";
+const VERSION = "3.76.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -540,6 +540,10 @@ function matchingAny(hashes) {
   return (ledger?.accounts || []).filter((account) => set.has(account.ph));
 }
 
+function matchingLogin(hashes) {
+  return matchingAny(hashes).filter((account) => !isClosedAccount(account));
+}
+
 function signedMoney(value) {
   const raw = String(value ?? "").replace(/[,\s]/g, "");
   if (!/^-?\d+$/.test(raw)) return null;
@@ -744,7 +748,7 @@ function setLink(on) {
 
 function buzz(ms) {
   try {
-    const prefs = JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
+    const prefs = typeof window.terminalAccountPrefs === "function" ? window.terminalAccountPrefs() : JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
     if (prefs && prefs.vibration === false) return;
   } catch {
     /* A missing setting still allows the usual buzz. */
@@ -1721,8 +1725,16 @@ function bindAccountMenu(select) {
     const selectedAccount = (select.id === "account-pick" || select.id === "send-account") && selected?.value
       ? accountById(selected.value)
       : null;
-    if (selectedAccount) paintPersonName(button, selectedAccount, selected.textContent);
-    else button.textContent = selected ? selected.textContent : "Choose an account";
+    if (selectedAccount) {
+      paintPersonName(button, selectedAccount, selected.textContent);
+      const label = document.createElement("span");
+      label.className = "acct-label";
+      label.textContent = selected.textContent;
+      const photo = button.querySelector(".acct-photo");
+      button.replaceChildren();
+      if (photo) button.append(photo);
+      button.append(label);
+    } else button.textContent = selected ? selected.textContent : "Choose an account";
     list.replaceChildren();
     [...select.options].forEach((option) => {
       const item = document.createElement("button");
@@ -1740,6 +1752,13 @@ function bindAccountMenu(select) {
         item.append(plus, label);
       } else if ((select.id === "account-pick" || select.id === "send-account") && option.value) {
         paintPersonName(item, accountById(option.value), option.textContent);
+        const label = document.createElement("span");
+        label.className = "acct-label";
+        label.textContent = option.textContent;
+        const photo = item.querySelector(".acct-photo");
+        item.replaceChildren();
+        if (photo) item.append(photo);
+        item.append(label);
       } else item.textContent = option.textContent;
       let dragged = false;
       item.addEventListener("click", () => {
@@ -1982,6 +2001,7 @@ function renderPresets() {
       $("move-msg").textContent = "";
       renderPresets();
       revealSteps();
+      $("terms-step")?.scrollIntoView({ block: "nearest" });
     });
     box.append(button);
   });
@@ -2127,7 +2147,7 @@ function formatDate(ts) {
 }
 
 function formatClock(ts) {
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(ts);
+  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }).format(ts);
 }
 
 const SIGNS = "gizbit-terminal-signs";
@@ -2476,9 +2496,10 @@ function bumpIdle() {
   }
   let idleMs = 120000;
   try {
-    const prefs = JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
+    const prefs = typeof window.terminalAccountPrefs === "function" ? window.terminalAccountPrefs() : JSON.parse(localStorage.getItem("gizbit-terminal-prefs") || "{}");
     const seconds = Math.round(Number(prefs.idleSec));
-    if (Number.isFinite(seconds)) idleMs = Math.max(30, Math.min(180, seconds)) * 1000;
+    if ([30, 60, 90, 120].includes(seconds)) idleMs = seconds * 1000;
+    else if (Number.isFinite(seconds)) idleMs = Math.max(30, Math.min(120, seconds)) * 1000;
   } catch { /* The usual two minute timer still runs. */ }
   idleUntil = Date.now() + idleMs;
 }
@@ -2509,7 +2530,15 @@ document.addEventListener("pointerdown", () => {
 });
 document.addEventListener("keydown", bumpIdle);
 
+function closeAccountMenus() {
+  document.querySelectorAll(".account-menu-list").forEach((node) => {
+    node.hidden = true;
+  });
+  document.querySelectorAll(".account-menu-btn").forEach((node) => node.setAttribute("aria-expanded", "false"));
+}
+
 function showHome() {
+  closeAccountMenus();
   const stage = $("stage");
   stage.classList.remove("is-side");
   stage.scrollLeft = 0;
@@ -2525,6 +2554,7 @@ function showHome() {
 }
 
 function showSide(name) {
+  closeAccountMenus();
   const stage = $("stage");
   ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note", "inbox"].forEach((paneName) => {
     const pane = $(`${paneName}-pane`);
@@ -2577,6 +2607,10 @@ function revealSteps() {
   if (note) {
     note.hidden = true;
     note.textContent = "";
+  }
+  if (chosenAmount && !amountAllowed(chosenAmount)) {
+    const snapped = snapTyped(chosenAmount);
+    if (amountAllowed(snapped)) chosenAmount = snapped;
   }
   const valid = Boolean(chosenOp && amountAllowed(chosenAmount));
   $("terms-step").hidden = !valid;
@@ -2967,7 +3001,11 @@ async function login(password) {
         if (sessionPh) renderBank();
       });
     }
-    const account = matchingAny(hashes)[0];
+    if (!matchingLogin(hashes).length) {
+      message.textContent = "This account cannot log in on Terminal.";
+      return;
+    }
+    const account = matchingLogin(hashes)[0];
     if (account && accountIsLocked(account.id)) {
       message.textContent = "This account is locked.";
       return;

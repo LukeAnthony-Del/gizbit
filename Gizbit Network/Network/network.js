@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.08.001";
+const VERSION = "3.09.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -739,6 +739,7 @@ function defaultSettings() {
     skipInterest: [],
     boardSkip: [],
     skipAttend: [],
+    staffHelpOff: [],
     dealerIds: [],
     defaultDealerId: "",
     lockedAccounts: [],
@@ -806,6 +807,7 @@ function normalizeSettings(value) {
       : [],
     boardSkip: cleanIdList(value?.boardSkip, 40),
     skipAttend: cleanIdList(value?.skipAttend, 40),
+    staffHelpOff: cleanIdList(value?.staffHelpOff, 40),
     dealerIds: cleanIdList(value?.dealerIds, 40),
     defaultDealerId: typeof value?.defaultDealerId === "string" && /^[\w-]{8,}$/.test(value.defaultDealerId) ? value.defaultDealerId : "",
     lockedAccounts: cleanIdList(value?.lockedAccounts, 40),
@@ -3603,6 +3605,7 @@ function catchInterest() {
 let sessionWarnFor = "";
 
 function showBareNote(tag, title, body) {
+  playSuccess();
   if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
   navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, {
     body,
@@ -11421,7 +11424,7 @@ function markReviewed() {
 }
 
 const LOW_WARNED = "gizbit-low-warned";
-const APP_SOUNDS = ["success-sound", "cash-in-sound", "tax-stamp-sound", "vault-lock-sound", "session-bell-sound", "low-balance-sound"];
+const APP_SOUNDS = ["success-sound", "ringtone", "cash-in-sound", "tax-stamp-sound", "vault-lock-sound", "session-bell-sound", "low-balance-sound"];
 let soundsUnlocked = false;
 let lowWatchReady = false;
 let lowWarned = loadLowWarned();
@@ -12857,7 +12860,9 @@ function noteStillOpen(id) {
 }
 
 function showSystemNote(id, title, body) {
-  if (!id || !("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
+  if (!id) return;
+  playSuccess();
+  if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
   navigator.serviceWorker.ready.then((reg) => {
     if (!noteStillOpen(id)) return null;
     return reg.showNotification(title, {
@@ -13296,8 +13301,15 @@ function fillMarkRows(fromSaved) {
   const attend = new Set(fromSaved || !box.childElementCount
     ? (state.settings.skipAttend || [])
     : [...box.querySelectorAll("[data-attend]:checked")].map((input) => input.value));
+  const helpOff = new Set(fromSaved || !box.childElementCount
+    ? (state.settings.staffHelpOff || [])
+    : [...box.querySelectorAll("[data-help-off]:checked")].map((input) => input.value));
   const ranked = state.accounts.slice().sort((a, b) => a.name.localeCompare(b.name));
   box.replaceChildren();
+  const head = document.createElement("div");
+  head.className = "mark-head";
+  head.innerHTML = "<span>Account</span><span>Exclude</span><span>No staff help</span>";
+  box.append(head);
   ranked.forEach((account) => {
     if (isClosedAccount(account)) return;
     const row = document.createElement("div");
@@ -13310,8 +13322,16 @@ function fillMarkRows(fromSaved) {
     attendBox.dataset.attend = "1";
     attendBox.value = account.id;
     attendBox.checked = attend.has(account.id);
+    attendBox.setAttribute("aria-label", `Exclude ${account.name} from sessions`);
     attendBox.addEventListener("change", commitSettings);
-    row.append(name, attendBox);
+    const helpBox = document.createElement("input");
+    helpBox.type = "checkbox";
+    helpBox.dataset.helpOff = "1";
+    helpBox.value = account.id;
+    helpBox.checked = helpOff.has(account.id);
+    helpBox.setAttribute("aria-label", `Turn off staff help for ${account.name}`);
+    helpBox.addEventListener("change", commitSettings);
+    row.append(name, attendBox, helpBox);
     box.append(row);
   });
 }
@@ -13496,6 +13516,7 @@ function commitSettings() {
   }
   if ($("mark-rows") && $("mark-rows").childElementCount) {
     next.skipAttend = [...document.querySelectorAll("[data-attend]:checked")].map((input) => input.value);
+    next.staffHelpOff = [...document.querySelectorAll("[data-help-off]:checked")].map((input) => input.value);
   }
   next.boardSkip = state.accounts.filter((account) => isClosedAccount(account)).map((account) => account.id);
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
@@ -14024,6 +14045,7 @@ $("incoming").addEventListener("click", () => {
   const dest = $("incoming").dataset.goto || "";
   $("incoming").classList.remove("is-down");
   $("incoming").dataset.goto = "";
+  if (typeof stopRingtone === "function") stopRingtone();
   if (dest === "gaming") {
     showTab("resort");
     renderResort();

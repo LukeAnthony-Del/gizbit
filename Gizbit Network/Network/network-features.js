@@ -968,6 +968,10 @@
     logActivity(`${name} asked staff for help.`);
     showIncoming(`${name} asked staff for help.`, "balances");
     toast(`${name} asked staff for help`);
+    if (typeof playRingtone === "function") {
+      playRingtone();
+      window.setTimeout(() => { if (typeof stopRingtone === "function") stopRingtone(); }, 12000);
+    }
     publish("Help received", { v: 1, kind: "help-ack", id: body.id, ts: Date.now() }).catch(() => {});
   }
 

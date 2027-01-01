@@ -3078,7 +3078,7 @@ body.print-statement .exchange-print-sign {
 .tax-table th, .tax-table td { border-bottom: 1px solid var(--line); padding: 8px 0; text-align: left; vertical-align: middle; }
 .tax-table th { font-size: 14px; padding-right: 10px; }
 .tax-table input { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-.mark-head, .mark-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 78px; gap: 6px; align-items: center; }
+.mark-head, .mark-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 92px; gap: 6px; align-items: center; }
 .mark-head { font-size: 11px; font-weight: 800; color: var(--muted); line-height: 1.15; }
 .mark-head span:not(:first-child), .mark-row input { justify-self: center; text-align: center; }
 .mark-row { padding: 8px 0; border-bottom: 1px solid var(--line); }

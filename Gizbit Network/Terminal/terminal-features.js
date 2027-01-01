@@ -8,7 +8,7 @@
   const MAX_TRIES = 5;
   let idleWarned = false;
 
-  function prefs() {
+  function readStore() {
     try {
       const data = JSON.parse(localStorage.getItem(PREFS) || "{}");
       return data && typeof data === "object" ? data : {};
@@ -17,8 +17,27 @@
     }
   }
 
+  function accountIdNow() {
+    const account = typeof currentAccount === "function" ? currentAccount() : null;
+    return account?.id || "";
+  }
+
+  function prefs() {
+    const store = readStore();
+    const id = accountIdNow();
+    if (id && store.byAccount && store.byAccount[id] && typeof store.byAccount[id] === "object") return store.byAccount[id];
+    if (store.byAccount) return {};
+    const flat = { ...store };
+    delete flat.byAccount;
+    return flat;
+  }
+
   function savePrefs(next) {
-    localStorage.setItem(PREFS, JSON.stringify(next));
+    const store = readStore();
+    const id = accountIdNow();
+    const byAccount = store.byAccount && typeof store.byAccount === "object" ? { ...store.byAccount } : {};
+    if (id) byAccount[id] = { ...prefs(), ...next };
+    localStorage.setItem(PREFS, JSON.stringify({ byAccount }));
     paintPrefs();
   }
 
@@ -27,12 +46,17 @@
     return data[name] == null ? fallback : data[name];
   }
 
+  window.terminalAccountPrefs = prefs;
+  window.terminalSaveAccountPrefs = savePrefs;
+
   const baseNormalize = normalizeSettings;
   normalizeSettings = function (value) {
     const next = baseNormalize(value);
     next.frozenAccounts = cleanIdList(value?.frozenAccounts, 40);
     next.lateTaxPenalty = moneyText(value?.lateTaxPenalty, false) || "0";
-    next.hideEuro = value?.hideEuro === true;
+    next.staffHelpOff = Array.isArray(value?.staffHelpOff)
+      ? [...new Set(value.staffHelpOff.filter((id) => typeof id === "string" && /^[\w-]{8,}$/.test(id)))].slice(0, 40)
+      : [];
     return next;
   };
 
@@ -133,9 +157,9 @@
   const baseClock = formatClock;
   formatClock = function (ts) {
     return new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
-      hour12: pref("clock24", false) !== true,
+      hour12: false,
     }).format(ts);
   };
 
@@ -188,6 +212,10 @@
     }
     const hashes = await passwordHashes(password);
     const matched = matchingAny(hashes).length > 0;
+    if (matched && typeof matchingLogin === "function" && !matchingLogin(hashes).length) {
+      message.textContent = "This account cannot log in on Terminal.";
+      return;
+    }
     if (password.trim() && (ledger?.accounts || []).length && !matched) {
       const state = noteFail();
       if (state.until) message.textContent = "Too many tries. Wait 30 seconds.";
@@ -201,21 +229,18 @@
   const basePaint = paintAccount;
   paintAccount = function () {
     basePaint();
+    paintPrefs();
     const account = currentAccount();
     const wordsNode = ensure("balance-words", $("balance-full"));
-    const euroNode = ensure("balance-euro", wordsNode);
+    const euroNode = $("balance-euro");
+    if (euroNode) euroNode.remove();
     if (!account) {
       if (wordsNode) wordsNode.textContent = "";
-      if (euroNode) euroNode.textContent = "";
       return;
     }
     if (wordsNode) wordsNode.textContent = words(account.bal);
-    if (euroNode) {
-      const hide = pref("hideEuro", false) === true;
-      euroNode.hidden = hide;
-      euroNode.textContent = hide ? "" : `€${euroOf(account.bal)}`;
-    }
     paintHomeExtras();
+    paintStaffHelp();
   };
 
   function ensure(id, after) {
@@ -229,29 +254,7 @@
   }
 
   function paintHomeExtras() {
-    const account = currentAccount();
-    const box = ensureHomeBox();
-    if (!box || !account) return;
-    const unpaidTax = (ledger?.taxesDue || []).filter((item) => item.accountId === account.id)
-      .reduce((sum, item) => sum + BigInt(item.invoice || "0"), 0n);
-    const orders = (ledger?.orders || []).filter((item) => item.accountId === account.id);
-    const unpaidFine = orders.reduce((sum, item) => {
-      const fine = BigInt(item.fine || "0");
-      const paid = BigInt(item.paidFine || "0");
-      return sum + (fine > paid ? fine - paid : 0n);
-    }, 0n);
-    const jail = orders.reduce((sum, item) => sum + Math.max(0, (Number(item.minutes) || 0) - (Number(item.servedMinutes) || 0)), 0);
-    box.replaceChildren();
-    const rows = [
-      ["Unpaid tax", `${formatAmount(unpaidTax.toString())} ₲`],
-      ["Unpaid fines", `${formatAmount(unpaidFine.toString())} ₲`],
-      ["Jail time left", jail ? `${jail} minute${jail === 1 ? "" : "s"}` : "None"],
-    ];
-    rows.forEach(([label, value]) => {
-      const line = document.createElement("p");
-      line.textContent = `${label}: ${value}`;
-      box.append(line);
-    });
+    $("home-duties")?.remove();
     const wait = $("exchange-wait");
     if (wait && pendingExchangeId) {
       wait.hidden = false;
@@ -260,14 +263,18 @@
     }
   }
 
-  function ensureHomeBox() {
-    let box = $("home-duties");
-    if (box) return box;
-    box = document.createElement("div");
-    box.id = "home-duties";
-    box.className = "home-duties";
-    $("low-balance-warn")?.before(box);
-    return box;
+  function staffHelpBlocked() {
+    const account = currentAccount();
+    return Boolean(account && (activeSettings().staffHelpOff || []).includes(account.id));
+  }
+
+  function paintStaffHelp() {
+    const help = $("staff-help");
+    if (!help) return;
+    const blocked = staffHelpBlocked();
+    help.disabled = blocked;
+    help.classList.toggle("is-blocked", blocked);
+    help.setAttribute("aria-disabled", blocked ? "true" : "false");
   }
 
   function showCourtNotice() {
@@ -295,77 +302,44 @@
     baseHistory();
     const list = $("history");
     if (!list) return;
-    let lastDay = "";
-    [...list.children].forEach((row) => {
+    const rows = [...list.children];
+    const groups = [];
+    rows.forEach((row) => {
       const time = row.querySelector("time");
-      if (!time) return;
-      const stamp = Date.parse(time.dateTime) || Date.now();
+      const stamp = time ? (Date.parse(time.dateTime) || Date.now()) : Date.now();
+      if (time) time.textContent = formatClock(stamp);
       const day = formatDate(stamp);
-      time.textContent = formatClock(stamp);
-      row.dataset.day = day;
-      if (day !== lastDay) {
-        const head = document.createElement("li");
-        head.className = "history-day";
-        const toggle = document.createElement("button");
-        toggle.type = "button";
-        toggle.className = "history-day-btn";
-        toggle.textContent = day;
-        toggle.addEventListener("click", () => {
-          const shut = head.classList.toggle("is-shut");
-          let next = head.nextElementSibling;
-          while (next && !next.classList.contains("history-day")) {
-            next.hidden = shut;
-            next = next.nextElementSibling;
-          }
-        });
-        head.append(toggle);
-        row.before(head);
-        lastDay = day;
-      }
+      const last = groups[groups.length - 1];
+      if (!last || last.day !== day) groups.push({ day, rows: [row] });
+      else last.rows.push(row);
+    });
+    list.replaceChildren();
+    groups.forEach((group) => {
+      const block = document.createElement("li");
+      block.className = "day-group";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "day-head";
+      const label = document.createElement("span");
+      label.textContent = group.day;
+      toggle.append(label);
+      toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+      const fold = document.createElement("div");
+      fold.className = "day-fold";
+      const body = document.createElement("ul");
+      body.className = "day-body history";
+      group.rows.forEach((row) => body.append(row));
+      fold.append(body);
+      toggle.addEventListener("click", () => block.classList.toggle("is-shut"));
+      block.append(toggle, fold);
+      list.append(block);
     });
   };
 
   const baseSendAccounts = renderSendAccounts;
   renderSendAccounts = function () {
     baseSendAccounts();
-    const select = $("send-account");
-    if (!select) return;
-    let recent = [];
-    try { recent = JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch { recent = []; }
-    let box = $("recent-sends");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "recent-sends";
-      box.className = "recent-sends";
-      select.closest(".field")?.after(box);
-    }
-    box.replaceChildren();
-    recent.slice(0, 5).forEach((id) => {
-      const account = (ledger?.accounts || []).find((item) => item.id === id);
-      if (!account) return;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn ghost slim";
-      button.textContent = account.name;
-      button.addEventListener("click", () => {
-        sendAccountId = account.id;
-        select.value = account.id;
-        refreshAccountMenu(select);
-        revealSend();
-      });
-      box.append(button);
-    });
-  };
-
-  const baseSend = sendGizbits;
-  sendGizbits = async function () {
-    const to = sendAccountId;
-    await baseSend();
-    if (!to) return;
-    let recent = [];
-    try { recent = JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch { recent = []; }
-    recent = [to, ...recent.filter((id) => id !== to)].slice(0, 5);
-    localStorage.setItem(RECENT, JSON.stringify(recent));
+    $("recent-sends")?.remove();
   };
 
   const baseExchange = exchange;
@@ -534,10 +508,12 @@
 
   function paintPrefs() {
     const data = prefs();
-    document.body.classList.toggle("text-large", data.text === "large" || data.large === true);
+    const size = data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.text === "large" || data.large === true ? "large" : "normal";
+    document.body.classList.toggle("text-large", size === "large");
+    document.body.classList.toggle("text-xlarge", size === "xlarge");
     document.body.classList.toggle("high-contrast", data.contrast === true);
     document.body.classList.toggle("reduce-motion", data.motion === true);
-    document.documentElement.style.setProperty("--text-scale", data.text === "large" || data.large ? "1.18" : "1");
+    document.documentElement.style.setProperty("--text-scale", size === "xlarge" ? "1.55" : size === "large" ? "1.22" : "1");
   }
 
   function hushFields() {
@@ -575,41 +551,12 @@
     document.addEventListener("input", groupAmountFields);
     paintPrefs();
     paintLoginName();
-
-    const offline = $("offline-banner");
-    if (offline && !$("offline-retry")) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.id = "offline-retry";
-      retry.className = "btn slim";
-      retry.textContent = "Retry";
-      retry.addEventListener("click", () => {
-        catchUp().catch(() => {});
-        publishPing(true).catch(() => {});
-      });
-      offline.after(retry);
-      const syncRetry = () => {
-        retry.hidden = offline.hidden;
-      };
-      const baseLink = setLink;
-      setLink = function (on) {
-        baseLink(on);
-        syncRetry();
-        const code = $("error-code");
-        if (code) {
-          code.hidden = on;
-          code.textContent = on ? "" : "Error N-OFF";
-        }
-      };
-      syncRetry();
-    }
-
-    if (!$("error-code")) {
-      const code = document.createElement("p");
-      code.id = "error-code";
-      code.className = "quiet";
-      code.hidden = true;
-      $("offline-banner")?.after(code);
+    const zoomPane = $("prefs-pane");
+    if (zoomPane) {
+      zoomPane.addEventListener("gesturestart", (event) => event.preventDefault());
+      zoomPane.addEventListener("touchmove", (event) => {
+        if (event.touches.length > 1) event.preventDefault();
+      }, { passive: false });
     }
 
     if (!$("staff-help")) {
@@ -620,7 +567,7 @@
       help.textContent = "Staff help";
       help.addEventListener("click", async () => {
         const account = currentAccount();
-        if (!account) return;
+        if (!account || staffHelpBlocked()) return;
         try {
           await publish("Staff help", { v: 1, kind: "help", id: uid(), accountId: account.id, ph: sessionPh, ts: Date.now() });
           toast("Network has been told.");
@@ -629,6 +576,7 @@
         }
       });
       $("open-activity")?.parentElement?.append(help);
+      paintStaffHelp();
     }
 
     const board = $("board-pane");
@@ -702,49 +650,28 @@
       const box = document.createElement("div");
       box.id = "term-prefs";
       box.innerHTML = `
-        <label class="field"><span><input id="pref-large" type="checkbox" /> Large text</span></label>
-        <label class="field"><span><input id="pref-contrast" type="checkbox" /> High contrast</span></label>
-        <label class="field"><span><input id="pref-sound" type="checkbox" /> Sound</span></label>
-        <label class="field"><span><input id="pref-vibration" type="checkbox" /> Vibration</span></label>
-        <label class="field"><span><input id="pref-motion" type="checkbox" /> Reduce motion</span></label>
-        <label class="field"><span><input id="pref-clock" type="checkbox" /> 24-hour clock</span></label>
-        <label class="field"><span><input id="pref-euro" type="checkbox" /> Hide euro value</span></label>`;
+        <label class="tick"><input id="pref-contrast" type="checkbox" /><span>High contrast</span></label>
+        <label class="tick"><input id="pref-sound" type="checkbox" /><span>Sound</span></label>
+        <label class="tick"><input id="pref-vibration" type="checkbox" /><span>Vibration</span></label>
+        <label class="tick"><input id="pref-motion" type="checkbox" /><span>Reduce motion</span></label>`;
       prefsPane.append(box);
       const data = prefs();
-      $("pref-large").checked = data.large === true;
       $("pref-contrast").checked = data.contrast === true;
       $("pref-sound").checked = data.sound !== false;
       $("pref-vibration").checked = data.vibration !== false;
       $("pref-motion").checked = data.motion === true;
-      $("pref-clock").checked = data.clock24 === true;
-      $("pref-euro").checked = data.hideEuro === true;
       box.addEventListener("change", () => {
         savePrefs({
-          large: $("pref-large").checked,
           contrast: $("pref-contrast").checked,
           sound: $("pref-sound").checked,
           vibration: $("pref-vibration").checked,
           motion: $("pref-motion").checked,
-          clock24: $("pref-clock").checked,
-          hideEuro: $("pref-euro").checked,
         });
         if (sessionPh) paintAccount();
       });
     }
 
     const kiosk = $("settings");
-    if (kiosk && !$("kiosk-name")) {
-      const label = document.createElement("label");
-      label.className = "field";
-      label.innerHTML = `<span>Terminal name</span><input id="kiosk-name" maxlength="40" autocomplete="off" />`;
-      $("sync-phones")?.before(label);
-      const input = label.querySelector("input");
-      input.value = localStorage.getItem("gizbit-terminal-name") || "";
-      input.addEventListener("change", () => {
-        localStorage.setItem("gizbit-terminal-name", input.value.trim().slice(0, 40));
-        paintLoginName();
-      });
-    }
     if (kiosk && !$("kiosk-sync-time")) {
       const line = document.createElement("p");
       line.id = "kiosk-sync-time";
@@ -770,7 +697,7 @@
           catchUp().then(() => {
             renderHistory();
             toast("Activity refreshed");
-          }).catch(() => toast("Network cannot be reached. Error N-OFF"));
+          }).catch(() => toast("Could not refresh activity"));
         }
       });
     }
@@ -786,4 +713,12 @@
 
   mount();
   paintCancel();
+  $("open-prefs")?.addEventListener("click", () => {
+    const data = prefs();
+    if ($("pref-contrast")) $("pref-contrast").checked = data.contrast === true;
+    if ($("pref-sound")) $("pref-sound").checked = data.sound !== false;
+    if ($("pref-vibration")) $("pref-vibration").checked = data.vibration !== false;
+    if ($("pref-motion")) $("pref-motion").checked = data.motion === true;
+    paintPrefs();
+  });
 })();
