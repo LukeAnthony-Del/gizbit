@@ -888,16 +888,19 @@
     const auto = isAutomatedExchange(item) || item.op === "interest" || String(item.memo || "").includes("tax") || String(item.memo || "").includes("Casino");
     body.innerHTML = `
       <table class="facts-table">
-        <tr><th>Receipt</th><td>${item.receipt || "—"}</td></tr>
-        <tr><th>When</th><td>${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}</td></tr>
-        <tr><th>From</th><td>${item.name || ""}</td></tr>
-        <tr><th>To</th><td>${item.toName || "—"}</td></tr>
-        <tr><th>Amount</th><td>${formatAmount(item.applied || item.amount)} ₲</td></tr>
-        <tr><th>Note</th><td>${exchangeMemo(item)}</td></tr>
-        <tr><th>Status</th><td>${item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : item.status}</td></tr>
+        <tr><th>Exchange No.:</th><td>${item.receipt || "—"}</td></tr>
+        <tr><th>Exchange date:</th><td>${sessionDateLong(item.ts)}</td></tr>
+        <tr><th>Exchange time:</th><td>${sessionClockTime(item.ts)}</td></tr>
+        <tr><th>From:</th><td>${item.name || ""}</td></tr>
+        <tr><th>To:</th><td>${item.toName || "—"}</td></tr>
+        <tr><th>Amount:</th><td>${formatAmount(item.applied || item.amount)} ₲</td></tr>
+        <tr><th>Note:</th><td>${exchangeMemo(item)}</td></tr>
+        <tr><th>Status:</th><td>${item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : item.status}</td></tr>
       </table>
-      <button type="button" class="btn" id="receipt-share">Share receipt</button>
-      <button type="button" class="btn ghost" id="receipt-copy">Copy amount</button>
+      <div class="receipt-actions">
+        <button type="button" class="btn receipt-icon-btn" id="receipt-share" aria-label="Share receipt"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn ghost receipt-icon-btn" id="receipt-copy" aria-label="Copy amount"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+      </div>
       ${!auto && !item.refunded && item.status !== "denied" ? `<button type="button" class="btn" id="receipt-refund">Refund</button>` : ""}`;
     $("receipt-share").addEventListener("click", () => shareReceipt(item));
     $("receipt-copy").addEventListener("click", () => {
@@ -937,23 +940,59 @@
   async function shareReceipt(item) {
     const canvas = document.createElement("canvas");
     canvas.width = 720;
-    canvas.height = 420;
+    canvas.height = 980;
     const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#f4f1ea";
+    ctx.fillRect(0, 0, 720, 980);
     ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, 720, 420);
+    ctx.fillRect(36, 28, 648, 924);
+    ctx.strokeStyle = "#d7d0c4";
+    ctx.strokeRect(36.5, 28.5, 647, 923);
     ctx.fillStyle = "#1f4d76";
-    ctx.font = "28px sans-serif";
-    ctx.fillText("Gizbit receipt", 32, 56);
-    ctx.fillStyle = "#16324a";
-    ctx.font = "22px sans-serif";
-    const lines = [
-      `Receipt ${item.receipt || ""}`,
-      `${sessionDateLong(item.ts)} ${sessionClockTime(item.ts)}`,
-      `${item.name || ""}${item.toName ? " to " + item.toName : ""}`,
-      `${formatAmount(item.applied || item.amount)} gizbits`,
-      exchangeMemo(item),
+    ctx.fillRect(36, 28, 648, 118);
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 34px sans-serif";
+    ctx.fillText("GIZBIT", 64, 82);
+    ctx.font = "600 18px sans-serif";
+    ctx.fillText("Exchange receipt", 64, 116);
+    ctx.fillStyle = "#173a5a";
+    const status = item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : String(item.status || "");
+    const rows = [
+      ["Exchange No.", item.receipt || "—"],
+      ["Exchange date", sessionDateLong(item.ts)],
+      ["Exchange time", sessionClockTime(item.ts)],
+      ["From", item.name || "—"],
+      ["To", item.toName || "—"],
+      ["Note", exchangeMemo(item) || "—"],
+      ["Status", status || "—"],
     ];
-    lines.forEach((line, index) => ctx.fillText(line, 32, 120 + index * 42));
+    let y = 190;
+    rows.forEach(([label, value]) => {
+      ctx.fillStyle = "#5d7386";
+      ctx.font = "600 16px sans-serif";
+      ctx.fillText(label, 64, y);
+      ctx.fillStyle = "#173a5a";
+      ctx.font = "700 20px sans-serif";
+      const text = String(value);
+      ctx.fillText(text.length > 34 ? `${text.slice(0, 33)}…` : text, 280, y);
+      y += 28;
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.beginPath();
+      ctx.moveTo(64, y);
+      ctx.lineTo(656, y);
+      ctx.stroke();
+      y += 36;
+    });
+    ctx.fillStyle = "#1f4d76";
+    ctx.fillRect(64, y + 8, 592, 92);
+    ctx.fillStyle = "#fff";
+    ctx.font = "600 16px sans-serif";
+    ctx.fillText("Amount", 84, y + 42);
+    ctx.font = "700 32px sans-serif";
+    ctx.fillText(`${formatAmount(item.applied || item.amount)} ₲`, 84, y + 80);
+    ctx.fillStyle = "#5d7386";
+    ctx.font = "600 14px sans-serif";
+    ctx.fillText("Thank you for using Gizbit.", 64, 910);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) return;
     const file = new File([blob], `receipt-${item.receipt || "gizbit"}.png`, { type: "image/png" });

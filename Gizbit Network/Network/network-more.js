@@ -3,14 +3,37 @@
   const BACK_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
   function chipSettings(value) {
-    const a = moneyText(value?.chipAValue, false) || "1000000000";
-    const b = moneyText(value?.chipBValue, false) || "5000000000";
+    const fallback = [
+      { id: "a", name: String(value?.chipAName || "White").trim().slice(0, 20) || "White", value: moneyText(value?.chipAValue, false) || "1000000000" },
+      { id: "b", name: String(value?.chipBName || "Red").trim().slice(0, 20) || "Red", value: moneyText(value?.chipBValue, false) || "5000000000" },
+    ];
+    const source = Array.isArray(value?.chips) && value.chips.length ? value.chips : fallback;
+    const chips = source.map((chip, index) => {
+      const amount = moneyText(chip?.value, false) || "1000000000";
+      return {
+        id: String(chip?.id || `chip-${index + 1}`).slice(0, 24),
+        name: String(chip?.name || `Chip ${index + 1}`).trim().slice(0, 20) || `Chip ${index + 1}`,
+        value: amount === "0" ? "1000000000" : amount,
+      };
+    }).slice(0, 12);
     return {
-      chipAName: String(value?.chipAName || "White").trim().slice(0, 20) || "White",
-      chipAValue: a === "0" ? "1000000000" : a,
-      chipBName: String(value?.chipBName || "Red").trim().slice(0, 20) || "Red",
-      chipBValue: b === "0" ? "5000000000" : b,
+      chips,
+      chipAName: chips[0]?.name || "White",
+      chipAValue: chips[0]?.value || "1000000000",
+      chipBName: chips[1]?.name || "Red",
+      chipBValue: chips[1]?.value || "5000000000",
     };
+  }
+
+  function chipChoices() {
+    return (state.settings.chips || []).map((chip) => ({
+      value: chip.id,
+      label: `${chip.name} · ${formatAmount(chip.value)} ₲`,
+    }));
+  }
+
+  function chipById(id) {
+    return (state.settings.chips || []).find((chip) => chip.id === id) || state.settings.chips?.[0] || { id: "a", name: "White", value: "1000000000" };
   }
 
   const baseNormalize = normalizeSettings;
@@ -72,23 +95,17 @@
     });
   }
 
-  function fileCasinoDayTax() {
+  function fileCasinoDayTax(day, quiet) {
     const casino = state.accounts.find((item) => item.id === state.settings.gamingAccountId);
     if (!casino) {
-      toast("Choose the gaming account in Settings.");
+      if (!quiet) toast("Choose the gaming account in Settings.");
       return;
     }
-    const day = isoDay(Date.now());
     const id = `casino-day-${day}-casino-tax`;
-    if (taxes.some((item) => item.id === id)) {
-      openTaxSheet(id);
-      return;
-    }
-    const rows = plays.filter((play) => play.status === "out" && isoDay(play.ts || Date.now()) === day);
-    if (!rows.length) {
-      toast("No cash outs today to file.");
-      return;
-    }
+    if (taxes.some((item) => item.id === id)) return;
+    const played = plays.filter((play) => isoDay(play.ts || Date.now()) === day);
+    if (!played.length) return;
+    const rows = played.filter((play) => play.status === "out");
     const revenue = rows.reduce((sum, play) => sum + floorBillion(play.amount || "0"), 0n);
     const expenses = rows.map((play) => ({
       name: `Cash out ${play.name || ""}`.trim().slice(0, 40),
@@ -136,9 +153,27 @@
       renderGovernment();
       return;
     }
-    logActivity(`${casinoAccountName()} filed today's tax return for ${formatAmount(totals.invoice)} ₲.`);
-    toast("Today's casino return is filed.");
+    logActivity(`${casinoAccountName()} filed the casino tax return for ${day} for ${formatAmount(totals.invoice)} ₲.`);
+    if (!quiet) toast("The casino return for that day is filed.");
     render();
+  }
+
+  function fileMissedCasinoDays() {
+    const days = new Set();
+    plays.forEach((play) => {
+      const day = isoDay(play.ts || Date.now());
+      if (day && day < isoDay(Date.now())) days.add(day);
+    });
+    [...days].sort().forEach((day) => fileCasinoDayTax(day, true));
+  }
+
+  function scheduleMidnightTax() {
+    const next = new Date();
+    next.setHours(24, 0, 5, 0);
+    window.setTimeout(() => {
+      fileMissedCasinoDays();
+      scheduleMidnightTax();
+    }, Math.max(1000, next.getTime() - Date.now()));
   }
 
   function paintForecast() {
@@ -189,30 +224,114 @@
   }
 
   function paintChipCalc() {
-    const body = $("chip-calc-body");
-    if (!body) return;
-    const picked = $("chip-denom")?.dataset.value || "a";
-    const amount = moneyText($("chip-amount")?.value || "", false);
     const result = $("chip-result");
     if (!result) return;
-    if (!amount) {
-      result.textContent = "Enter an amount.";
+    const pane = $("chip-calc-slider")?.dataset.pane || "amount";
+    if (pane === "chips") {
+      let total = 0n;
+      let any = false;
+      $("chip-cash-rows")?.querySelectorAll(".chip-row").forEach((row) => {
+        const chip = chipById(row.querySelector(".picker")?.dataset.value || "");
+        const count = Math.max(0, Math.round(Number(row.querySelector("input")?.value || "0")));
+        if (!count) return;
+        any = true;
+        total += BigInt(chip.value) * BigInt(count);
+      });
+      result.textContent = any ? `Cash out ${formatAmount(total.toString())} ₲.` : "Enter how many chips of each colour.";
       return;
     }
-    const give = picked === "b"
-      ? { name: state.settings.chipBName, value: BigInt(state.settings.chipBValue) }
-      : { name: state.settings.chipAName, value: BigInt(state.settings.chipAValue) };
-    const other = picked === "b"
-      ? { name: state.settings.chipAName, value: BigInt(state.settings.chipAValue) }
-      : { name: state.settings.chipBName, value: BigInt(state.settings.chipBValue) };
-    const total = BigInt(amount);
-    const giveCount = give.value > 0n ? total / give.value : 0n;
-    const rest = give.value > 0n ? total % give.value : total;
-    const otherCount = other.value > 0n ? rest / other.value : 0n;
-    const leftover = other.value > 0n ? rest % other.value : rest;
-    result.textContent = `Give ${giveCount} ${give.name} chip${giveCount === 1n ? "" : "s"}` +
-      (otherCount > 0n ? ` and ${otherCount} ${other.name} chip${otherCount === 1n ? "" : "s"}` : "") +
-      (leftover > 0n ? `. ${formatAmount(leftover.toString())} ₲ is left over.` : ".");
+    if (pane === "swap") {
+      const from = chipById($("chip-from")?.dataset.value || "");
+      const to = chipById($("chip-to")?.dataset.value || "");
+      const count = Math.max(0, Math.round(Number($("chip-swap-count")?.value || "0")));
+      if (!count) {
+        result.textContent = "Enter how many chips to change.";
+        return;
+      }
+      const worth = BigInt(from.value) * BigInt(count);
+      const give = BigInt(to.value) > 0n ? worth / BigInt(to.value) : 0n;
+      const left = BigInt(to.value) > 0n ? worth % BigInt(to.value) : worth;
+      result.textContent = `Give ${give} ${to.name} chip${give === 1n ? "" : "s"}` + (left > 0n ? `. ${formatAmount(left.toString())} ₲ is left over.` : ".");
+      return;
+    }
+    const amount = moneyText($("chip-amount")?.value || "", false);
+    const chip = chipById($("chip-need")?.dataset.value || "");
+    if (!amount) {
+      result.textContent = "Enter the amount to cash in.";
+      return;
+    }
+    const value = BigInt(chip.value);
+    const need = value > 0n ? (BigInt(amount) + value - 1n) / value : 0n;
+    const covered = need * value;
+    const change = covered - BigInt(amount);
+    result.textContent = `Give ${need} ${chip.name} chip${need === 1n ? "" : "s"}` + (change > 0n ? `. Change is ${formatAmount(change.toString())} ₲.` : ".");
+  }
+
+  function addChipCashRow() {
+    const box = $("chip-cash-rows");
+    if (!box) return;
+    const row = document.createElement("div");
+    row.className = "chip-row";
+    const pick = document.createElement("div");
+    pick.className = "picker";
+    pick.dataset.value = state.settings.chips?.[0]?.id || "a";
+    const count = document.createElement("input");
+    count.inputMode = "numeric";
+    count.autocomplete = "off";
+    count.placeholder = "How many";
+    row.append(pick, count);
+    box.append(row);
+    if (typeof mountPicker === "function") mountPicker(pick, chipChoices(), pick.dataset.value, paintChipCalc);
+    count.addEventListener("input", paintChipCalc);
+  }
+
+  function mountChipCalc() {
+    const body = $("chip-calc-body");
+    if (!body) return;
+    body.innerHTML = `
+      <div id="chip-calc-slider" class="exchange-switch chip-calc-switch" role="tablist" aria-label="Chip calculator" data-pane="amount">
+        <span class="exchange-switch-pill" aria-hidden="true"></span>
+        <button type="button" role="tab" data-pane="amount" aria-selected="true">Amount-chip</button>
+        <button type="button" role="tab" data-pane="swap" aria-selected="false">Chip-Chip</button>
+        <button type="button" role="tab" data-pane="chips" aria-selected="false">Chip-Amount</button>
+      </div>
+      <div id="chip-pane-amount">
+        <label class="field"><span>Amount (₲)</span><input id="chip-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
+        <div class="field"><span>Chip</span><div id="chip-need" class="picker" data-value=""></div></div>
+      </div>
+      <div id="chip-pane-swap" hidden>
+        <div class="field"><span>Chip to change</span><div id="chip-from" class="picker" data-value=""></div></div>
+        <label class="field"><span>How many</span><input id="chip-swap-count" inputmode="numeric" autocomplete="off" /></label>
+        <div class="field"><span>Chip to give</span><div id="chip-to" class="picker" data-value=""></div></div>
+      </div>
+      <div id="chip-pane-cash" hidden>
+        <div id="chip-cash-rows"></div>
+        <button type="button" id="chip-cash-add" class="btn ghost">Add</button>
+      </div>
+      <p id="chip-result" class="quiet"></p>`;
+    const showPane = (pane) => {
+      $("chip-calc-slider").dataset.pane = pane;
+      $("chip-calc-slider").querySelectorAll("button").forEach((button) => button.setAttribute("aria-selected", button.dataset.pane === pane ? "true" : "false"));
+      $("chip-pane-amount").hidden = pane !== "amount";
+      $("chip-pane-swap").hidden = pane !== "swap";
+      $("chip-pane-cash").hidden = pane !== "chips";
+      paintChipCalc();
+    };
+    $("chip-calc-slider").querySelectorAll("button").forEach((button) => {
+      button.addEventListener("click", () => showPane(button.dataset.pane));
+    });
+    $("chip-amount").addEventListener("input", paintChipCalc);
+    $("chip-swap-count").addEventListener("input", paintChipCalc);
+    $("chip-cash-add").addEventListener("click", addChipCashRow);
+    const first = state.settings.chips?.[0]?.id || "a";
+    const second = state.settings.chips?.[1]?.id || first;
+    if (typeof mountPicker === "function") {
+      mountPicker($("chip-need"), chipChoices(), first, paintChipCalc);
+      mountPicker($("chip-from"), chipChoices(), first, paintChipCalc);
+      mountPicker($("chip-to"), chipChoices(), second, paintChipCalc);
+    }
+    addChipCashRow();
+    showPane("amount");
   }
 
   function assignAssetToGovernment() {
@@ -236,83 +355,197 @@
 
   function mountChipSettings() {
     const taxes = $("set-taxes")?.querySelector(".archive-body");
-    if (!taxes || $("chip-a-value")) return;
-    taxes.insertAdjacentHTML("beforeend", `
-      <label class="field"><span>First chip name</span><input id="chip-a-name" maxlength="20" autocomplete="off" /></label>
-      <label class="field"><span>First chip value (₲)</span><input id="chip-a-value" inputmode="numeric" autocomplete="off" /></label>
-      <label class="field"><span>Second chip name</span><input id="chip-b-name" maxlength="20" autocomplete="off" /></label>
-      <label class="field"><span>Second chip value (₲)</span><input id="chip-b-value" inputmode="numeric" autocomplete="off" /></label>
-      <button type="button" id="chip-settings-save" class="btn">Save chip denominations</button>`);
+    if (!taxes || $("chip-settings")) return;
+    taxes.insertAdjacentHTML("beforeend", `<div id="chip-settings"></div><button type="button" id="chip-add" class="btn ghost">Add chip</button><button type="button" id="chip-settings-save" class="btn">Save chip denominations</button>`);
+    $("chip-add").addEventListener("click", () => {
+      const chips = [...(state.settings.chips || [])];
+      chips.push({ id: `chip-${Date.now()}`, name: `Chip ${chips.length + 1}`, value: "1000000000" });
+      state.settings = normalizeSettings({ ...state.settings, chips });
+      fillChipSettings(true);
+    });
     $("chip-settings-save").addEventListener("click", () => {
-      state.settings = normalizeSettings({
-        ...state.settings,
-        chipAName: $("chip-a-name").value,
-        chipAValue: $("chip-a-value").value,
-        chipBName: $("chip-b-name").value,
-        chipBValue: $("chip-b-value").value,
-      });
+      const chips = [...$("chip-settings").querySelectorAll(".chip-setting")].map((row, index) => ({
+        id: row.dataset.id || `chip-${index + 1}`,
+        name: row.querySelector("[data-chip-name]").value,
+        value: row.querySelector("[data-chip-value]").value,
+      }));
+      state.settings = normalizeSettings({ ...state.settings, chips });
       saveAccounts();
       toast("Chip denominations saved");
     });
   }
 
-  function fillChipSettings() {
-    if ($("chip-a-name") && document.activeElement !== $("chip-a-name")) $("chip-a-name").value = state.settings.chipAName || "White";
-    if ($("chip-a-value") && document.activeElement !== $("chip-a-value")) $("chip-a-value").value = formatFull(state.settings.chipAValue || "1000000000");
-    if ($("chip-b-name") && document.activeElement !== $("chip-b-name")) $("chip-b-name").value = state.settings.chipBName || "Red";
-    if ($("chip-b-value") && document.activeElement !== $("chip-b-value")) $("chip-b-value").value = formatFull(state.settings.chipBValue || "5000000000");
+  function fillChipSettings(force) {
+    const box = $("chip-settings");
+    if (!box) return;
+    if (!force && box.contains(document.activeElement)) return;
+    box.replaceChildren();
+    (state.settings.chips || []).forEach((chip) => {
+      const row = document.createElement("div");
+      row.className = "chip-setting";
+      row.dataset.id = chip.id;
+      row.innerHTML = `<label class="field"><span>Chip name</span><input data-chip-name maxlength="20" autocomplete="off" /></label><label class="field"><span>Chip value (₲)</span><input data-chip-value inputmode="numeric" autocomplete="off" /></label>`;
+      row.querySelector("[data-chip-name]").value = chip.name;
+      row.querySelector("[data-chip-value]").value = formatFull(chip.value);
+      box.append(row);
+    });
   }
 
-  page("fund-forecast", "Fund forecast", "fund-forecast-body");
   page("unpaid-fines", "Unpaid fines", "unpaid-fines-body");
   page("chip-calc", "Chip calculator", "chip-calc-body");
-  if ($("chip-calc-body") && !$("chip-amount")) {
-    $("chip-calc-body").innerHTML = `
-      <div class="field"><span>Chip to give</span><div id="chip-denom" class="picker" data-value="a"></div></div>
-      <label class="field"><span>Amount (₲)</span><input id="chip-amount" inputmode="numeric" autocomplete="off" placeholder="Type an amount" /></label>
-      <p id="chip-result" class="quiet">Choose a chip and enter the amount.</p>`;
-  }
+  page("tax-new", "New tax return", "tax-new-body");
 
-  $("fund-forecast-go")?.addEventListener("click", () => {
-    paintForecast();
-    setSide("fund-forecast", true);
-  });
   $("unpaid-fines-go")?.addEventListener("click", () => {
     paintUnpaidFines();
     setSide("unpaid-fines", true);
   });
   $("asset-gov-go")?.addEventListener("click", assignAssetToGovernment);
   $("casino-calc")?.addEventListener("click", () => {
-    const root = $("chip-denom");
-    if (root && typeof mountPicker === "function") {
-      mountPicker(root, [
-        { value: "a", label: `${state.settings.chipAName} · ${formatAmount(state.settings.chipAValue)} ₲` },
-        { value: "b", label: `${state.settings.chipBName} · ${formatAmount(state.settings.chipBValue)} ₲` },
-      ], root.dataset.value || "a", paintChipCalc);
-    }
-    if ($("chip-amount")) $("chip-amount").value = "";
-    paintChipCalc();
+    mountChipCalc();
     setSide("chip-calc", true);
     paintFabs();
   });
-  $("chip-amount")?.addEventListener("input", paintChipCalc);
 
-  const resort = $("resort")?.querySelector(".archive-body") || $("resort");
-  if (resort && !$("casino-day-tax")) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.id = "casino-day-tax";
-    button.className = "btn";
-    button.textContent = "File today's casino return";
-    resort.append(button);
-    button.addEventListener("click", fileCasinoDayTax);
+  const taxDraft = { lines: [], expenses: [] };
+
+  function paintTaxDraft() {
+    const lines = $("tax-new-lines");
+    const expenses = $("tax-new-expenses");
+    if (lines) {
+      lines.innerHTML = taxDraft.lines.length
+        ? taxDraft.lines.map((line) => `<p>${line.name} · ${line.qty} · ${formatAmount(line.revenue)} ₲</p>`).join("")
+        : `<p class="quiet">No products yet.</p>`;
+    }
+    if (expenses) {
+      expenses.innerHTML = taxDraft.expenses.length
+        ? taxDraft.expenses.map((line) => `<p>${line.name} · ${formatAmount(line.amount)} ₲</p>`).join("")
+        : `<p class="quiet">No expenses yet.</p>`;
+    }
+    const account = state.accounts.find((item) => item.id === ($("tax-new-account")?.dataset.value || ""));
+    if ($("tax-new-owner")) $("tax-new-owner").value = account ? account.name : "";
   }
 
-  const baseEnd = endSessionAt;
-  endSessionAt = function (endedAt) {
-    const hadPlays = plays.some((play) => play.status === "out" && isoDay(play.ts || Date.now()) === isoDay(Date.now()));
-    baseEnd(endedAt);
-    if (hadPlays) fileCasinoDayTax();
+  function openNetworkTaxForm() {
+    taxDraft.lines = [];
+    taxDraft.expenses = [];
+    const body = $("tax-new-body");
+    if (!body) return;
+    body.innerHTML = `
+      <div class="field"><span>Account</span><div id="tax-new-account" class="picker" data-value=""></div></div>
+      <label class="field"><span>Business name</span><input id="tax-new-business" maxlength="60" autocomplete="off" /></label>
+      <label class="field"><span>Business owner's full name</span><input id="tax-new-owner" readonly /></label>
+      <label class="field"><span>Session number</span><input id="tax-new-session" readonly /></label>
+      <label class="field"><span>Invoice number</span><input id="tax-new-sheet" readonly /></label>
+      <label class="field"><span>Product name</span><input id="tax-new-product" maxlength="40" autocomplete="off" /></label>
+      <label class="field"><span>Quantity sold</span><input id="tax-new-qty" inputmode="numeric" autocomplete="off" /></label>
+      <label class="field"><span>Gross amount</span><input id="tax-new-revenue" inputmode="numeric" autocomplete="off" /></label>
+      <button type="button" id="tax-new-add-line" class="btn ghost">Add product</button>
+      <div id="tax-new-lines"></div>
+      <label class="field"><span>Expense name</span><input id="tax-new-expense" maxlength="40" autocomplete="off" /></label>
+      <label class="field"><span>Description of expense</span><input id="tax-new-note" maxlength="120" autocomplete="off" /></label>
+      <label class="field"><span>Expense amount</span><input id="tax-new-spend" inputmode="numeric" autocomplete="off" /></label>
+      <button type="button" id="tax-new-add-expense" class="btn ghost">Add expense</button>
+      <div id="tax-new-expenses"></div>
+      <p id="tax-new-msg" class="error" role="status"></p>
+      <button type="button" id="tax-new-file" class="btn">File for review</button>`;
+    $("tax-new-session").value = currentSessionLabel();
+    $("tax-new-sheet").value = String(taxes.length + 1);
+    const accounts = state.accounts.filter((account) => !account.closed && !account.archived).map((account) => ({ value: account.id, label: account.name }));
+    if (typeof mountPicker === "function") mountPicker($("tax-new-account"), accounts, accounts[0]?.value || "", paintTaxDraft);
+    $("tax-new-add-line").addEventListener("click", () => {
+      const name = $("tax-new-product").value.trim().slice(0, 40);
+      const qty = String(Math.max(0, Math.round(Number($("tax-new-qty").value || "0"))));
+      const revenue = moneyText($("tax-new-revenue").value, false);
+      if (!name || !revenue) {
+        $("tax-new-msg").textContent = "Enter the product name and gross amount.";
+        return;
+      }
+      taxDraft.lines.push({ name, qty: qty === "0" ? "1" : qty, revenue });
+      $("tax-new-product").value = "";
+      $("tax-new-qty").value = "";
+      $("tax-new-revenue").value = "";
+      $("tax-new-msg").textContent = "";
+      paintTaxDraft();
+    });
+    $("tax-new-add-expense").addEventListener("click", () => {
+      const name = $("tax-new-expense").value.trim().slice(0, 40);
+      const note = $("tax-new-note").value.trim().slice(0, 120);
+      const amount = moneyText($("tax-new-spend").value, false);
+      if (!name || !amount) {
+        $("tax-new-msg").textContent = "Enter the expense name and amount.";
+        return;
+      }
+      taxDraft.expenses.push({ name, note, amount });
+      $("tax-new-expense").value = "";
+      $("tax-new-note").value = "";
+      $("tax-new-spend").value = "";
+      $("tax-new-msg").textContent = "";
+      paintTaxDraft();
+    });
+    $("tax-new-file").addEventListener("click", () => {
+      const account = state.accounts.find((item) => item.id === ($("tax-new-account")?.dataset.value || ""));
+      const business = $("tax-new-business").value.trim().slice(0, 60);
+      if (!account) {
+        $("tax-new-msg").textContent = "Choose the account.";
+        return;
+      }
+      if (!business || !taxDraft.lines.length) {
+        $("tax-new-msg").textContent = "Enter the business and at least one product.";
+        return;
+      }
+      const rates = {
+        vat: state.settings.vatRate || "0",
+        low: state.settings.profitLow,
+        high: state.settings.profitHigh,
+        threshold: state.settings.profitThreshold,
+      };
+      let totals;
+      try {
+        totals = taxTotals(taxDraft.lines, rates, taxDraft.expenses);
+      } catch {
+        $("tax-new-msg").textContent = "That tax return could not be worked out.";
+        return;
+      }
+      const item = {
+        id: `network-tax-${Date.now()}`,
+        accountId: account.id,
+        owner: account.name,
+        business,
+        session: currentSessionLabel(),
+        sheet: String(taxes.length + 1),
+        vatRate: rates.vat,
+        lowRate: rates.low,
+        highRate: rates.high,
+        threshold: rates.threshold,
+        lines: taxDraft.lines.slice(),
+        expenses: taxDraft.expenses.slice(),
+        totals,
+        status: "review",
+        sign: [],
+        ts: Date.now(),
+      };
+      taxes.unshift(item);
+      saveTaxes();
+      logActivity(`${business} filed a tax return for review.`);
+      setSide("tax-new", false);
+      startTaxReview(item.id);
+      paintFabs();
+    });
+    paintTaxDraft();
+    setSide("tax-new", true);
+    paintFabs();
+  }
+
+  $("tax-add")?.addEventListener("click", openNetworkTaxForm);
+
+  const baseFabs = paintFabs;
+  paintFabs = function () {
+    baseFabs();
+    const taxAdd = $("tax-add");
+    if (!taxAdd) return;
+    const govOn = Boolean($("government")?.classList.contains("is-active"));
+    const sideOpen = Boolean(document.querySelector(".side-page.is-open, .archive.is-open"));
+    taxAdd.hidden = !govOn || govPane !== "taxes" || sideOpen;
   };
 
   const baseFill = fillSettings;
@@ -331,9 +564,49 @@
     table.append(factsRow("Fine if they refuse jail", `${formatAmount(item.refusalFine)} ₲`));
   };
 
+  const BUTTON_MARKS = [
+    [/save|file|confirm|agree/i, "M5 12l4 4 10-10"],
+    [/delete|remove|bin|clear/i, "M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13"],
+    [/add|new|create/i, "M12 5v14M5 12h14"],
+    [/back|close|cancel/i, "M15 5 L8 12 L15 19"],
+    [/print|statement/i, "M7 8V4h10v4M7 16H5v-6h14v6h-2M7 14h10v6H7z"],
+    [/share/i, "M12 3v12M8 7l4-4 4 4M5 13v6h14v-6"],
+    [/copy/i, "M8 8h11v11H8zM6 16H5V5h9v1"],
+    [/view|open|show/i, "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"],
+    [/edit|change/i, "M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z"],
+    [/refund|undo/i, "M9 7H5v4M5 11a7 7 0 1 0 2-5"],
+    [/install|download|backup|export/i, "M12 4v10M8 10l4 4 4-4M5 19h14"],
+    [/lock|unlock/i, "M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z"],
+    [/tax|return/i, "M6 4h9l3 3v13H6z"],
+    [/chip|calc/i, "M7 4h10v16H7zM9 8h6"],
+    [/pay|cash|amount/i, "M4 8h16v10H4zM8 12h8"],
+  ];
+
+  function buttonMark(label) {
+    const found = BUTTON_MARKS.find(([pattern]) => pattern.test(label));
+    const path = found ? found[1] : "M5 12h14";
+    return `<svg class="btn-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function paintButtonMarks() {
+    document.querySelectorAll("button").forEach((button) => {
+      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.getAttribute("role") === "tab") return;
+      if (button.querySelector("svg, img, .doc-icon, .btn-mark, .exchange-tab-icon, .pl-mark")) return;
+      const label = (button.textContent || "").trim();
+      if (!label || label.length < 2) return;
+      button.insertAdjacentHTML("afterbegin", buttonMark(label));
+    });
+  }
+
   bindTerms();
   mountChipSettings();
   paintBackArrows();
-  new MutationObserver(paintBackArrows).observe(document.body, { childList: true, subtree: true });
+  paintButtonMarks();
+  fileMissedCasinoDays();
+  scheduleMidnightTax();
+  new MutationObserver(() => {
+    paintBackArrows();
+    paintButtonMarks();
+  }).observe(document.body, { childList: true, subtree: true });
   paintFabs();
 })();

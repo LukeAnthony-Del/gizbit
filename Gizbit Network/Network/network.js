@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.06.000";
+const VERSION = "3.07.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1227,7 +1227,7 @@ function isBirthdayToday(account) {
 }
 
 function cakeMarkup() {
-  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h16v-6H4z" fill="#f4c56a"/><path d="M5 14h14v-3H5z" fill="#f7e1b5"/><path d="M12 4v4" fill="none" stroke="#c0392b" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.3" fill="#e85d4c"/><path d="M8 11.2c.6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0 .6-1.4 1.4-1.4 2 0" fill="none" stroke="#1f4d76" stroke-width="1.4" stroke-linecap="round"/></svg></span>`;
+  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><img src="network-birthday-cake.png" alt="" width="18" height="18" /></span>`;
 }
 
 const PASS_VAULT = "gizbit-pass-vault";
@@ -9181,7 +9181,7 @@ function bindSpendPad() {
   canvas.addEventListener("pointercancel", stop);
 }
 
-const TAX_COLORS = ["#8ec5ff", "#f08a8a", "#f2c14e", "#7dcea0", "#c39bd3", "#f5b041", "#85c1e9", "#e6b0aa"];
+const TAX_COLORS = ["#1f4d76", "#e4572e", "#2a9d8f", "#f4a261", "#7b2cbf", "#2d6a4f", "#d62828", "#0077b6", "#f72585", "#bc6c25", "#6c757d", "#ffbe0b"];
 
 function addPayer(map, id, name, amount) {
   if (amount <= 0n) return;
@@ -15587,19 +15587,53 @@ function appStorageBytes() {
   try {
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index) || "";
-      if (!key.startsWith("gizbit")) continue;
       chars += key.length + String(localStorage.getItem(key) || "").length;
     }
   } catch { /* A blocked store still reports photo bytes. */ }
+  try {
+    for (let index = 0; index < sessionStorage.length; index += 1) {
+      const key = sessionStorage.key(index) || "";
+      chars += key.length + String(sessionStorage.getItem(key) || "").length;
+    }
+  } catch { /* Session storage can be blocked. */ }
   return Math.max(photoBytes(), chars * 2);
+}
+
+async function measuredStorageBytes() {
+  let bytes = appStorageBytes();
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const estimate = await navigator.storage.estimate();
+      if (estimate && Number(estimate.usage) > 0) return Number(estimate.usage);
+    }
+  } catch { /* The browser may hide the storage estimate. */ }
+  try {
+    if (window.caches) {
+      const names = await caches.keys();
+      for (const name of names) {
+        const cache = await caches.open(name);
+        const keys = await cache.keys();
+        for (const request of keys) {
+          const response = await cache.match(request);
+          if (!response) continue;
+          const blob = await response.clone().blob();
+          bytes += blob.size;
+        }
+      }
+    }
+  } catch { /* Cache sizes stay out of the total if the cache cannot be read. */ }
+  return bytes;
 }
 
 function paintPhotoStorage() {
   const line = $("photo-storage");
   if (!line) return;
-  const bytes = appStorageBytes();
-  const text = bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  line.textContent = `Total storage used: ${bytes ? text : "0 KB"}`;
+  const show = (bytes) => {
+    const text = bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    line.textContent = `Total storage used: ${bytes ? text : "0 KB"}`;
+  };
+  show(appStorageBytes());
+  measuredStorageBytes().then(show).catch(() => {});
 }
 
 function recompressDataUrl(src, edge, limit) {

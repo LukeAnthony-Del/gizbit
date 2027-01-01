@@ -547,7 +547,10 @@
     } finally {
       state.accounts = held;
     }
-    paintFreezeButtons();
+    if ((state.settings.frozenAccounts || []).length) {
+      state.settings.frozenAccounts = [];
+      saveAccounts();
+    }
   };
 
   function paintFreezeButtons() {
@@ -571,13 +574,6 @@
     });
   }
 
-  const lockBox = $("lock-rows");
-  if (lockBox) {
-    const watchLocks = new MutationObserver(() => {
-      if (lockBox.querySelector(".lock-row") && !lockBox.querySelector(".icon-freeze")) paintFreezeButtons();
-    });
-    watchLocks.observe(lockBox, { childList: true });
-  }
 
   function setAccountFreeze(id, on) {
     const next = new Set(state.settings.frozenAccounts || []);
