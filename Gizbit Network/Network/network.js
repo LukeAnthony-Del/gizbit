@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.08.002";
+const VERSION = "3.08.003";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -358,12 +358,12 @@ const taxes = loadList(TAXES);
 const assets = loadList(LISTED);
 const assetBuys = loadList(ASSET_BUYS);
 const plays = loadList(PLAYS);
-const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
-const MAX_SERVED_DAYS = 3650;
-const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const ORDER_PHOTO_MAX = 4;
 const ORDER_PHOTO_EDGE = 960;
 const ORDER_PHOTO_CHARS = 240000;
+const spends = loadList(SPENDS).map((item) => cleanSpend(item)).filter(Boolean);
+const MAX_SERVED_DAYS = 3650;
+const MAX_SERVED_MINUTES = MAX_SERVED_DAYS * 1440;
 const OLD_STARTER_LAW_IDS = ["law-theft", "law-fraud", "law-signature", "law-tax", "law-peace"];
 const DEFAULT_LAWS = [
   {

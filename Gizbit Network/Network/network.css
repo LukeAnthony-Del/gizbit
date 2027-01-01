@@ -4118,6 +4118,9 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .session-next-day { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #f4e4c8; color: #5c4314; }
 .statement-range, .order-served-form, .late-tax-box, .recycle-row { display: grid; gap: 8px; margin: 12px 0; }
 .spend-receipt { width: 100%; max-height: 240px; object-fit: contain; border-radius: 12px; background: #eef3f7; }
+.spend-photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.spend-photo-actions .btn { width: 100%; }
+#spend-receipt[hidden] { display: none; }
 .pass-lock { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(16, 28, 40, 0.72); padding: 20px; }
 .pass-lock[hidden] { display: none; }
 .toast { display: flex; gap: 12px; align-items: center; justify-content: center; }

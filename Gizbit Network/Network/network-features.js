@@ -724,6 +724,80 @@
     return ok;
   };
 
+  function showSpendReceipt(src) {
+    const preview = $("spend-receipt-preview");
+    if (!preview) return;
+    if (src) {
+      preview.src = src;
+      preview.hidden = false;
+    } else {
+      preview.hidden = true;
+      preview.removeAttribute("src");
+    }
+  }
+
+  async function takeSpendReceipt(file) {
+    const error = $("spend-error");
+    if (error) error.textContent = "";
+    try {
+      spendReceipt = await compressOrderPhoto(file);
+      showSpendReceipt(spendReceipt);
+    } catch (err) {
+      spendReceipt = "";
+      if (error) error.textContent = err && err.message ? err.message : "That receipt could not be read.";
+    }
+  }
+
+  async function clipboardPhoto() {
+    if (navigator.clipboard && typeof navigator.clipboard.read === "function") {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = (item.types || []).find((name) => String(name).startsWith("image/"));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        return new File([blob], "receipt", { type: blob.type || type });
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+      const text = String(await navigator.clipboard.readText() || "").trim();
+      const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(text);
+      if (match) {
+        const binary = atob(match[2]);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        return new File([bytes], "receipt", { type: match[1] });
+      }
+    }
+    return null;
+  }
+
+  async function pasteSpendReceipt() {
+    const error = $("spend-error");
+    if (error) error.textContent = "";
+    let file = null;
+    try {
+      file = await clipboardPhoto();
+    } catch {
+      if (error) error.textContent = "This phone did not allow the clipboard to be read.";
+      return;
+    }
+    if (!file) {
+      if (error) error.textContent = "The clipboard does not have a photo.";
+      return;
+    }
+    await takeSpendReceipt(file);
+  }
+
+  const baseOpenSpendForm = openSpendForm;
+  openSpendForm = function (id) {
+    baseOpenSpendForm(id);
+    spendReceipt = "";
+    const input = $("spend-receipt");
+    if (input) input.value = "";
+    const existing = id ? spends.find((item) => item.id === id) : null;
+    showSpendReceipt(existing ? cleanOrderPhoto(existing.receipt) : "");
+  };
+
   const baseOpenSpend = openSpend;
   openSpend = function (id) {
     baseOpenSpend(id);
@@ -1214,25 +1288,18 @@
     if (spendBody && !$("spend-receipt")) {
       const wrap = document.createElement("div");
       wrap.className = "field";
-      wrap.innerHTML = `<span>Receipt photo (optional)</span><input id="spend-receipt" type="file" accept="image/*" /><img id="spend-receipt-preview" class="spend-receipt" alt="Receipt preview" hidden />`;
+      wrap.innerHTML = `<span>Receipt photo (optional)</span><div class="spend-photo-actions"><button type="button" id="spend-photo-add" class="btn">Add photo</button><button type="button" id="spend-photo-paste" class="btn">Paste</button></div><input id="spend-receipt" type="file" accept="image/*" hidden /><img id="spend-receipt-preview" class="spend-receipt" alt="Receipt preview" hidden />`;
       $("spend-error")?.before(wrap);
+      wrap.querySelector("#spend-photo-add").addEventListener("click", () => $("spend-receipt")?.click());
       wrap.querySelector("#spend-receipt").addEventListener("change", async (event) => {
         const file = event.target.files && event.target.files[0];
-        spendReceipt = "";
-        const preview = $("spend-receipt-preview");
-        if (!file) {
-          if (preview) preview.hidden = true;
-          return;
-        }
-        try {
-          spendReceipt = await compressOrderPhoto(file);
-          if (preview) {
-            preview.src = spendReceipt;
-            preview.hidden = false;
-          }
-        } catch (err) {
-          if ($("spend-error")) $("spend-error").textContent = err && err.message ? err.message : "That receipt could not be read.";
-        }
+        if (!file) return;
+        await takeSpendReceipt(file);
+      });
+      wrap.querySelector("#spend-photo-paste").addEventListener("click", () => {
+        pasteSpendReceipt().catch((err) => {
+          if ($("spend-error")) $("spend-error").textContent = err && err.message ? err.message : "The clipboard could not be pasted.";
+        });
       });
     }
 
