@@ -879,6 +879,17 @@
     rows.forEach((row) => list.append(row));
   };
 
+  function exchangeStatusLabel(item) {
+    if (item.refunded) return "Refunded";
+    if (item.status === "done" || item.status === "sent" || item.status === "whole") return "Approved";
+    if (item.status === "disbursed") return "Disbursed";
+    if (item.status === "pending") return "Pending";
+    if (item.status === "pending-debt") return "Partly paid";
+    if (item.status === "denied") return "Denied";
+    if (item.status === "part") return "Partly received";
+    return item.status || "—";
+  }
+
   function openExchangeDetail(id) {
     const item = requests.find((row) => row.id === id);
     const body = $("exchange-detail-body");
@@ -895,7 +906,7 @@
         <tr><th>To:</th><td>${item.toName || "—"}</td></tr>
         <tr><th>Amount:</th><td>${formatAmount(item.applied || item.amount)} ₲</td></tr>
         <tr><th>Note:</th><td>${exchangeMemo(item)}</td></tr>
-        <tr><th>Status:</th><td>${item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : item.status}</td></tr>
+        <tr><th>Status:</th><td>${exchangeStatusLabel(item)}</td></tr>
       </table>
       <div class="receipt-actions">
         <button type="button" class="btn receipt-icon-btn" id="receipt-share" aria-label="Share receipt"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -956,7 +967,7 @@
     ctx.font = "600 18px sans-serif";
     ctx.fillText("Exchange receipt", 64, 116);
     ctx.fillStyle = "#173a5a";
-    const status = item.refunded ? "Refunded" : item.status === "done" || item.status === "sent" ? "Approved" : String(item.status || "");
+    const status = exchangeStatusLabel(item);
     const rows = [
       ["Exchange No.", item.receipt || "—"],
       ["Exchange date", sessionDateLong(item.ts)],

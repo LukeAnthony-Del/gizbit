@@ -1952,9 +1952,11 @@ body.gov-theme #edit-order-law { background: #111; color: #fff; }
 }
 .tax-key th {
   text-align: left;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  vertical-align: middle;
+}
+#tax-bar-key .tax-key th,
+#tax-bar-key .tax-key td {
+  vertical-align: middle;
 }
 #gov-taxes .tax-key,
 #gov-taxes .facts-table { margin: 4px 0 6px; }
@@ -4211,7 +4213,9 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .chip-calc-switch[data-pane="chips"] .exchange-switch-pill { transform: translateX(200%); }
 .chip-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(108px, 0.8fr); gap: 8px; margin-bottom: 8px; }
 .chip-row input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: inherit; }
-.btn .btn-mark { display: inline-flex; margin-right: 8px; vertical-align: -3px; }
+.btn .btn-mark,
+.settings-row .btn-mark { display: inline-flex; margin-right: 8px; vertical-align: -3px; flex: none; }
+.settings-row span { display: inline-flex; align-items: center; }
 .btn { display: inline-flex; align-items: center; justify-content: center; }
 .exchange-tab-icon { display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M18 4l-9 9h6v9c0 5.2 3.2 8.6 8.2 10.4v-6.2c-1.8-1.2-3-3.2-3-4.2V13h6L18 4z'/><path d='M30 44l9-9h-6V26c0-5.2-3.2-8.6-8.2-10.4v6.2c1.8 1.2 3 3.2 3 4.2V35h-6l8.2 9z'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M18 4l-9 9h6v9c0 5.2 3.2 8.6 8.2 10.4v-6.2c-1.8-1.2-3-3.2-3-4.2V13h6L18 4z'/><path d='M30 44l9-9h-6V26c0-5.2-3.2-8.6-8.2-10.4v6.2c1.8 1.2 3 3.2 3 4.2V35h-6l8.2 9z'/></svg>") center / contain no-repeat; }
 .start-plus { font-size: 12px; font-weight: 800; margin-left: 1px; }

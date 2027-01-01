@@ -565,36 +565,55 @@
   };
 
   const BUTTON_MARKS = [
-    [/save|file|confirm|agree/i, "M5 12l4 4 10-10"],
-    [/delete|remove|bin|clear/i, "M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13"],
-    [/add|new|create/i, "M12 5v14M5 12h14"],
-    [/back|close|cancel/i, "M15 5 L8 12 L15 19"],
+    [/backup|install|download|export|compress/i, "M12 4v10M8 10l4 4 4-4M5 19h14"],
+    [/refresh/i, "M4 12a8 8 0 0 1 13.5-5.8M20 12a8 8 0 0 1-13.5 5.8M17 4v4h-4M7 20v-4h4"],
+    [/alert|notif/i, "M6 16h12l-1.2-2.2V10a4.8 4.8 0 0 0-9.6 0v3.8L6 16zM10 18a2 2 0 0 0 4 0"],
+    [/account|selection|present|absent/i, "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c.6-3 2.6-4.5 5-4.5S12.4 16 13 19M13 19c.5-2.4 2.2-4 4.5-4 2.2 0 3.8 1.4 4.5 4"],
+    [/\b(save|file|confirm|agree|approve|done|ok)\b/i, "M5 12l4 4 10-10"],
+    [/delete|remove|bin|clear|recycle/i, "M5 7h14M9 7V5h6v2M8 7l1 13h6l1-13"],
+    [/\b(add|new|create)\b|attach|list asset/i, "M12 5v14M5 12h14"],
+    [/\b(back|close|cancel)\b/i, "M15 5 L8 12 L15 19"],
     [/print|statement/i, "M7 8V4h10v4M7 16H5v-6h14v6h-2M7 14h10v6H7z"],
     [/share/i, "M12 3v12M8 7l4-4 4 4M5 13v6h14v-6"],
     [/copy/i, "M8 8h11v11H8zM6 16H5V5h9v1"],
     [/view|open|show/i, "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"],
-    [/edit|change/i, "M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z"],
+    [/edit|change|signature|preset/i, "M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z"],
     [/refund|undo/i, "M9 7H5v4M5 11a7 7 0 1 0 2-5"],
-    [/install|download|backup|export/i, "M12 4v10M8 10l4 4 4-4M5 19h14"],
     [/lock|unlock/i, "M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z"],
-    [/tax|return/i, "M6 4h9l3 3v13H6z"],
-    [/chip|calc/i, "M7 4h10v16H7zM9 8h6"],
-    [/pay|cash|amount/i, "M4 8h16v10H4zM8 12h8"],
+    [/tax|return|terms/i, "M6 4h9l3 3v13H6z"],
+    [/chip|calc/i, "M7 4h10v16H7zM9 8h6M9 12h2M13 12h2M9 16h2M13 16h2"],
+    [/pay|cash|amount|money|given/i, "M4 8h16v10H4zM8 12h8"],
+    [/display|sound|volume/i, "M4 8h10M4 16h16M14 8a2 2 0 1 0 0.1 0M10 16a2 2 0 1 0 0.1 0"],
+    [/start|next/i, "M8 5l10 7-10 7z"],
+    [/end|deny|stop/i, "M7 7h10v10H7z"],
+    [/transfer|swap/i, "M7 8h11M15 5l3 3-3 3M17 16H6M9 13l-3 3 3 3"],
+    [/fine|theft|fraud|assault|trespass|damage|breach|offence|minutes|crime|order/i, "M12 3v18M5 8h14M7 8l-3 6h6L7 8zm10 0-3 6h6l-3-6z"],
+    [/picture|photo|image/i, "M4 7h16v12H4zM8 11a1.5 1.5 0 1 0 0.1 0M4 16l4-4 3 3 3-3 6 4"],
+    [/connection|pair/i, "M8 12h8M7 8a4 4 0 0 0 0 8M17 8a4 4 0 0 1 0 8"],
   ];
 
   function buttonMark(label) {
     const found = BUTTON_MARKS.find(([pattern]) => pattern.test(label));
-    const path = found ? found[1] : "M5 12h14";
+    const path = found ? found[1] : "M5 12h10M12 8l4 4-4 4";
     return `<svg class="btn-mark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
 
   function paintButtonMarks() {
     document.querySelectorAll("button").forEach((button) => {
-      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.getAttribute("role") === "tab") return;
-      if (button.querySelector("svg, img, .doc-icon, .btn-mark, .exchange-tab-icon, .pl-mark")) return;
-      const label = (button.textContent || "").trim();
-      if (!label || label.length < 2) return;
-      button.insertAdjacentHTML("afterbegin", buttonMark(label));
+      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.closest(".exchange-switch")) return;
+      if (button.querySelector(".btn-mark")) return;
+      const settingsRow = button.classList.contains("settings-row");
+      if (!settingsRow && button.querySelector("svg, img, .doc-icon, .exchange-tab-icon, .pl-mark, .gov-mark")) return;
+      const label = (button.textContent || "").replace(/\s+/g, " ").trim();
+      if (!label || label.length < 2 || /^[\d\s.,₲+-]+$/.test(label)) return;
+      const mark = buttonMark(label);
+      if (settingsRow) {
+        const span = button.querySelector("span");
+        if (span) span.insertAdjacentHTML("afterbegin", mark);
+        else button.insertAdjacentHTML("afterbegin", mark);
+        return;
+      }
+      button.insertAdjacentHTML("afterbegin", mark);
     });
   }
 

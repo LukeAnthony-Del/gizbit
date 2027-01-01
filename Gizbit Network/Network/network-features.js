@@ -533,7 +533,7 @@
   const baseAccounts = renderAccounts;
   renderAccounts = function () {
     const held = state.accounts;
-    state.accounts = held.filter((account) => !account.closed && !accountFrozen(account.id));
+    state.accounts = held.filter((account) => !account.closed);
     baseAccounts();
     state.accounts = held;
   };
@@ -1325,6 +1325,11 @@
     const box = $("order-print-sheet");
     if (box) box.hidden = true;
   });
+
+  if ((state.settings.frozenAccounts || []).length) {
+    state.settings.frozenAccounts = [];
+    saveAccounts();
+  }
 
   mountUi();
   stampReceipts();
