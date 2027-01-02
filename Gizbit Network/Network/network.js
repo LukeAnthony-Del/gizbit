@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.11.000";
+const VERSION = "3.12.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -728,6 +728,8 @@ function defaultSettings() {
     taxTerms: DEFAULT_TAX_TERMS,
     taxAccountId: "",
     gamingAccountId: "",
+    taxAccountSign: [],
+    gamingAccountSign: [],
     gamingTax: DEFAULT_GAMING_TAX,
     casinoCut: "0",
     casinoCutAccountId: "",
@@ -794,6 +796,8 @@ function normalizeSettings(value) {
     taxTerms: String(value?.taxTerms || DEFAULT_TAX_TERMS).slice(0, TERMS_MAX),
     taxAccountId: typeof value?.taxAccountId === "string" && /^[\w-]{8,}$/.test(value.taxAccountId) ? value.taxAccountId : "",
     gamingAccountId: typeof value?.gamingAccountId === "string" && /^[\w-]{8,}$/.test(value.gamingAccountId) ? value.gamingAccountId : "",
+    taxAccountSign: cleanSign(value?.taxAccountSign),
+    gamingAccountSign: cleanSign(value?.gamingAccountSign),
     gamingTax: percentText(value?.gamingTax, DEFAULT_GAMING_TAX),
     casinoCut: percentText(value?.casinoCut, "0"),
     casinoCutAccountId: typeof value?.casinoCutAccountId === "string" && /^[\w-]{8,}$/.test(value.casinoCutAccountId) ? value.casinoCutAccountId : "",
@@ -1283,7 +1287,23 @@ function saveActivity() {
   mirrorData();
 }
 
+function roleAccountSign(accountId) {
+  if (!accountId) return [];
+  if (accountId === state.settings.taxAccountId) return cleanSign(state.settings.taxAccountSign);
+  if (accountId === state.settings.gamingAccountId) return cleanSign(state.settings.gamingAccountSign);
+  return [];
+}
+
+function stampRoleSigns() {
+  requests.forEach((item) => {
+    if (!item || cleanSign(item.sign).length) return;
+    const sign = roleAccountSign(item.accountId);
+    if (sign.length) item.sign = sign;
+  });
+}
+
 function saveRequests() {
+  stampRoleSigns();
   localStorage.setItem(REQUESTS, JSON.stringify(requests.slice(0, 40)));
   mirrorData();
 }
@@ -12509,7 +12529,7 @@ function fileCasinoTax(play) {
     expenses,
     totals,
     status: "review",
-    sign: [],
+    sign: roleAccountSign(casino.id),
     ts: Date.now(),
   };
   taxes.unshift(item);
@@ -13409,6 +13429,23 @@ function fillRole(id, saved, key) {
 
 function fillTaxAccount() { fillRole("tax-account", state.settings.taxAccountId, "taxAccountId"); }
 function fillGamingAccount() { fillRole("gaming-account", state.settings.gamingAccountId, "gamingAccountId"); }
+
+const taxAccountInk = [];
+const gamingAccountInk = [];
+
+function paintRoleSigns() {
+  taxAccountInk.splice(0, taxAccountInk.length, ...cleanSign(state.settings.taxAccountSign));
+  gamingAccountInk.splice(0, gamingAccountInk.length, ...cleanSign(state.settings.gamingAccountSign));
+  if ($("tax-account-sign")) drawSignature($("tax-account-sign"), taxAccountInk);
+  if ($("gaming-account-sign")) drawSignature($("gaming-account-sign"), gamingAccountInk);
+}
+
+function saveRoleSigns() {
+  state.settings.taxAccountSign = cleanSign(taxAccountInk);
+  state.settings.gamingAccountSign = cleanSign(gamingAccountInk);
+  saveAccounts();
+  publishLedger([]).catch(() => {});
+}
 function fillInterestAccount() { fillRole("interest-account", state.settings.interestAccountId, "interestAccountId"); }
 
 function fillMarkRows(fromSaved) {
@@ -13677,6 +13714,7 @@ function fillSettings() {
   fillLoanAccount();
   fillMarkRows(true);
   fillLockRows();
+  paintRoleSigns();
 }
 
 function revealField(node, extra = 72) {
@@ -14444,6 +14482,10 @@ function openSetting(id) {
     paintBackupRemind();
     paintPhotoStorage();
   }
+  if (id === "set-roles") {
+    requestAnimationFrame(() => paintRoleSigns());
+    window.setTimeout(() => paintRoleSigns(), 400);
+  }
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
 $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
@@ -14774,6 +14816,22 @@ $("tax-review-clear").addEventListener("click", () => {
 });
 bindReviewPad();
 bindSpendPad();
+bindSignPad($("tax-account-sign"), taxAccountInk, () => drawSignature($("tax-account-sign"), taxAccountInk));
+bindSignPad($("gaming-account-sign"), gamingAccountInk, () => drawSignature($("gaming-account-sign"), gamingAccountInk));
+$("tax-account-sign")?.addEventListener("pointerup", saveRoleSigns);
+$("gaming-account-sign")?.addEventListener("pointerup", saveRoleSigns);
+$("tax-account-sign")?.addEventListener("pointercancel", saveRoleSigns);
+$("gaming-account-sign")?.addEventListener("pointercancel", saveRoleSigns);
+if ($("tax-account-sign-clear")) $("tax-account-sign-clear").addEventListener("click", () => {
+  taxAccountInk.splice(0, taxAccountInk.length);
+  drawSignature($("tax-account-sign"), taxAccountInk);
+  saveRoleSigns();
+});
+if ($("gaming-account-sign-clear")) $("gaming-account-sign-clear").addEventListener("click", () => {
+  gamingAccountInk.splice(0, gamingAccountInk.length);
+  drawSignature($("gaming-account-sign"), gamingAccountInk);
+  saveRoleSigns();
+});
 bindSignPad($("asset-luke-pad"), assetLukeInk, () => drawSignature($("asset-luke-pad"), assetLukeInk));
 bindSignPad($("asset-buyer-pad"), assetBuyerInk, () => drawSignature($("asset-buyer-pad"), assetBuyerInk));
 bindSignPad($("asset-auction-luke-pad"), auctionLukeInk, () => drawSignature($("asset-auction-luke-pad"), auctionLukeInk));

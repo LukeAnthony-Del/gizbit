@@ -507,8 +507,9 @@
       $("login")?.querySelector(".login-brand")?.append(node);
     }
     const named = localStorage.getItem("gizbit-terminal-name") || ledger?.deviceName || "";
-    node.textContent = named;
-    node.hidden = !named;
+    const custom = named && named !== "Gizbit Terminal" ? named : "";
+    node.textContent = custom;
+    node.hidden = !custom;
   }
 
   function paintLoginLook() {
@@ -751,7 +752,7 @@
       const created = await navigator.credentials.create({
         publicKey: {
           challenge,
-          rp: { name: "Gizbit Terminal" },
+          rp: { name: "Gizbit Terminal", id: location.hostname },
           user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "luke", displayName: "Luke" },
           pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
           authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
@@ -765,6 +766,7 @@
     const assertion = await navigator.credentials.get({
       publicKey: {
         challenge,
+        rpId: location.hostname,
         allowCredentials: [{ type: "public-key", id: textToBytes(saved) }],
         userVerification: "required",
         timeout: 60000,
