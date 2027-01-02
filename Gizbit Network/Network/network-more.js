@@ -599,14 +599,15 @@
   }
 
   function paintButtonMarks() {
-    document.querySelectorAll(".exchange-switch .btn-mark, .tax-switch .btn-mark, .asset-switch .btn-mark, [role='tablist'] .btn-mark, .picker-btn .btn-mark, .picker-item .btn-mark, .terms-link .btn-mark").forEach((mark) => mark.remove());
+    document.querySelectorAll(".exchange-switch .btn-mark, .tax-switch .btn-mark, .asset-switch .btn-mark, [role='tablist'] .btn-mark, .picker-btn .btn-mark, .picker-item .btn-mark, .terms-link .btn-mark, .toast-undo .btn-mark, .spend-row .btn-mark, .tax-fold-main .btn-mark, .game-open .btn-mark, #casino-undo .btn-mark").forEach((mark) => mark.remove());
     document.querySelectorAll("button").forEach((button) => {
-      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("picker-item") || button.classList.contains("terms-link") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.closest(".exchange-switch, .tax-switch, .asset-switch, [role='tablist']")) return;
+      if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("picker-item") || button.classList.contains("terms-link") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.classList.contains("toast-undo") || button.classList.contains("spend-row") || button.classList.contains("tax-fold-main") || button.classList.contains("game-open") || button.classList.contains("attend-panel") || button.closest(".exchange-switch, .tax-switch, .asset-switch, .attend-switch, [role='tablist']")) return;
       if (button.querySelector(".btn-mark")) return;
       const settingsRow = button.classList.contains("settings-row");
       if (!settingsRow && button.querySelector("svg, img, .doc-icon, .exchange-tab-icon, .pl-mark, .gov-mark")) return;
       const label = (button.textContent || "").replace(/\s+/g, " ").trim();
       if (!label || label.length < 2 || /^[\d\s.,₲+-]+$/.test(label)) return;
+      if (/^undo\b/i.test(label)) return;
       const mark = buttonMark(label);
       if (settingsRow) {
         const span = button.querySelector("span");

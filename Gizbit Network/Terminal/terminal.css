@@ -1885,6 +1885,7 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
 .inbox-card p { margin: 4px 0 0; font-weight: 700; }
 .history .status.is-wait { color: #9a6b00; }
 .acct-cake { display: inline-flex; margin-left: 4px; vertical-align: middle; }
+.acct-cake img { width: 18px; height: 18px; display: block; }
 .asset-owned-photo img { width: 100%; border-radius: 12px; display: block; }
 .bal-full { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-weight: 700; }
 .attend-status, .offline-banner {

@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.09.000";
+const VERSION = "3.10.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -635,6 +635,8 @@ function addSpendCategory(name) {
 }
 let playOpenId = "";
 let attendEdit = false;
+let rosterEdit = false;
+let sessionPlaceEdit = false;
 let interest = loadInterest();
 const seen = new Set(loadList(SEEN));
 let source = null;
@@ -1107,7 +1109,7 @@ function sanitize(account) {
   const name = String(account.name || "").trim();
   const type = String(account.type || "").trim();
   if (!name || !type) return null;
-  const clean = { id: account.id, name: name.slice(0, 40), type: type.slice(0, 24), bal, ph: account.ph };
+  const clean = { id: account.id, name: name.slice(0, 40), type: type.slice(0, 24), bal, ph: account.ph, kind: account.kind === "guest" ? "guest" : "regular" };
   const savedPw = typeof account.pw === "string" && account.pw ? account.pw : readPassVault()[account.id];
   if (typeof savedPw === "string" && savedPw) clean.pw = savedPw.slice(0, 100);
   const opened = Number(account.opened);
@@ -2767,15 +2769,6 @@ function exchangeCard(item) {
   trash.innerHTML = trashMarkup();
   trash.addEventListener("click", () => deleteLog(item.id));
   actions.append(trash);
-  const signBtn = document.createElement("button");
-  signBtn.type = "button";
-  signBtn.className = "swipe-sign";
-  signBtn.innerHTML = signMarkup();
-  signBtn.setAttribute("aria-label", "Show signature");
-  signBtn.addEventListener("click", (event) => {
-    event.stopPropagation();
-    showSignature(item, true);
-  });
   const row = document.createElement("div");
   row.className = "log-row";
   const time = document.createElement("time");
@@ -2825,10 +2818,7 @@ function exchangeCard(item) {
     row.append(tag);
   }
   if (showExchangeTrash) row.classList.add("is-trash");
-  if (cleanSign(item.sign).length) {
-    swipe.append(actions, signBtn, row);
-    bindReveal(row, 0, 56);
-  } else swipe.append(actions, row);
+  swipe.append(actions, row);
   return swipe;
 }
 
@@ -3720,6 +3710,8 @@ function closeArchives() {
 function closeSessionSides() {
   viewingSession = "";
   attendEdit = false;
+  rosterEdit = false;
+  sessionPlaceEdit = false;
   ["session-attend", "session-view", "session-books", "session-roster"].forEach((id) => setSide(id, false));
 }
 
@@ -3818,6 +3810,55 @@ function squareButton(kind, pressed, label, onClick) {
   button.setAttribute("aria-pressed", pressed ? "true" : "false");
   button.addEventListener("click", onClick);
   return button;
+}
+
+function attendSwitch(present, locked, name, onPick) {
+  const root = document.createElement("div");
+  root.className = `attend-switch ${present ? "is-present" : "is-absent"}${locked ? " is-locked" : ""}`;
+  root.setAttribute("role", "switch");
+  root.setAttribute("aria-checked", present ? "true" : "false");
+  root.setAttribute("aria-label", `${name}, ${present ? "Present" : "Absent"}`);
+  const pill = document.createElement("span");
+  pill.className = "attend-switch-pill";
+  pill.setAttribute("aria-hidden", "true");
+  const presentBtn = document.createElement("button");
+  presentBtn.type = "button";
+  presentBtn.textContent = "Present";
+  presentBtn.disabled = locked;
+  const absentBtn = document.createElement("button");
+  absentBtn.type = "button";
+  absentBtn.textContent = "Absent";
+  absentBtn.disabled = locked;
+  root.append(pill, presentBtn, absentBtn);
+  if (locked) return root;
+  const pick = (kind) => {
+    if ((kind === "present") === present) return;
+    onPick(kind);
+  };
+  presentBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    pick("present");
+  });
+  absentBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    pick("absent");
+  });
+  let startX = 0;
+  let dragged = false;
+  root.addEventListener("pointerdown", (event) => {
+    startX = event.clientX;
+    dragged = false;
+    root.setPointerCapture(event.pointerId);
+  });
+  root.addEventListener("pointermove", (event) => {
+    if (!root.hasPointerCapture(event.pointerId)) return;
+    if (Math.abs(event.clientX - startX) > 10) dragged = true;
+  });
+  root.addEventListener("pointerup", (event) => {
+    if (!dragged) return;
+    pick(event.clientX >= startX ? "absent" : "present");
+  });
+  return root;
 }
 
 function skippedAttendance(id) {
@@ -4040,11 +4081,9 @@ function renderAttendance() {
     row.className = "attend-row";
     const name = document.createElement("span");
     name.className = "acct-name";
-    paintAccountName(name, account);
+    paintAccountName(name, account, "", false);
     const absentOn = attendMarks.get(account.id) === "absent";
-    const present = squareButton("present", !absentOn, `Present, ${account.name}`, () => setAttend(account.id, "present"));
-    const absent = squareButton("absent", absentOn, `Absent, ${account.name}`, () => setAttend(account.id, "absent"));
-    row.append(name, present, absent);
+    row.append(name, attendSwitch(!absentOn, false, account.name, (kind) => setAttend(account.id, kind)));
     if (absentOn) row.append(reasonField(attendReasons.get(account.id) || "", (text) => {
       if (text) attendReasons.set(account.id, text);
       else attendReasons.delete(account.id);
@@ -4134,7 +4173,7 @@ function setSessionMark(sessionId, accountId, kind) {
   const fresh = sessionById(sessionId);
   if (fresh) {
     fillSessionFacts(fresh);
-    if ($("session-roster") && $("session-roster").classList.contains("is-open")) fillRoster(fresh, $("roster-title") && $("roster-title").textContent === "Accounts absent" ? "absent" : "present");
+    if ($("session-roster") && $("session-roster").classList.contains("is-open")) fillRoster(fresh);
   }
 }
 
@@ -4159,16 +4198,17 @@ function fillSessionFacts(record) {
     expenseNode.textContent = `${formatAmount(spent.toString())} ₲`;
   }
   $("attended-count").textContent = String(rollCallIds(record.present).length);
-  $("absent-count").textContent = String(rollCallIds(record.absent).length);
   const pen = $("session-edit");
-  if (!record.live) attendEdit = false;
   if (pen) {
-    pen.hidden = !record.live;
-    pen.classList.toggle("is-on", attendEdit);
+    pen.hidden = false;
+    pen.classList.toggle("is-on", sessionPlaceEdit);
   }
   const box = $("session-edit-box");
-  if (box) box.hidden = !attendEdit;
-  if (attendEdit) fillSessionEdit(record);
+  if (box) box.hidden = !sessionPlaceEdit;
+  const placeInput = $("session-place-edit");
+  if (placeInput && document.activeElement !== placeInput) {
+    placeInput.value = record.place || state.settings.defaultPlace || "";
+  }
 }
 
 function sessionRollIds(record) {
@@ -4196,12 +4236,10 @@ function fillSessionEdit(record) {
     const label = document.createElement("span");
     label.className = "acct-name";
     const account = state.accounts.find((item) => item.id === id);
-    if (account) paintAccountName(label, account);
+    if (account) paintAccountName(label, account, "", false);
     else label.textContent = name;
     const absentOn = (record.absent || []).includes(id);
-    const present = squareButton("present", (record.present || []).includes(id), `Present, ${name}`, () => setSessionMark(record.id, id, "present"));
-    const absent = squareButton("absent", absentOn, `Absent, ${name}`, () => setSessionMark(record.id, id, "absent"));
-    row.append(label, present, absent);
+    row.append(label, attendSwitch(!absentOn, false, name, (kind) => setSessionMark(record.id, id, kind)));
     if (absentOn) {
       row.append(reasonField((record.reasons && record.reasons[id]) || "", (text) => {
         if (!record.reasons) record.reasons = {};
@@ -4248,21 +4286,55 @@ function rosterLine(id, record, kind) {
 }
 
 
-function fillRoster(record, kind) {
+function fillRoster(record) {
   const list = $("see-roster");
   const empty = $("see-roster-empty");
   const title = $("roster-title");
+  const pen = $("roster-edit");
   if (!list || !empty) return;
-  const present = kind !== "absent";
-  if (title) title.textContent = present ? "Accounts present" : "Accounts absent";
+  const live = Boolean(record && record.live && sessionLive && sessionLive.id === record.id);
+  if (!live) rosterEdit = false;
+  if (title) title.textContent = "Accounts present";
+  if (pen) {
+    pen.hidden = !live;
+    pen.classList.toggle("is-on", rosterEdit);
+  }
   list.replaceChildren();
-  const ids = richestIds(rollCallIds(present ? record.present : record.absent), record);
-  ids.forEach((id) => {
-    const line = rosterLine(id, record, present ? "present" : "absent");
-    if (line) list.append(line);
+  richestIds(sessionRollIds(record), record).forEach((id) => {
+    const name = personName(id, record);
+    if (!name) return;
+    const row = document.createElement("div");
+    row.className = "attend-row";
+    const label = document.createElement("span");
+    label.className = "acct-name";
+    const account = state.accounts.find((item) => item.id === id);
+    if (account) paintAccountName(label, account, "", false);
+    else label.textContent = name;
+    const absentOn = (record.absent || []).includes(id);
+    const presentOn = (record.present || []).includes(id) || !absentOn;
+    row.append(label, attendSwitch(presentOn && !absentOn, !rosterEdit, name, (kind) => setSessionMark(record.id, id, kind)));
+    if (absentOn) {
+      const reason = String((record.reasons && record.reasons[id]) || "").trim();
+      if (rosterEdit) {
+        row.append(reasonField(reason, (text) => {
+          const stored = sessionSource(record.id) || record;
+          if (!stored.reasons) stored.reasons = {};
+          if (text) stored.reasons[id] = text;
+          else delete stored.reasons[id];
+          if (sessionLive && sessionLive.id === record.id) saveSession();
+          else saveSessions();
+        }));
+      } else if (reason) {
+        const note = document.createElement("span");
+        note.className = "roster-reason";
+        note.textContent = reason;
+        row.append(note);
+      }
+    }
+    list.append(row);
   });
   empty.hidden = list.childElementCount > 0;
-  empty.textContent = present ? "Nobody was marked present." : "Nobody was marked absent.";
+  empty.textContent = "No accounts are on this role call.";
 }
 
 function fillSessionBooks(id) {
@@ -4314,7 +4386,11 @@ function fillSessionView(id) {
     closeSessionSides();
     return;
   }
-  if (viewingSession !== id) attendEdit = false;
+  if (viewingSession !== id) {
+    attendEdit = false;
+    rosterEdit = false;
+    sessionPlaceEdit = false;
+  }
   viewingSession = id;
   const live = Boolean(sessionLive && sessionLive.id === id);
   $("session-view-title").textContent = live
@@ -5254,13 +5330,39 @@ function paintTabBadges() {
     moves: requests.filter((item) => item.status === "pending").length
       + requests.filter((item) => item.status === "pending-debt" && !seenDebts.has(item.id)).length
       + assetBuys.filter((item) => item.status === "pending").length,
-    government: taxes.filter((item) => item.status === "review").length,
+    government: taxes.filter((item) => item.status === "review").length
+      + assetBuys.filter((item) => item.status === "pending").length
+      + orders.filter((item) => BigInt(item.fine || "0") > BigInt(item.paidFine || "0")).length,
     resort: plays.filter((item) => item.status === "review").length,
   };
   document.querySelectorAll(".tabs button").forEach((button) => {
     const tab = button.dataset.tab;
     let badge = button.querySelector(".tab-badge");
     const count = counts[tab] || 0;
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "tab-badge";
+      badge.setAttribute("aria-hidden", "true");
+      button.append(badge);
+    }
+  });
+  paintGovTabBadges();
+}
+
+function paintGovTabBadges() {
+  const counts = {
+    "gov-tab-taxes": taxes.filter((item) => item.status === "review").length,
+    "gov-tab-assets": assetBuys.filter((item) => item.status === "pending").length,
+    "gov-tab-order": orders.filter((item) => BigInt(item.fine || "0") > BigInt(item.paidFine || "0")).length,
+  };
+  Object.entries(counts).forEach(([id, count]) => {
+    const button = $(id);
+    if (!button) return;
+    let badge = button.querySelector(".tab-badge");
     if (!count) {
       if (badge) badge.remove();
       return;
@@ -8692,7 +8794,9 @@ function paintResortSessionStats() {
   }, null);
   if (sessionTable) {
     sessionTable.replaceChildren();
+    const casinoTaxPaid = listedTaxes().filter((item) => isCasinoFiledTax(item) && item.status === "paid").reduce((sum, item) => sum + looseBig(item.totals?.invoice || "0"), 0n);
     [
+      ["Casino taxes paid", null, `${formatAmount(casinoTaxPaid.toString())} ₲`],
       ["Biggest cash-in", biggestIn, biggestIn ? `${formatAmount(biggestIn.amount)} ₲` : "None yet"],
       ["Biggest cash-out", biggestOut, biggestOut ? `${formatAmount(biggestOut.cashOut)} ₲` : "None yet"],
     ].forEach(([label, play, value]) => {
@@ -9524,6 +9628,7 @@ function refreshTaxEdit() {
 function commitTaxEdit() {
   const item = taxes.find((entry) => entry.id === taxSheetId);
   if (!item) return false;
+  if (isCasinoFiledTax(item)) return false;
   const lines = linesFromSheet(item);
   const expenses = expensesFromSheet(item);
   const totals = taxTotals(lines, taxRatesOf(item), expenses);
@@ -9870,6 +9975,9 @@ function fillTaxSheet() {
     setSide("tax-sheet", false);
     return;
   }
+  if (isCasinoFiledTax(item)) taxEditing = false;
+  const editButton = $("tax-sheet-edit");
+  if (editButton) editButton.hidden = isCasinoFiledTax(item);
   const totals = taxEditing
     ? taxTotals(item.lines || [], taxRatesOf(item), item.expenses || [])
     : (item.totals || { revenue: "0", vat: "0", profit: "0", expenses: "0", tax: "0", invoice: "0" });
@@ -12622,7 +12730,7 @@ function houseNet(play) {
 
 function houseGross(play) {
   if (!play || play.status !== "out") return 0n;
-  return houseNet(play) - looseBig(play.tax);
+  return houseNet(play) - looseBig(play.tax) - looseBig(play.cut);
 }
 
 function moneySize(amount) {
@@ -12678,11 +12786,10 @@ function renderResort() {
   rows.className = "facts-table resort-stats";
   rows.replaceChildren();
   [
-    ["Amount received", disbursed],
-    ["Amount paid", received],
-    ["Tax on gaming profits", tax],
-    ["Profit shares paid", finished.reduce((sum, play) => sum + looseBig(play.cut), 0n)],
-    ["Casino taxes paid", listedTaxes().filter((item) => isCasinoFiledTax(item) && item.status === "paid").reduce((sum, item) => sum + looseBig(item.totals?.invoice || "0"), 0n)],
+    ["Gross Revenue", disbursed],
+    ["Gross Paid", received],
+    ["Income Tax Paid", tax],
+    ["Profit Shares Paid", finished.reduce((sum, play) => sum + looseBig(play.cut), 0n)],
   ].forEach(([label, amount]) => {
     const row = document.createElement("tr");
     const name = document.createElement("th");
@@ -13280,7 +13387,7 @@ function accountChoices() {
 function fillRole(id, saved, key) {
   const root = $(id);
   if (!root) return;
-  const value = root.dataset.ready ? (root.dataset.value || "") : (saved || "");
+  const value = saved || "";
   root.dataset.ready = "1";
   mountPicker(root, accountChoices(), value, (picked) => {
     state.settings[key] = picked;
@@ -13518,6 +13625,10 @@ function commitSettings() {
     next.skipAttend = [...document.querySelectorAll("[data-attend]:checked")].map((input) => input.value);
     next.staffHelpOff = [...document.querySelectorAll("[data-help-off]:checked")].map((input) => input.value);
   }
+  [["tax-account", "taxAccountId"], ["gaming-account", "gamingAccountId"], ["casino-cut-account", "casinoCutAccountId"], ["interest-account", "interestAccountId"], ["loan-account", "loanAccountId"]].forEach(([id, key]) => {
+    const root = $(id);
+    if (root && root.dataset.ready) next[key] = root.dataset.value || "";
+  });
   next.boardSkip = state.accounts.filter((account) => isClosedAccount(account)).map((account) => account.id);
   if (JSON.stringify(next) === JSON.stringify(state.settings)) return;
   state.settings = next;
@@ -14594,6 +14705,8 @@ $("tax-sheet-back").addEventListener("click", () => {
 });
 $("tax-sheet-edit").addEventListener("click", () => {
   if (!taxSheetId) return;
+  const item = taxes.find((entry) => entry.id === taxSheetId);
+  if (item && isCasinoFiledTax(item)) return;
   if (taxEditing) {
     if (!commitTaxEdit()) return;
     taxEditing = false;
@@ -14764,20 +14877,47 @@ if ($("end-session-sheet")) $("end-session-sheet").addEventListener("click", (ev
   if (event.target === $("end-session-sheet")) closeEndSessionSheet();
 });
 $("session-edit").addEventListener("click", () => {
-  if (!sessionLive || sessionLive.id !== viewingSession) return;
-  attendEdit = !attendEdit;
-  const record = viewingSession ? sessionById(viewingSession) : null;
-  if (record) fillSessionFacts(record);
-});
-function openRoster(kind) {
   const record = viewingSession ? sessionById(viewingSession) : null;
   if (!record) return;
-  fillRoster(record, kind);
+  sessionPlaceEdit = !sessionPlaceEdit;
+  fillSessionFacts(record);
+  if (sessionPlaceEdit) $("session-place-edit")?.focus();
+});
+if ($("session-place-edit")) {
+  $("session-place-edit").addEventListener("change", saveSessionPlace);
+  $("session-place-edit").addEventListener("blur", saveSessionPlace);
+}
+function saveSessionPlace() {
+  const record = viewingSession ? sessionById(viewingSession) : null;
+  const input = $("session-place-edit");
+  if (!record || !input) return;
+  const place = String(input.value || "").trim().slice(0, 40);
+  const stored = sessionSource(record.id);
+  if (!stored) return;
+  stored.place = place;
+  if (sessionLive && sessionLive.id === record.id) saveSession();
+  else saveSessions();
+  const location = $("session-location");
+  if (location) location.textContent = place || state.settings.defaultPlace || "Not set";
+}
+function openRoster() {
+  const record = viewingSession ? sessionById(viewingSession) : null;
+  if (!record) return;
+  rosterEdit = false;
+  fillRoster(record);
   setSide("session-roster", true);
 }
-$("show-present").addEventListener("click", () => openRoster("present"));
-$("show-absent").addEventListener("click", () => openRoster("absent"));
-$("roster-back").addEventListener("click", () => setSide("session-roster", false));
+$("show-present").addEventListener("click", () => openRoster());
+$("roster-back").addEventListener("click", () => {
+  rosterEdit = false;
+  setSide("session-roster", false);
+});
+if ($("roster-edit")) $("roster-edit").addEventListener("click", () => {
+  const record = viewingSession ? sessionById(viewingSession) : null;
+  if (!record || !sessionLive || sessionLive.id !== record.id) return;
+  rosterEdit = !rosterEdit;
+  fillRoster(record);
+});
 $("session-menu").addEventListener("click", (event) => {
   if (event.target === $("session-menu")) closeSessionMenu();
 });
@@ -14785,7 +14925,7 @@ $("session-menu-edit").addEventListener("click", () => {
   const id = menuSessionId;
   closeSessionMenu();
   openSessionView(id);
-  attendEdit = true;
+  sessionPlaceEdit = true;
   const record = sessionById(id);
   if (record) fillSessionFacts(record);
 });

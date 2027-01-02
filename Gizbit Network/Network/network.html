@@ -393,8 +393,7 @@
         <div class="archive-body attend-body">
           <div class="cols attend-cols" aria-hidden="true">
             <span>Account</span>
-            <span>Present</span>
-            <span>Absent</span>
+            <span>Attendance</span>
           </div>
           <div id="attend-rows"></div>
           <p id="attend-empty" class="empty">No accounts yet. Add one before starting a session.</p>
@@ -410,7 +409,7 @@
               </svg>
               Back
             </button>
-            <button type="button" id="session-edit" class="session-pen" aria-label="Edit who is in">
+            <button type="button" id="session-edit" class="session-pen" aria-label="Edit location">
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             </button>
           </div>
@@ -433,19 +432,9 @@
               <span>Accounts present</span>
               <strong id="attended-count">0</strong>
             </button>
-            <button type="button" class="attend-panel" id="show-absent">
-              <span class="swatch absent" aria-hidden="true"></span>
-              <span>Accounts absent</span>
-              <strong id="absent-count">0</strong>
-            </button>
           </div>
           <div id="session-edit-box" hidden>
-            <div class="cols attend-cols" aria-hidden="true">
-              <span>Account</span>
-              <span>Present</span>
-              <span>Absent</span>
-            </div>
-            <div id="session-edit-rows"></div>
+            <label class="field"><span>Location</span><input id="session-place-edit" maxlength="40" autocomplete="off" /></label>
           </div>
           <p id="session-clock" class="session-clock" hidden>0:00</p>
           <button type="button" id="session-books-go" class="btn"><span class="pl-mark" aria-hidden="true">↑↓</span> Profits and losses</button>
@@ -456,17 +445,26 @@
         </div>
       </section>
       <section id="session-roster" class="side-page above" aria-hidden="true">
-        <div class="archive-head">
-          <button type="button" id="roster-back" class="side-back">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            Back
-          </button>
+        <div class="archive-head session-head">
+          <div class="session-head-bar">
+            <button type="button" id="roster-back" class="side-back">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Back
+            </button>
+            <button type="button" id="roster-edit" class="session-pen" aria-label="Edit role call" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20l4.5-1.2L19 8.3 15.7 5 5.2 15.5 4 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M13.8 6.8l3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            </button>
+          </div>
           <h1 id="roster-title">Accounts present</h1>
         </div>
         <div class="archive-body">
-          <ul id="see-roster" class="people"></ul>
+          <div class="cols attend-cols" aria-hidden="true">
+            <span>Account</span>
+            <span>Attendance</span>
+          </div>
+          <div id="see-roster"></div>
           <p id="see-roster-empty" class="empty">Nobody is in this list.</p>
         </div>
       </section>
@@ -1367,8 +1365,8 @@
         <h1>Account selection</h1>
       </div>
       <div class="archive-body">
-        <div class="field"><span>Government Account</span><div id="tax-account" class="picker" data-value=""></div></div>
-        <div class="field"><span>Casino Account</span><div id="gaming-account" class="picker" data-value=""></div></div>
+        <div class="field"><span>Government account for automatic transfers</span><div id="tax-account" class="picker" data-value=""></div></div>
+        <div class="field"><span>Diamond Resort Casino account for automatic transfers</span><div id="gaming-account" class="picker" data-value=""></div></div>
         <label class="field"><span>Casino profit share (%)</span><input id="casino-cut" inputmode="numeric" autocomplete="off" /></label>
         <div class="field"><span>Casino Owner Account</span><div id="casino-cut-account" class="picker" data-value=""></div></div>
         <h2>Exclude from sessions and staff help</h2>

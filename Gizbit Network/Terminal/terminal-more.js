@@ -365,6 +365,7 @@
       if (button.querySelector("svg, img")) return;
       const label = (button.textContent || "").replace(/\s+/g, " ").trim();
       if (!label || label.length < 2 || /^[\d\s.,₲€*+-]+$/.test(label)) return;
+      if (/^undo\b/i.test(label) || button.classList.contains("toast-undo")) return;
       button.insertAdjacentHTML("afterbegin", buttonMark(label));
     });
   }

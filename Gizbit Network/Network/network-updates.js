@@ -722,6 +722,13 @@
 
   const baseFill = fillAccountPage;
   fillAccountPage = function (id) {
+    const factsNow = $("account-page-facts");
+    const editingFact = factsNow && (factsNow.contains(document.activeElement) || [...factsNow.querySelectorAll(".picker")].some((root) => root._pickerMenu && !root._pickerMenu.hidden));
+    if (editingFact) {
+      const account = state.accounts.find((item) => item.id === id);
+      if (account) paintAccountTitle(account);
+      return;
+    }
     baseFill(id);
     const account = state.accounts.find((item) => item.id === id);
     if (!account) return;
@@ -943,6 +950,7 @@
         <tr><th>Description:</th><td>${exchangeMemo(item)}</td></tr>
         <tr><th>Status:</th><td>${exchangeStatusLabel(item)}</td></tr>
       </table>
+      ${cleanSign(item.sign).length ? `<div class="exchange-sign-box"><p>Signature</p><canvas id="exchange-detail-sign" class="sign-view"></canvas></div>` : ""}
       <div class="receipt-actions">
         <button type="button" class="btn receipt-icon-btn" id="receipt-share" aria-label="Share receipt"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="btn ghost receipt-icon-btn" id="receipt-copy" aria-label="Copy amount"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
@@ -956,6 +964,8 @@
       toast("Amount copied into a new exchange.");
     });
     $("receipt-refund")?.addEventListener("click", () => refundExchange(item));
+    const signCanvas = $("exchange-detail-sign");
+    if (signCanvas) requestAnimationFrame(() => drawSignature(signCanvas, cleanSign(item.sign)));
     setSide("exchange-detail", true);
   }
 
@@ -1283,7 +1293,7 @@
         list.append(option);
       });
     }
-    if (input) input.value = input.value || state.settings.defaultPlace || knownPlaces()[0] || "";
+    if (input) input.value = state.settings.defaultPlace || knownPlaces()[0] || "";
   };
 
   const baseFacts = fillSessionFacts;
@@ -1418,10 +1428,11 @@
 
   const baseOpenSheet = openSheet;
   openSheet = function () {
+    const opening = Boolean($("sheet")?.hidden);
     baseOpenSheet();
     if ($("acc-pass")) $("acc-pass").value = "";
     paintPassRules();
-    mountKindPicker($("acc-kind"), "guest");
+    if (opening) mountKindPicker($("acc-kind"), "guest");
   };
 
   function applyDefaultPlaces() {

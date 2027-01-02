@@ -1,4 +1,4 @@
-const CACHE = "gizbit-terminal-v120";
+const CACHE = "gizbit-terminal-v121";
 const ASSETS = [
   "./",
   "terminal.html",
@@ -17,6 +17,7 @@ const ASSETS = [
   "terminal-apple-touch-icon.png",
   "../Network/network-gov-tax.png",
   "../Network/network-gov-safe.png",
+  "../Network/network-birthday-cake.png",
   "terminal-tax-drop.png",
   "terminal-sign-pen.png",
   "terminal-success.mp3",

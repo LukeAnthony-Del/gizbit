@@ -115,6 +115,7 @@ TERMINAL_TEXT = [
     ("../Network/fonts/network-outfit-latin.woff2", "../fonts/outfit-latin.woff2"),
     ("../Network/network-gov-tax.png", "../gov-tax.png"),
     ("../Network/network-gov-safe.png", "../gov-safe.png"),
+    ("../Network/network-birthday-cake.png", "../birthday-cake.png"),
     ("../Network/network-link.js", "../link.js"),
     ("../Network/network.js", "../app.js"),
     ('base: "../Network/"', 'base: "../"'),

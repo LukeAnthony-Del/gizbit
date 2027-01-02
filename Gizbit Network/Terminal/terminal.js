@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.76.000";
+const VERSION = "3.77.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -382,7 +382,7 @@ function isBirthdayToday(account) {
 }
 
 function cakeMarkup() {
-  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h16v-6H4z" fill="#f4c56a"/><path d="M5 14h14v-3H5z" fill="#f7e1b5"/><path d="M12 4v4" fill="none" stroke="#c0392b" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.4" r="1.3" fill="#e85d4c"/></svg></span>`;
+  return `<span class="acct-cake" title="Birthday" aria-label="Birthday"><img src="../Network/network-birthday-cake.png" alt="" width="18" height="18" /></span>`;
 }
 
 function defaultSettings() {
@@ -803,15 +803,17 @@ function refreshStatus() {
 }
 
 function matching(ph) {
-  return (ledger?.accounts || []).filter((account) => account.ph === ph);
+  return (ledger?.accounts || []).filter((account) => account.ph === ph && !isClosedAccount(account));
 }
 
 function keepSessionAccount() {
+  const current = accountId && (ledger?.accounts || []).find((item) => item.id === accountId);
+  if (current && isClosedAccount(current)) return false;
   if (!sessionPh || matching(sessionPh).length) return Boolean(sessionPh && matching(sessionPh).length);
   const still = accountId && (ledger?.accounts || []).find((item) => item.id === accountId);
-  if (!still) return false;
+  if (!still || isClosedAccount(still)) return false;
   sessionPh = still.ph;
-  return true;
+  return matching(sessionPh).length > 0;
 }
 
 function forgetBook() {
@@ -5525,7 +5527,12 @@ $("other-amount").addEventListener("input", () => {
   liftAmount();
 });
 $("account-pick").addEventListener("change", () => {
-  accountId = $("account-pick").value;
+  const next = accountById($("account-pick").value);
+  if (!next || isClosedAccount(next)) {
+    paintAccount();
+    return;
+  }
+  accountId = next.id;
   paintAccount();
   renderHistory();
   renderSendAccounts();
