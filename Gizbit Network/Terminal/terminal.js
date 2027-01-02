@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.81.001";
+const VERSION = "3.81.002";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -956,12 +956,28 @@ function playVaultLock(locking) {
   }, locking ? 1600 : 1200);
 }
 
-function setTerminalLock(on) {
+let lockSeenAt = 0;
+
+function setTerminalLock(on, ts) {
+  const when = Number(ts) || 0;
+  if (when && lockSeenAt && when < lockSeenAt) return;
+  if (when) lockSeenAt = when;
   localStorage.setItem("gizbit-term-locked", on ? "1" : "0");
   const node = $("term-lock");
   if (!node) return;
   node.classList.remove("is-shut", "is-opening");
   node.hidden = !on;
+}
+
+function applyRemoteLock(body) {
+  const when = Number(body?.ts) || 0;
+  if (when && lockSeenAt && when < lockSeenAt) return;
+  const id = thisDeviceId();
+  const lockedDevices = Array.isArray(body?.lockedDevices) ? body.lockedDevices : (body?.settings?.lockedDevices || []);
+  const phoneLocked = body && body.locked === true;
+  setTerminalLock(Boolean(phoneLocked || (id && lockedDevices.includes(id))), when || Date.now());
+  if (Array.isArray(body?.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
+  else if (body?.settings && Array.isArray(body.settings.lockedAccounts)) setLockedAccounts(body.settings.lockedAccounts);
 }
 
 function lockedAccountIds() {
@@ -1203,9 +1219,7 @@ function applyDeviceGate(body) {
     $("login-msg").textContent = "This phone was removed from the Network.";
     return true;
   }
-  const lockedDevices = Array.isArray(body?.lockedDevices) ? body.lockedDevices : (body?.settings?.lockedDevices || []);
-  const phoneLocked = body && body.locked === true;
-  setTerminalLock(Boolean(phoneLocked || (id && lockedDevices.includes(id))), true);
+  applyRemoteLock(body);
   return false;
 }
 
@@ -1422,8 +1436,8 @@ async function handleMessage(data) {
     refreshStatus();
   }
   if (body.kind === "lock") {
-    setTerminalLock(body.locked === true);
-    if (Array.isArray(body.lockedAccounts)) setLockedAccounts(body.lockedAccounts);
+    applyRemoteLock(body);
+    return;
   }
   if (body.kind === "ring") {
     const ring = $("ring");
@@ -1562,9 +1576,16 @@ function listen() {
   let inbound = Promise.resolve();
   source.onmessage = (event) => {
     markStreamAlive();
+    let parsed = null;
+    try { parsed = JSON.parse(event.data); } catch { parsed = null; }
+    const text = typeof parsed?.message === "string" ? parsed.message : "";
+    if (/"kind"\s*:\s*"lock"/.test(text)) {
+      handleMessage(parsed).catch(() => {});
+      return;
+    }
     inbound = inbound.then(async () => {
       try {
-        await handleMessage(JSON.parse(event.data));
+        await handleMessage(parsed || JSON.parse(event.data));
       } catch {
         /* Ignore a malformed event. */
       }

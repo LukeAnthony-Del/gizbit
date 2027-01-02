@@ -60,7 +60,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.16.001";
+const VERSION = "3.16.002";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1642,8 +1642,8 @@ function alertClosedPhones(sentence, payload) {
   }).catch(() => {});
 }
 
-function publish(sentence, payload) {
-  const job = postChain.then(async () => {
+function publish(sentence, payload, urgent) {
+  const send = async () => {
     if (cloudOn()) {
       try {
         await cloud.publish(encode(sentence, payload));
@@ -1688,7 +1688,9 @@ function publish(sentence, payload) {
     linkBroken = false;
     lastSend = Date.now();
     paintLink();
-  });
+  };
+  if (urgent) return send();
+  const job = postChain.then(send);
   postChain = job.catch(() => {});
   return job;
 }
@@ -15373,38 +15375,33 @@ function fillLockRows() {
   });
 }
 
-async function publishLockState() {
-  await publish(terminalLocked ? "Terminal locked" : "Terminal unlocked", {
+function lockPayload(locked) {
+  return {
     v: 1,
     kind: "lock",
-    locked: terminalLocked,
+    locked: Boolean(locked),
     lockedAccounts: lockedAccountIds(),
+    lockedDevices: state.settings.lockedDevices || [],
     ts: Date.now(),
-  });
-  publishLedger([]).catch(() => {});
+  };
 }
 
-async function setPhoneLock(next) {
-  const phone = $("lock-phone");
-  if (phone) phone.disabled = true;
-  try {
-    await publish(next ? "Terminal locked" : "Terminal unlocked", {
-      v: 1,
-      kind: "lock",
-      locked: next,
-      lockedAccounts: lockedAccountIds(),
-      ts: Date.now(),
-    });
-    terminalLocked = next;
-    localStorage.setItem(TERM_LOCK, next ? "1" : "0");
-    playVaultLock(next);
+function publishLockState() {
+  return publish(terminalLocked ? "Terminal locked" : "Terminal unlocked", lockPayload(terminalLocked), true).catch(() => {});
+}
+
+function setPhoneLock(next) {
+  const previous = terminalLocked;
+  terminalLocked = next;
+  localStorage.setItem(TERM_LOCK, next ? "1" : "0");
+  playVaultLock(next);
+  paintLock();
+  publish(next ? "Terminal locked" : "Terminal unlocked", lockPayload(next), true).catch(() => {
+    terminalLocked = previous;
+    localStorage.setItem(TERM_LOCK, previous ? "1" : "0");
     paintLock();
-    publishLedger([]).catch(() => {});
-  } catch {
-    /* Keep the previous lock if the terminal cannot be reached. */
-  } finally {
-    if (phone) phone.disabled = false;
-  }
+    toast("The terminal could not be reached.");
+  });
 }
 
 function setAccountLock(id, on) {
@@ -15414,7 +15411,7 @@ function setAccountLock(id, on) {
   state.settings.lockedAccounts = [...next];
   saveAccounts();
   fillLockRows();
-  publishLockState().catch(() => {});
+  publishLockState();
 }
 
 const CALL_ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -16004,8 +16001,8 @@ function setDeviceLock(id, on) {
   else next.delete(id);
   state.settings.lockedDevices = [...next];
   saveAccounts();
-  publishLedger([]).catch(() => {});
   fillDeviceRows();
+  publishLockState();
 }
 
 function removeDevice(id) {

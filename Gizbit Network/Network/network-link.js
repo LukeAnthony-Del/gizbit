@@ -262,7 +262,7 @@
     if (value.f === device || seen.has(key)) return;
     const t = Number(value.t);
     seen.set(key, Number.isFinite(t) ? t : 0);
-    chain = chain.then(async () => {
+    const deliver = async () => {
       try {
         // The old cursor is for the old relay, so no time is passed and it stays untouched.
         // The age lets the app tell a message sent just now from one replayed after being away.
@@ -273,7 +273,13 @@
         /* One bad message must not stop the ones behind it. */
       }
       noteCursor(key, t);
-    });
+    };
+    // A lock must not wait behind a backlog of history messages.
+    if (/"kind"\s*:\s*"lock"/.test(value.b)) {
+      deliver();
+      return;
+    }
+    chain = chain.then(deliver);
   }
 
   function attach() {
