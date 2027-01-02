@@ -949,6 +949,7 @@ main {
 .btn.ghost { background: #e7eef4; color: var(--navy); }
 .btn.slim { width: auto; min-height: 40px; }
 .btn:disabled { opacity: 0.45; }
+#history-older { width: 100%; margin-top: 12px; }
 .call-screen[hidden] { display: none; }
 .call-screen {
   position: fixed;

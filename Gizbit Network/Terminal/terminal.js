@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.81.002";
+const VERSION = "3.82.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1069,6 +1069,43 @@ let activityGone = new Set();
 let activityKeep = null;
 let activityPaintTimer = 0;
 
+let historyMore = true;
+let historyAsking = false;
+const historyOpenedDays = new Set();
+
+function paintOlderHistory() {
+  const button = $("history-older");
+  if (!button) return;
+  button.hidden = !historyMore;
+  button.disabled = historyAsking;
+  button.textContent = historyAsking ? "Loading older exchanges…" : "Show older exchanges";
+}
+
+function acceptOlderHistory(body) {
+  if (!ledger || !body) return;
+  historyAsking = false;
+  if (Array.isArray(body.requests) && body.requests.length) {
+    const incoming = body.requests.filter((item) => item && !activityGone.has(item.id));
+    ledger.requests = mergeById(ledger.requests, incoming, 20000);
+    saveLedger();
+  }
+  historyMore = body.done !== true && Array.isArray(body.requests) && body.requests.length > 0;
+  if (sessionPh) renderHistory();
+  else paintOlderHistory();
+}
+
+function askOlderHistory() {
+  if (historyAsking || !historyMore || !ledger) return;
+  const rows = ledger.requests || [];
+  const before = rows.reduce((oldest, item) => Math.min(oldest, Number(item.ts) || Date.now()), Date.now());
+  historyAsking = true;
+  paintOlderHistory();
+  publish("Older exchanges", { v: 1, kind: "history-ask", before, limit: 40, ts: Date.now() }).catch(() => {
+    historyAsking = false;
+    paintOlderHistory();
+  });
+}
+
 function acceptActivity(body, forceReplace) {
   if (!ledger || !body) return;
   // A full snapshot can replace history. Paged snapshots merge so older exchanges stay.
@@ -1080,13 +1117,13 @@ function acceptActivity(body, forceReplace) {
   if (Array.isArray(body.requests) && body.requests.length) {
     const incoming = body.requests.filter((item) => item && !activityGone.has(item.id));
     ledger.requests = replace
-      ? incoming.slice(0, 400)
-      : mergeById(ledger.requests, incoming, 400);
+      ? incoming.slice(0, 20000)
+      : mergeById(ledger.requests, incoming, 20000);
     prunePendingRequests(ledger.requests);
   }
   if (Array.isArray(body.interest) && body.interest.length) {
     const interest = body.interest.filter((item) => item && !activityGone.has(item.id));
-    ledger.requests = mergeById(ledger.requests, interest, 400);
+    ledger.requests = mergeById(ledger.requests, interest, 20000);
     prunePendingRequests(ledger.requests);
   }
   if (Array.isArray(body.plays) && body.plays.length) {
@@ -1444,6 +1481,7 @@ async function handleMessage(data) {
     if (ring) ring.hidden = false;
   }
   if (body.kind === "activity") acceptActivity(body, true);
+  if (body.kind === "history") acceptOlderHistory(body);
   if (body.kind === "tax-sync") acceptTaxSync(body);
   if (body.kind === "sync") {
     if (Array.isArray(body.requests) || Array.isArray(body.plays)) acceptActivity(body);
@@ -2440,9 +2478,10 @@ function renderHistory() {
     if (filter === "transfers" && kind !== "transfer") return false;
     const hay = `${item.name || ""} ${item.toName || ""} ${item.note || ""} ${item.op || ""}`.toLowerCase();
     return !needle || hay.includes(needle);
-  }).slice(0, 40);
+  });
   list.replaceChildren();
   if (empty) empty.hidden = items.length > 0;
+  paintOlderHistory();
   items.forEach((item) => {
     const strokes = signs[item.id] || item.sign;
     const hasSign = Array.isArray(strokes) && strokes.length > 0;
@@ -2716,6 +2755,7 @@ function showHome() {
     if (pane) pane.classList.remove("is-front");
   });
   closeTaxForm();
+  historyOpenedDays.clear();
   if (sessionPh) {
     $("logout").hidden = false;
     bumpIdle();
@@ -3630,7 +3670,9 @@ $("exchange-back").addEventListener("click", () => {
 $("open-activity").addEventListener("click", () => {
   setActivityPane($("activity-filters")?.dataset.pane || "all");
   showSide("activity");
+  askOlderHistory();
 });
+if ($("history-older")) $("history-older").addEventListener("click", () => askOlderHistory());
 $("activity-back").addEventListener("click", () => showHome());
 
 function euroRate() {

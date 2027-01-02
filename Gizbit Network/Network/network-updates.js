@@ -845,7 +845,7 @@
   const baseFilter = passesExchangeFilter;
   passesExchangeFilter = function (item) {
     if (!baseFilter(item)) return false;
-    const signed = cleanSign(item.sign).length > 0;
+    const signed = exchangeHasSign(item);
     if (exchangeSignFilter === "yes" && !signed) return false;
     if (exchangeSignFilter === "no" && signed) return false;
     return true;
@@ -929,12 +929,13 @@
     return "—";
   }
 
-  function openExchangeDetail(id) {
+  async function openExchangeDetail(id) {
     const item = requests.find((row) => row.id === id);
     const body = $("exchange-detail-body");
     if (!item || !body) return;
     viewingExchangeId = id;
     stampReceipt(item);
+    if (exchangeHasSign(item) && !exchangeSign(item).length) await loadExchangeSign(item.id);
     const auto = isAutomatedExchange(item) || item.op === "interest" || String(item.memo || "").includes("tax") || String(item.memo || "").includes("Casino");
     body.innerHTML = `
       <table class="facts-table">
@@ -950,7 +951,7 @@
         <tr><th>Description:</th><td>${exchangeMemo(item)}</td></tr>
         <tr><th>Status:</th><td>${exchangeStatusLabel(item)}</td></tr>
       </table>
-      ${cleanSign(item.sign).length ? `<div class="exchange-sign-box"><p>Signature</p><canvas id="exchange-detail-sign" class="sign-view"></canvas></div>` : ""}
+      ${exchangeSign(item).length ? `<div class="exchange-sign-box"><p>Signature</p><canvas id="exchange-detail-sign" class="sign-view"></canvas></div>` : ""}
       <div class="receipt-actions">
         <button type="button" class="btn receipt-icon-btn" id="receipt-share" aria-label="Share receipt"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="btn ghost receipt-icon-btn" id="receipt-copy" aria-label="Copy amount"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
@@ -965,7 +966,7 @@
     });
     $("receipt-refund")?.addEventListener("click", () => refundExchange(item));
     const signCanvas = $("exchange-detail-sign");
-    if (signCanvas) requestAnimationFrame(() => drawSignature(signCanvas, cleanSign(item.sign)));
+    if (signCanvas) requestAnimationFrame(() => drawSignature(signCanvas, exchangeSign(item)));
     setSide("exchange-detail", true);
   }
 
@@ -1620,7 +1621,7 @@
 
   function applyScore(item, sign) {
     if (!item) return null;
-    const score = scoreSignature(item.accountId, sign || item.sign, item.id);
+    const score = scoreSignature(item.accountId, sign || exchangeSign(item), item.id);
     if (score == null) return null;
     item.signScore = score;
     if (score < scoreFloor()) return score;

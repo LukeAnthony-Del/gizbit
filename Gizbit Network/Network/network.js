@@ -5,7 +5,9 @@ const NTFY = "https://ntfy.envs.net";
 const STORAGE = "gizbit-accounts";
 const ACTIVITY = "gizbit-activity";
 const REQUESTS = "gizbit-requests";
-const REQUEST_KEEP = 400;
+const REQUEST_KEEP = 20000;
+const HISTORY_RECENT = 80;
+const HISTORY_DB = "gizbit-history";
 const PASSNOTES = "gizbit-pass-notes";
 const TAXES = "gizbit-taxes";
 const USUAL = "gizbit-usual";
@@ -60,7 +62,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.16.002";
+const VERSION = "3.17.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -183,7 +185,18 @@ function openVault() {
   });
 }
 
-function saveVaultSnapshot(bag = collectBackupBag()) {
+function fullBackupBag() {
+  const bag = collectBackupBag();
+  bag.history = historyPayloadRows();
+  return bag;
+}
+
+function saveVaultSnapshot(bag) {
+  if (bag) return writeVaultSnapshot(bag);
+  return readyHistory().then(() => loadAllHistorySigns()).then(() => writeVaultSnapshot(fullBackupBag()));
+}
+
+function writeVaultSnapshot(bag = collectBackupBag()) {
   if (!accountsFromBag(bag)) return Promise.resolve(false);
   return openVault().then((db) => new Promise((resolve) => {
     const tx = db.transaction(VAULT_STORE, "readwrite");
@@ -240,6 +253,13 @@ async function restoreFromVault() {
     if (usableAccounts(primary && primary.accounts).length) return false;
     const bag = await loadVaultSnapshot();
     if (!writeBackupBag(bag)) return false;
+    if (Array.isArray(bag.history)) await restoreHistoryRows(bag.history);
+    else if (bag[REQUESTS]) {
+      try {
+        const rows = typeof bag[REQUESTS] === "string" ? JSON.parse(bag[REQUESTS]) : bag[REQUESTS];
+        await restoreHistoryRows(rows);
+      } catch { /* The recent list is already restored. */ }
+    }
     return true;
   } catch {
     return false;
@@ -267,7 +287,7 @@ function mirrorData() {
       /* The new mirror still gets written. */
     }
     localStorage.setItem(MIRROR, JSON.stringify(bag));
-    saveVaultSnapshot(bag);
+    saveVaultSnapshot();
     queueCloudArchive();
     queueCloudBank();
   } catch {
@@ -275,8 +295,10 @@ function mirrorData() {
   }
 }
 
-function downloadBackupFile() {
-  const bag = collectBackupBag();
+async function downloadBackupFile() {
+  await readyHistory();
+  await loadAllHistorySigns();
+  const bag = fullBackupBag();
   if (!accountsFromBag(bag)) {
     toast("Nothing to back up yet.");
     return;
@@ -320,6 +342,13 @@ async function importBackupFile(file) {
     if (!writeBackupBag(bag)) {
       toast("Could not restore that backup.");
       return;
+    }
+    if (Array.isArray(bag.history)) await restoreHistoryRows(bag.history);
+    else if (bag[REQUESTS]) {
+      try {
+        const rows = typeof bag[REQUESTS] === "string" ? JSON.parse(bag[REQUESTS]) : bag[REQUESTS];
+        await restoreHistoryRows(rows);
+      } catch { /* Reload still reads the restored recent list. */ }
     }
     await saveVaultSnapshot(bag);
     toast("Backup restored — reloading");
@@ -1174,6 +1203,210 @@ function loadList(key) {
   }
 }
 
+const historySigns = new Map();
+let historyReady = false;
+let historyBoot = null;
+let historySave = Promise.resolve();
+
+function openHistoryDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("no-idb"));
+      return;
+    }
+    const req = indexedDB.open(HISTORY_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("exchanges")) db.createObjectStore("exchanges", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("signatures")) db.createObjectStore("signatures", { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("history-open"));
+  });
+}
+
+function idbAll(db, store) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, "readonly");
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error || new Error("history-read"));
+  });
+}
+
+function idbGet(db, store, id) {
+  return new Promise((resolve) => {
+    const tx = db.transaction(store, "readonly");
+    const req = tx.objectStore(store).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => resolve(null);
+  });
+}
+
+function exchangeSign(item) {
+  if (!item) return [];
+  const live = cleanSign(item.sign);
+  if (live.length) return live;
+  return cleanSign(historySigns.get(item.id));
+}
+
+function exchangeHasSign(item) {
+  return Boolean(item && (item.hasSign || exchangeSign(item).length));
+}
+
+function rememberExchangeSign(item) {
+  if (!item || typeof item.id !== "string") return;
+  const sign = cleanSign(item.sign);
+  if (sign.length) {
+    historySigns.set(item.id, sign);
+    item.hasSign = true;
+  } else if (historySigns.has(item.id)) item.hasSign = true;
+  delete item.sign;
+}
+
+function listRecord(item) {
+  const row = { ...item };
+  delete row.sign;
+  if (exchangeHasSign(item)) row.hasSign = true;
+  else delete row.hasSign;
+  return row;
+}
+
+function historyPayloadRows() {
+  return requests.slice(0, REQUEST_KEEP).map((item) => {
+    const row = listRecord(item);
+    const sign = exchangeSign(item);
+    if (sign.length) row.sign = sign;
+    return row;
+  });
+}
+
+async function loadExchangeSign(id) {
+  if (!id) return [];
+  if (historySigns.has(id)) return cleanSign(historySigns.get(id));
+  try {
+    const db = await openHistoryDb();
+    const row = await idbGet(db, "signatures", id);
+    db.close();
+    const sign = cleanSign(row && row.sign);
+    if (sign.length) historySigns.set(id, sign);
+    const item = requests.find((entry) => entry.id === id);
+    if (item && sign.length) item.hasSign = true;
+    return sign;
+  } catch {
+    return [];
+  }
+}
+
+async function loadAllHistorySigns() {
+  try {
+    const db = await openHistoryDb();
+    const rows = await idbAll(db, "signatures");
+    db.close();
+    rows.forEach((row) => {
+      const sign = cleanSign(row && row.sign);
+      if (row && row.id && sign.length) historySigns.set(row.id, sign);
+    });
+  } catch {
+    /* Signs already in memory still print. */
+  }
+}
+
+async function writeHistory() {
+  const db = await openHistoryDb();
+  const ids = new Set(requests.map((item) => item && item.id).filter(Boolean));
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(["exchanges", "signatures"], "readwrite");
+    const exchanges = tx.objectStore("exchanges");
+    const signatures = tx.objectStore("signatures");
+    const keys = exchanges.getAllKeys();
+    keys.onsuccess = () => {
+      (keys.result || []).forEach((id) => {
+        if (ids.has(id)) return;
+        exchanges.delete(id);
+        signatures.delete(id);
+        historySigns.delete(id);
+      });
+      requests.forEach((item) => {
+        if (!item || typeof item.id !== "string") return;
+        exchanges.put(listRecord(item));
+        const sign = exchangeSign(item);
+        if (sign.length) signatures.put({ id: item.id, sign });
+        else signatures.delete(item.id);
+      });
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error || new Error("history-write"));
+    };
+  });
+}
+
+function queueHistorySave() {
+  if (!historyReady) return;
+  historySave = historySave.then(() => writeHistory()).catch(() => {});
+}
+
+function readyHistory() {
+  if (!historyBoot) historyBoot = loadHistory();
+  return historyBoot;
+}
+
+async function loadHistory() {
+  try {
+    const db = await openHistoryDb();
+    const stored = await idbAll(db, "exchanges");
+    const signs = await idbAll(db, "signatures");
+    db.close();
+    signs.forEach((row) => {
+      const sign = cleanSign(row && row.sign);
+      if (row && row.id && sign.length) historySigns.set(row.id, sign);
+    });
+    const byId = new Map();
+    stored.forEach((item) => {
+      if (item && typeof item.id === "string") byId.set(item.id, item);
+    });
+    requests.forEach((item) => {
+      if (!item || typeof item.id !== "string") return;
+      rememberExchangeSign(item);
+      byId.set(item.id, { ...(byId.get(item.id) || {}), ...listRecord(item) });
+    });
+    const merged = [...byId.values()].sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+    merged.forEach((item) => {
+      if (historySigns.has(item.id) || item.hasSign) item.hasSign = true;
+      delete item.sign;
+    });
+    requests.splice(0, requests.length, ...merged.slice(0, REQUEST_KEEP));
+    historyReady = true;
+    saveRequests();
+    absorbStoredSigns();
+    try { render(); } catch { /* The lists are saved even if a section cannot paint. */ }
+    if (!$("moves")?.hidden) renderActivity();
+  } catch {
+    historyReady = true;
+    requests.forEach(rememberExchangeSign);
+  }
+}
+
+async function restoreHistoryRows(rows) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const byId = new Map(requests.map((item) => [item.id, item]));
+  rows.forEach((item) => {
+    if (!item || typeof item.id !== "string") return;
+    rememberExchangeSign(item);
+    byId.set(item.id, { ...(byId.get(item.id) || {}), ...listRecord(item) });
+  });
+  const merged = [...byId.values()].sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  requests.splice(0, requests.length, ...merged.slice(0, REQUEST_KEEP));
+  historyReady = true;
+  saveRequests();
+  await historySave;
+}
+
 function sanitize(account) {
   if (!account || typeof account.id !== "string" || !/^[\w-]{8,}$/.test(account.id)) return null;
   if (!/^[0-9a-f]{64}$/.test(account.ph || "")) return null;
@@ -1365,16 +1598,25 @@ function roleAccountSign(accountId) {
 
 function stampRoleSigns() {
   requests.forEach((item) => {
-    if (!item || cleanSign(item.sign).length) return;
+    if (!item || exchangeSign(item).length) return;
     const sign = roleAccountSign(item.accountId);
-    if (sign.length) item.sign = sign;
+    if (!sign.length) return;
+    historySigns.set(item.id, sign);
+    item.hasSign = true;
   });
 }
 
 function saveRequests() {
   stampRoleSigns();
+  requests.forEach(rememberExchangeSign);
   if (requests.length > REQUEST_KEEP) requests.splice(REQUEST_KEEP);
-  let keep = requests.slice();
+  const source = historyReady ? requests.slice(0, HISTORY_RECENT).map(listRecord) : requests.map((item) => {
+    const row = { ...item };
+    const sign = exchangeSign(item);
+    if (sign.length) row.sign = sign;
+    return row;
+  });
+  let keep = source;
   while (keep.length) {
     try {
       localStorage.setItem(REQUESTS, JSON.stringify(keep));
@@ -1384,8 +1626,9 @@ function saveRequests() {
       keep = keep.slice(0, Math.max(40, Math.floor(keep.length * 0.75)));
     }
   }
-  if (keep.length < requests.length) requests.splice(keep.length);
+  if (!historyReady && keep.length < requests.length) requests.splice(keep.length);
   mirrorData();
+  queueHistorySave();
 }
 
 function savePassNotes() {
@@ -1854,7 +2097,7 @@ function publishActivity(force) {
   const full = force === true;
   const settled = requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt");
   const requestRows = requests.filter((item) => item.status === "pending" || item.status === "pending-debt")
-    .concat(full ? settled : settled.slice(0, 24))
+    .concat(settled.slice(0, 24))
     .filter((item, index, rows) => rows.findIndex((row) => row.id === item.id) === index)
     .map(activityRequestRow);
   const playRows = (full ? plays : plays.slice(0, 8)).map((item) => ({
@@ -1869,7 +2112,7 @@ function publishActivity(force) {
     status: item.status,
     ts: item.ts,
   }));
-  const interestRows = requests.filter((item) => item.op === "interest").slice(0, full ? requests.length : 8).map((item) => ({
+  const interestRows = requests.filter((item) => item.op === "interest").slice(0, 8).map((item) => ({
     id: item.id,
     accountId: item.accountId,
     name: item.name,
@@ -2595,7 +2838,7 @@ function noteSign(accountId, id, sign, quiet) {
 function absorbStoredSigns() {
   let changed = false;
   requests.forEach((item) => {
-    if (noteSign(item.accountId, item.id, item.sign, true)) changed = true;
+    if (noteSign(item.accountId, item.id, exchangeSign(item), true)) changed = true;
   });
   taxes.forEach((item) => {
     if (noteSign(item.accountId, item.id, item.sign, true)) changed = true;
@@ -2653,21 +2896,11 @@ let accountExchangeReturn = "";
 let lastCasinoCashOut = null;
 
 function loadDayFolds() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(DAY_FOLD_KEY) || "{}");
-    (saved.closed || []).forEach((key) => closedDays.add(key));
-    Object.entries(saved.opened || {}).forEach(([key, ts]) => openedDays.set(key, Number(ts) || 0));
-    (saved.closedCasino || []).forEach((key) => closedCasinoDays.add(key));
-    Object.entries(saved.openedCasino || {}).forEach(([key, ts]) => openedCasinoDays.set(key, Number(ts) || 0));
-    Object.entries(saved.lists || {}).forEach(([name, pack]) => {
-      const store = listFolds[name];
-      if (!store || !pack) return;
-      (pack.closed || []).forEach((key) => store.closed.add(key));
-      Object.entries(pack.opened || {}).forEach(([key, ts]) => store.opened.set(key, Number(ts) || 0));
-    });
-  } catch {
-    /* A bad fold record just starts the days shut again. */
-  }
+  closedDays.clear();
+  openedDays.clear();
+  closedCasinoDays.clear();
+  openedCasinoDays.clear();
+  Object.values(listFolds).forEach((store) => clearFoldStore(store.closed, store.opened));
 }
 
 function saveDayFolds() {
@@ -2715,6 +2948,39 @@ function dayStartsShut(ts, key, shutSet, openSet) {
   return key !== today && key !== yesterdayKey();
 }
 
+function dayVisitShut(index, key, shutSet, openSet, query) {
+  if (searchHoldsOpen(query)) return false;
+  if (index === 0) return shutSet.has(key);
+  return !openSet.has(key);
+}
+
+function fillDayBody(block, fill, items) {
+  const body = block.querySelector(".day-body");
+  if (!body || body.dataset.filled === "1") return;
+  fill(body, items);
+  body.dataset.filled = "1";
+}
+
+function clearFoldStore(closed, opened) {
+  closed.clear();
+  opened.clear();
+}
+
+function resetTabFolds(tab) {
+  if (tab === "moves") clearFoldStore(closedDays, openedDays);
+  if (tab === "resort") clearFoldStore(closedCasinoDays, openedCasinoDays);
+  if (tab === "government") {
+    Object.values(listFolds).forEach((store) => clearFoldStore(store.closed, store.opened));
+  }
+}
+
+function resetArchiveFolds(id) {
+  if (id === "assets-archive") clearFoldStore(listFolds.assets.closed, listFolds.assets.opened);
+  if (id === "spend-archive") clearFoldStore(listFolds.spends.closed, listFolds.spends.opened);
+  if (id === "tax-archive") clearFoldStore(listFolds.taxes.closed, listFolds.taxes.opened);
+  if (id === "gaming-archive") clearFoldStore(listFolds.gaming.closed, listFolds.gaming.opened);
+}
+
 function groupByDay(items, stamp) {
   const groups = [];
   items.forEach((item) => {
@@ -2745,14 +3011,14 @@ function dayGroupTotal(store, items) {
 function makeDayGroup(group, store, fill, tag, first, query) {
   const body = document.createElement(tag === "li" ? "ul" : "div");
   body.className = "day-body";
-  fill(body, group.items);
   const fold = document.createElement("div");
   fold.className = "day-fold";
   fold.append(body);
   const block = document.createElement(tag === "li" ? "li" : "div");
   block.className = "day-group";
   block.dataset.day = group.key;
-  if (!searchHoldsOpen(query) && !first && dayStartsShut(group.ts, group.key, store.closed, store.opened)) block.classList.add("is-shut");
+  const shut = dayVisitShut(first ? 0 : 1, group.key, store.closed, store.opened, query);
+  if (shut) block.classList.add("is-shut");
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "day-head";
@@ -2771,10 +3037,11 @@ function makeDayGroup(group, store, fill, tag, first, query) {
     } else {
       store.closed.delete(group.key);
       store.opened.set(group.key, Date.now());
+      fillDayBody(block, fill, group.items);
     }
-    saveDayFolds();
   });
   block.append(toggle, fold);
+  if (!shut) fillDayBody(block, fill, group.items);
   return block;
 }
 
@@ -3160,7 +3427,6 @@ function renderActivity() {
   groups.forEach((group, index) => {
     const body = document.createElement("ul");
     body.className = "day-body";
-    appendDayItems(body, group.items);
     const fold = document.createElement("div");
     fold.className = "day-fold";
     fold.append(body);
@@ -3175,7 +3441,8 @@ function renderActivity() {
       back.addEventListener("click", returnToSessionFromExchanges);
       block.append(back);
     }
-    if (!searchHoldsOpen(listSearch.moves) && index > 0 && dayStartsShut(group.ts, group.key, closedDays, openedDays)) block.classList.add("is-shut");
+    const shut = dayVisitShut(index, group.key, closedDays, openedDays, listSearch.moves);
+    if (shut) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "day-head";
@@ -3195,10 +3462,11 @@ function renderActivity() {
       } else {
         closedDays.delete(group.key);
         openedDays.set(group.key, Date.now());
+        fillDayBody(block, appendDayItems, group.items);
       }
-      saveDayFolds();
     });
     block.append(toggle, fold);
+    if (!shut) fillDayBody(block, appendDayItems, group.items);
     list.append(block);
   });
   const empty = $("activity-empty");
@@ -3875,7 +4143,11 @@ function setSide(id, on) {
   node.setAttribute("aria-hidden", on ? "false" : "true");
   if (on) node.removeAttribute("inert");
   else node.setAttribute("inert", "");
-  if (!on) pinAppScroll();
+  if (!on) {
+    pinAppScroll();
+    resetArchiveFolds(id);
+    if (id === "order-archive") clearFoldStore(listFolds.orders.closed, listFolds.orders.opened);
+  }
   queuePlace();
 }
 
@@ -5657,8 +5929,12 @@ function restorePlace() {
   writePlaceFields(place.fields);
 }
 
+let shownTab = "";
+
 function showTab(name) {
   const tab = name === "home" ? "balances" : name;
+  if (shownTab && shownTab !== tab) resetTabFolds(shownTab);
+  shownTab = tab;
   closePickers();
   buzz(14);
   document.querySelectorAll(".page").forEach((page) => {
@@ -5836,6 +6112,10 @@ async function handleMessage(data, bucket) {
     return;
   }
   if (body.kind === "ledger-ask") return;
+  if (body.kind === "history-ask") {
+    publishOlderHistory(body).catch(() => {});
+    return;
+  }
   if (["ping", "request", "gaming", "transfer", "tax", "tax-delete", "tax-clear", "password", "asset-buy", "note", "tx", "sign-report", "sign-report-seen", "login"].includes(body.kind)) {
     lastHear = Date.now();
     paintLink();
@@ -8088,6 +8368,20 @@ function paintStatementPage() {
   const body = $("statement-page-body");
   if (!account || !body) return;
   applyStatementRange();
+  loadAllHistorySigns().then(() => {
+    if (viewingAccountId !== account.id) return;
+    fillAccountStatement(account);
+    const sheetNow = $("account-statement");
+    body.replaceChildren();
+    if (sheetNow) {
+      const copy = sheetNow.cloneNode(true);
+      copy.hidden = false;
+      copy.removeAttribute("hidden");
+      copy.id = "statement-page-sheet";
+      body.append(copy);
+      paintPrintSigns(copy);
+    }
+  });
   fillAccountStatement(account);
   const sheet = $("account-statement");
   body.replaceChildren();
@@ -8111,9 +8405,10 @@ function openAccountStatement() {
   setSide("statement-page", true);
 }
 
-function printAccountStatement() {
+async function printAccountStatement() {
   const account = state.accounts.find((item) => item.id === viewingAccountId);
   if (!account) return;
+  await loadAllHistorySigns();
   applyStatementRange();
   fillAccountStatement(account);
   const box = $("account-statement");
@@ -8294,8 +8589,8 @@ function appendPrintDays(box, lines, statement) {
       canvas.className = "exchange-print-sign";
       canvas.width = 144;
       canvas.height = 52;
-      canvas.setAttribute("aria-label", cleanSign(item.sign).length ? "Signature" : "No signature");
-      exchangePrintInk.set(canvas, cleanSign(item.sign));
+      canvas.setAttribute("aria-label", exchangeHasSign(item) ? "Signature" : "No signature");
+      exchangePrintInk.set(canvas, exchangeSign(item));
       signCell.append(canvas);
       row.append(signCell);
       table.append(row);
@@ -8332,7 +8627,8 @@ function paintPrintSigns(box) {
   });
 }
 
-function printExchanges() {
+async function printExchanges() {
+  await loadAllHistorySigns();
   fillExchangePrint();
   const box = $("exchange-print");
   if (box) box.hidden = false;
@@ -8769,7 +9065,7 @@ function paintAccountRecent(account) {
       ? `${verb} · ${formatAmount(item.amount)} ₲ · ${item.accountId === account.id ? item.toName || "another account" : item.name}`
       : `${verb} · ${formatAmount(item.amount)} ₲`;
     row.append(when, line);
-    if (cleanSign(item.sign).length) {
+    if (exchangeHasSign(item)) {
       row.classList.add("has-sign");
       row.addEventListener("click", () => showSignature(item));
     }
@@ -11811,8 +12107,11 @@ function clearSignReport(accountId) {
   render();
 }
 
-function showSignature(item, fromExchanges) {
-  const strokes = cleanSign(item.sign);
+async function showSignature(item, fromExchanges) {
+  let strokes = item && item.op ? exchangeSign(item) : cleanSign(item && item.sign);
+  if (!strokes.length && item && item.id && (item.hasSign || requests.some((row) => row.id === item.id))) {
+    strokes = await loadExchangeSign(item.id);
+  }
   $("sign-title").textContent = "Signature";
   $("sign-empty").textContent = "No signature was saved for this exchange.";
   $("sign-empty").hidden = strokes.length > 0;
@@ -12146,7 +12445,7 @@ function archivePayload() {
     spends: spends.slice(0, 80),
     laws: laws.slice(0, 80),
     orders: orders.slice(0, 80),
-    requests: requests.slice(0, REQUEST_KEEP),
+    requests: historyPayloadRows(),
     activity: activity.slice(0, 80),
     loans: loans.slice(0, 40),
     contracts: contracts.slice(0, 40),
@@ -12210,7 +12509,10 @@ function applyArchive(bag) {
   if (fillEmptyList(spends, bag.spends, SPENDS, 80)) changed = true;
   if (fillEmptyList(laws, upgradedLaws(bag.laws || []), LAWS, 80)) changed = true;
   if (fillEmptyList(orders, (bag.orders || []).map(cleanOrder).filter(Boolean), ORDERS, 80)) changed = true;
-  if (fillEmptyList(requests, bag.requests, REQUESTS, 40)) changed = true;
+  if (fillEmptyList(requests, bag.requests, REQUESTS, REQUEST_KEEP)) {
+    changed = true;
+    saveRequests();
+  }
   if (fillEmptyList(activity, bag.activity, ACTIVITY, 40)) changed = true;
   if (fillEmptyList(loans, bag.loans, LOANS, 40)) changed = true;
   if (fillEmptyList(contracts, bag.contracts, CONTRACTS, 40)) changed = true;
@@ -12285,6 +12587,8 @@ async function saveCloudArchive() {
   if (!cloudOn() || typeof cloud.saveArchive !== "function" || archiveBusy || cloudRecovering) return false;
   archiveBusy = true;
   try {
+    await readyHistory();
+    await loadAllHistorySigns();
     const local = archivePayload();
     if (archiveWiped && !archiveListCount(local)) return false;
     if (archiveWiped) archiveWiped = false;
@@ -12327,7 +12631,7 @@ function bankPayload() {
     accounts: state.accounts,
     settings: state.settings,
     plays: plays.slice(0, 40),
-    requests: requests.slice(0, REQUEST_KEEP),
+    requests: historyPayloadRows(),
     taxes: taxes.slice(0, 80),
     sessions: withoutGoneSessions(sessions).slice(0, 40),
     sessionLive: liveSessionAllowed(sessionLive) ? sessionLive : null,
@@ -12384,7 +12688,8 @@ function mergeMissingBankLists(bag) {
     changed = true;
   }
   if (!requests.length && Array.isArray(bag.requests) && bag.requests.length) {
-    takeBankList(requests, bag.requests, REQUESTS, 40);
+    takeBankList(requests, bag.requests, REQUESTS, REQUEST_KEEP);
+    saveRequests();
     changed = true;
   }
   if (!spends.length && Array.isArray(bag.spends) && bag.spends.length) {
@@ -12416,7 +12721,10 @@ function applyServerBank(text, rev, ts) {
     state.rev = Math.max(state.rev, bankRev);
     localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
     if (Array.isArray(bag.plays) && bag.plays.length) takeBankList(plays, bag.plays, PLAYS, 40);
-    if (Array.isArray(bag.requests) && bag.requests.length) takeBankList(requests, bag.requests, REQUESTS, 40);
+    if (Array.isArray(bag.requests) && bag.requests.length) {
+      takeBankList(requests, bag.requests, REQUESTS, REQUEST_KEEP);
+      saveRequests();
+    }
     if (Array.isArray(bag.taxes) && bag.taxes.length) takeBankList(taxes, bag.taxes, TAXES, 80);
     if (localStorage.getItem(SESSIONS) !== "[]" && Array.isArray(bag.sessions) && bag.sessions.length) takeBankList(sessions, withoutGoneSessions(bag.sessions), SESSIONS, 40);
     if (Array.isArray(bag.spends) && bag.spends.length) takeBankList(spends, bag.spends, SPENDS, 80);
@@ -12481,6 +12789,8 @@ async function saveServerBank() {
   if (currentBag && Array.isArray(currentBag.accounts) && currentBag.accounts.length > state.accounts.length + 1) return false;
   if (currentRev >= state.rev) state.rev = currentRev + 1;
   localStorage.setItem(STORAGE, JSON.stringify({ rev: state.rev, accounts: state.accounts, settings: state.settings }));
+  await readyHistory();
+  await loadAllHistorySigns();
   const bag = mergeBankForSave(currentBag, bankPayload());
   const saved = await cloud.saveBank(JSON.stringify(bag), bag.rev, lastBankTs);
   if (!saved) return false;
@@ -12507,6 +12817,7 @@ async function syncServerBank() {
 async function recoverCloudHistory() {
   if (cloudRecovering) return false;
   cloudRecovering = true;
+  await readyHistory();
   let changed = syncListsFromStorage();
   try {
     if (cloudOn() && typeof cloud.loadArchive === "function") {
@@ -12517,7 +12828,10 @@ async function recoverCloudHistory() {
     if (cloudOn() && typeof cloud.history === "function") {
       const recovered = collectHistoryLists(await cloud.history());
       if (fillEmptyList(plays, recovered.plays, PLAYS, 40)) changed = true;
-      if (fillEmptyList(requests, recovered.requests, REQUESTS, 40)) changed = true;
+      if (fillEmptyList(requests, recovered.requests, REQUESTS, REQUEST_KEEP)) {
+        changed = true;
+        saveRequests();
+      }
       if (fillEmptyList(taxes, recovered.taxes, TAXES, 80)) changed = true;
     }
     if (!changed) return false;
@@ -13167,13 +13481,13 @@ function renderResort() {
   groups.forEach((group, index) => {
     const body = document.createElement("div");
     body.className = "day-body";
-    group.items.forEach((play) => body.append(resortPlayRow(play)));
     const fold = document.createElement("div");
     fold.className = "day-fold";
     fold.append(body);
     const block = document.createElement("div");
     block.className = "day-group casino-day";
-    if (!searchHoldsOpen(listSearch.casino) && index > 0 && dayStartsShut(group.ts, group.key, closedCasinoDays, openedCasinoDays)) block.classList.add("is-shut");
+    const shut = dayVisitShut(index, group.key, closedCasinoDays, openedCasinoDays, listSearch.casino);
+    if (shut) block.classList.add("is-shut");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "day-head";
@@ -13189,6 +13503,9 @@ function renderResort() {
     total.textContent = `${formatAmount(net.toString())} ₲`;
     toggle.append(label, total);
     toggle.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+    const fillCasinoDay = (dayBody, items) => {
+      items.forEach((play) => dayBody.append(resortPlayRow(play)));
+    };
     toggle.addEventListener("click", () => {
       block.classList.toggle("is-shut");
       if (block.classList.contains("is-shut")) {
@@ -13197,10 +13514,11 @@ function renderResort() {
       } else {
         closedCasinoDays.delete(group.key);
         openedCasinoDays.set(group.key, Date.now());
+        fillDayBody(block, fillCasinoDay, group.items);
       }
-      saveDayFolds();
     });
     block.append(toggle, fold);
+    if (!shut) fillDayBody(block, fillCasinoDay, group.items);
     list.append(block);
   });
   paintCasinoUndo();
@@ -14364,6 +14682,7 @@ function setupInstall() {
 try {
   render();
   showTab("balances");
+  readyHistory();
   window.__gizbitAppReady = true;
   try { sessionStorage.removeItem("gizbit-shell-retry"); } catch { /* Private mode may block sessionStorage. */ }
   const stuckEarly = $("phone-stuck");
@@ -14659,6 +14978,17 @@ function paintSyncBar(done, total) {
   left.textContent = done >= total ? "Finished" : syncLeftText((total - done) * 2000);
 }
 
+async function publishOlderHistory(body) {
+  await readyHistory();
+  const before = Number(body && body.before) || Date.now();
+  const limit = Math.min(40, Math.max(1, Number(body && body.limit) || 40));
+  const older = requests.filter((item) => (Number(item.ts) || 0) < before);
+  const rows = older.slice(0, limit).map(activityRequestRow);
+  const oldest = rows.length ? Number(rows[rows.length - 1].ts) || before : before;
+  const done = !requests.some((item) => (Number(item.ts) || 0) < oldest);
+  await publish("Older exchanges", { v: 1, kind: "history", requests: rows, done, ts: Date.now() });
+}
+
 function thinSyncRow(item) {
   const row = {
     id: item.id,
@@ -14724,10 +15054,6 @@ async function runFullSync() {
   const button = $("sync-go");
   if (button) button.disabled = true;
   const steps = [() => publishLedger([]), () => publishActivity(true)];
-  for (let index = 0; index < requests.length; index += 8) {
-    const slice = requests.slice(index, index + 8).map(thinSyncRow);
-    steps.push(() => publish("Syncing exchanges", { v: 1, kind: "sync", replace: index === 0, requests: slice, ts: Date.now() }));
-  }
   for (let index = 0; index < plays.length; index += 8) {
     const slice = plays.slice(index, index + 8).map((item) => ({
       id: item.id,

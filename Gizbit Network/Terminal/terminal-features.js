@@ -316,9 +316,11 @@
       else last.rows.push(row);
     });
     list.replaceChildren();
-    groups.forEach((group) => {
+    const query = ($("activity-search")?.value || "").trim();
+    groups.forEach((group, index) => {
       const block = document.createElement("li");
       block.className = "day-group";
+      if (!query && index > 0 && !historyOpenedDays.has(group.day)) block.classList.add("is-shut");
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "day-head";
@@ -330,9 +332,16 @@
       fold.className = "day-fold";
       const body = document.createElement("ul");
       body.className = "day-body history";
-      group.rows.forEach((row) => body.append(row));
+      if (!block.classList.contains("is-shut")) group.rows.forEach((row) => body.append(row));
       fold.append(body);
-      toggle.addEventListener("click", () => block.classList.toggle("is-shut"));
+      toggle.addEventListener("click", () => {
+        block.classList.toggle("is-shut");
+        if (block.classList.contains("is-shut")) historyOpenedDays.delete(group.day);
+        else {
+          historyOpenedDays.add(group.day);
+          if (!body.childElementCount) group.rows.forEach((row) => body.append(row));
+        }
+      });
       block.append(toggle, fold);
       list.append(block);
     });
