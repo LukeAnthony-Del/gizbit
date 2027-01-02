@@ -18,7 +18,7 @@
   const ID_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
   const INVITE_MS = 10 * 60 * 1000;
   const KEEP_MS = 48 * 60 * 60 * 1000;
-  const REPLAY_MS = 20000;
+  const REPLAY_MS = 10 * 60 * 1000;
 
   let opts = null;
   let pair = null;
@@ -280,7 +280,7 @@
     if (query || !paired()) return;
     const cursor = loadCursor();
     cursor.keys.forEach((row) => seen.set(row[0], Number(row[1]) || 0));
-    const from = cursor.t ? cursor.t - REPLAY_MS : serverNow() - 60000;
+    const from = cursor.t ? cursor.t - REPLAY_MS : serverNow() - REPLAY_MS;
     const live = db.ref(path("msgs")).orderByChild("t").startAt(from);
     query = live;
     live.on("child_added", take, () => {
@@ -508,7 +508,7 @@
     return withTimeout(ready(), 9000, "offline")
       .then(() => {
         attach();
-        return waitOnline(5000);
+        return waitOnline(12000);
       })
       .then(() => withTimeout(db.ref(path("msgs")).push().set({ b: text, t: stamp(), f: device }), 12000, "timeout"));
   }

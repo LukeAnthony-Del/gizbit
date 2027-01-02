@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.78.001";
+const VERSION = "3.78.002";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -991,22 +991,40 @@ function saveLedger() {
   if (ledger) localStorage.setItem(LEDGER, JSON.stringify(ledger));
 }
 
-let pendingLocalRequests = [];
+const PENDING_LOCAL = "gizbit-terminal-pending";
+
+function loadPendingLocal() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(PENDING_LOCAL) || "[]");
+    return Array.isArray(rows) ? rows.filter((item) => item && typeof item.id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingLocal() {
+  localStorage.setItem(PENDING_LOCAL, JSON.stringify(pendingLocalRequests.slice(0, 20)));
+}
+
+let pendingLocalRequests = loadPendingLocal();
 
 function notePendingRequest(row) {
   if (!row || !row.id) return;
   pendingLocalRequests = mergeById(pendingLocalRequests, [row], 20);
+  savePendingLocal();
   renderHistory();
 }
 
 function dropPendingRequest(id) {
   if (!id) return;
   pendingLocalRequests = pendingLocalRequests.filter((item) => item.id !== id);
+  savePendingLocal();
 }
 
 function prunePendingRequests(networkRows) {
   const ids = new Set((networkRows || []).map((item) => item.id));
   pendingLocalRequests = pendingLocalRequests.filter((item) => !ids.has(item.id));
+  savePendingLocal();
 }
 
 function acceptActivity(body, forceReplace) {
@@ -1435,6 +1453,8 @@ async function handleMessage(data) {
 async function catchUp() {
   if (cloudOn()) {
     await cloud.caughtUp();
+    flushOutbox().catch(() => {});
+    publishPing(true).catch(() => {});
     refreshStatus();
     return;
   }
@@ -2996,7 +3016,7 @@ async function sendGizbits() {
   message.textContent = "Sending…";
   try {
     await publish(sentence, payload);
-    message.textContent = "Done";
+    message.textContent = "Waiting on Network…";
     checkSendResult();
   } catch {
     rememberOutbox(sentence, payload);
@@ -5983,6 +6003,7 @@ function wakeLink() {
   flushOutbox().catch(() => {});
   if (cloudOn()) {
     cloud.wake();
+    catchUp().catch(() => {});
     publishPing().catch(() => {});
     checkExchangeResult();
     checkSendResult();

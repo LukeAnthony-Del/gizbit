@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.12.001";
+const VERSION = "3.13.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1681,8 +1681,11 @@ function ledgerPayload(applied, answered) {
     }).slice(0, 40),
     ts: Date.now(),
   };
-  const requestRows = requests.filter((item) => item.op === "interest").slice(0, 12)
-    .concat(requests.filter((item) => item.op !== "interest").slice(0, 8))
+  const pendingRows = requests.filter((item) => item.status === "pending" || item.status === "pending-debt");
+  const requestRows = pendingRows
+    .concat(requests.filter((item) => item.op === "interest" && item.status !== "pending" && item.status !== "pending-debt").slice(0, 12))
+    .concat(requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt").slice(0, 8))
+    .filter((item, index, rows) => rows.findIndex((row) => row.id === item.id) === index)
     .map((item) => {
     const row = {
       id: item.id,
@@ -1733,7 +1736,11 @@ function ledgerPayload(applied, answered) {
 
 let activityMark = "";
 function publishActivity(force) {
-  const requestRows = requests.filter((item) => item.op !== "interest").slice(0, 16).map((item) => {
+  const requestRows = requests.filter((item) => item.status === "pending" || item.status === "pending-debt")
+    .concat(requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt"))
+    .filter((item, index, rows) => rows.findIndex((row) => row.id === item.id) === index)
+    .slice(0, 16)
+    .map((item) => {
     const row = {
       id: item.id,
       accountId: item.accountId,
@@ -11172,15 +11179,68 @@ function renderGovernment() {
 }
 
 // Firebase link: the waiting messages arrive one by one through takeLive, then the accounts are announced once.
+function alreadyHaveCloudItem(body) {
+  if (!body || !body.id) return false;
+  if (seen.has(body.id)) return true;
+  if (requests.some((item) => item.id === body.id)) return true;
+  if (plays.some((item) => item.id === body.id)) return true;
+  if (assetBuys.some((item) => item.id === body.id)) return true;
+  return false;
+}
+
+let replayingCloud = false;
+async function replayMissedCloudMessages() {
+  if (!cloudOn() || typeof cloud.history !== "function" || replayingCloud) return false;
+  replayingCloud = true;
+  let added = false;
+  try {
+    const rows = await cloud.history();
+    rows.sort((a, b) => (Number(a.t) || 0) - (Number(b.t) || 0));
+    const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+    for (const row of rows) {
+      if ((Number(row.t) || 0) && row.t < cutoff) continue;
+      const body = decode(row.b);
+      if (!body || body.v !== 1 || !body.id) continue;
+      if (!["request", "transfer", "gaming", "cancel", "password", "asset-buy", "tax", "note"].includes(body.kind)) continue;
+      if (body.kind === "cancel") {
+        const open = requests.find((item) => item.id === body.id && item.status === "pending");
+        if (!open) continue;
+      } else if (alreadyHaveCloudItem(body)) {
+        continue;
+      }
+      const bucket = { ping: false, applied: [] };
+      await handleMessage({
+        event: "message",
+        message: row.b,
+        age: Math.max(0, Date.now() - (Number(row.t) || Date.now())),
+        from: "",
+      }, bucket);
+      if (bucket.requests) added = true;
+    }
+    if (added) {
+      renderRequests();
+      paintTabBadges();
+      publishLedger([]).catch(() => {});
+      publishActivity(true);
+    }
+    return added;
+  } catch {
+    return added;
+  } finally {
+    replayingCloud = false;
+  }
+}
+
 async function cloudCatchUp() {
   await cloud.caughtUp();
   await syncServerBank().catch(() => {});
   await recoverCloudHistory().catch(() => {});
+  const replayed = await replayMissedCloudMessages().catch(() => false);
   if (!state.accounts.length) {
     askLedgerRestore();
     return;
   }
-  if (announced) return;
+  if (announced && !replayed) return;
   await publishLedger([], "");
   publishActivity(true);
   queueCloudArchive();
@@ -13429,6 +13489,23 @@ function fillRole(id, saved, key) {
 
 function fillTaxAccount() { fillRole("tax-account", state.settings.taxAccountId, "taxAccountId"); }
 function fillGamingAccount() { fillRole("gaming-account", state.settings.gamingAccountId, "gamingAccountId"); }
+
+const taxAccountInk = [];
+const gamingAccountInk = [];
+
+function paintRoleSigns() {
+  taxAccountInk.splice(0, taxAccountInk.length, ...cleanSign(state.settings.taxAccountSign));
+  gamingAccountInk.splice(0, gamingAccountInk.length, ...cleanSign(state.settings.gamingAccountSign));
+  if ($("tax-account-sign")) drawSignature($("tax-account-sign"), taxAccountInk);
+  if ($("gaming-account-sign")) drawSignature($("gaming-account-sign"), gamingAccountInk);
+}
+
+function saveRoleSigns() {
+  state.settings.taxAccountSign = cleanSign(taxAccountInk);
+  state.settings.gamingAccountSign = cleanSign(gamingAccountInk);
+  saveAccounts();
+  publishLedger([]).catch(() => {});
+}
 function fillInterestAccount() { fillRole("interest-account", state.settings.interestAccountId, "interestAccountId"); }
 
 function fillMarkRows(fromSaved) {
@@ -13697,6 +13774,7 @@ function fillSettings() {
   fillLoanAccount();
   fillMarkRows(true);
   fillLockRows();
+  paintRoleSigns();
 }
 
 function revealField(node, extra = 72) {
@@ -14464,6 +14542,10 @@ function openSetting(id) {
     paintBackupRemind();
     paintPhotoStorage();
   }
+  if (id === "set-roles") {
+    requestAnimationFrame(() => paintRoleSigns());
+    window.setTimeout(() => paintRoleSigns(), 400);
+  }
 }
 $("open-presets").addEventListener("click", () => openSetting("set-presets"));
 $("open-taxes").addEventListener("click", () => openSetting("set-taxes"));
@@ -14794,6 +14876,22 @@ $("tax-review-clear").addEventListener("click", () => {
 });
 bindReviewPad();
 bindSpendPad();
+bindSignPad($("tax-account-sign"), taxAccountInk, () => drawSignature($("tax-account-sign"), taxAccountInk));
+bindSignPad($("gaming-account-sign"), gamingAccountInk, () => drawSignature($("gaming-account-sign"), gamingAccountInk));
+$("tax-account-sign")?.addEventListener("pointerup", saveRoleSigns);
+$("gaming-account-sign")?.addEventListener("pointerup", saveRoleSigns);
+$("tax-account-sign")?.addEventListener("pointercancel", saveRoleSigns);
+$("gaming-account-sign")?.addEventListener("pointercancel", saveRoleSigns);
+if ($("tax-account-sign-clear")) $("tax-account-sign-clear").addEventListener("click", () => {
+  taxAccountInk.splice(0, taxAccountInk.length);
+  drawSignature($("tax-account-sign"), taxAccountInk);
+  saveRoleSigns();
+});
+if ($("gaming-account-sign-clear")) $("gaming-account-sign-clear").addEventListener("click", () => {
+  gamingAccountInk.splice(0, gamingAccountInk.length);
+  drawSignature($("gaming-account-sign"), gamingAccountInk);
+  saveRoleSigns();
+});
 bindSignPad($("asset-luke-pad"), assetLukeInk, () => drawSignature($("asset-luke-pad"), assetLukeInk));
 bindSignPad($("asset-buyer-pad"), assetBuyerInk, () => drawSignature($("asset-buyer-pad"), assetBuyerInk));
 bindSignPad($("asset-auction-luke-pad"), auctionLukeInk, () => drawSignature($("asset-auction-luke-pad"), auctionLukeInk));
@@ -16354,6 +16452,7 @@ function bindBalanceColumn() {
 function wakeLink() {
   if (cloudOn()) {
     cloud.wake();
+    catchUp().catch(() => {});
     paintLink();
     return;
   }
