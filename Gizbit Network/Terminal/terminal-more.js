@@ -221,6 +221,13 @@
     const data = prefs();
     box.innerHTML = `
       <label class="tick"><input id="pref-big-buttons" type="checkbox" /><span>Bigger buttons</span></label>
+      <p class="quiet">Appearance</p>
+      <div class="type-slider color-slider" id="color-slider" data-color="system">
+        <span class="type-knob" aria-hidden="true"></span>
+        <button type="button" data-color="light">Light</button>
+        <button type="button" data-color="dark">Dark</button>
+        <button type="button" data-color="system">System</button>
+      </div>
       <p class="quiet">Text size</p>
       <div class="type-slider size-slider" id="text-slider" data-size="normal">
         <span class="type-knob" aria-hidden="true"></span>
@@ -238,8 +245,15 @@
       </div>`;
     pane.append(box);
     $("pref-big-buttons").checked = data.bigButtons === true;
+    paintColorSlider(typeof terminalColorMode === "function" ? terminalColorMode() : "system");
     paintSizeSlider(data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.large === true ? "large" : "normal");
     paintIdleSlider([30, 60, 90, 120].includes(Number(data.idleSec)) ? Number(data.idleSec) : 120);
+    box.querySelectorAll("#color-slider button").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (typeof applyTerminalColor === "function") applyTerminalColor(button.dataset.color);
+        paintColorSlider(button.dataset.color);
+      });
+    });
     box.querySelectorAll("#text-slider button").forEach((button) => {
       button.addEventListener("click", () => {
         savePrefs({ textSize: button.dataset.size, large: false });
@@ -256,6 +270,11 @@
     $("pref-big-buttons").addEventListener("change", () => {
       savePrefs({ bigButtons: $("pref-big-buttons").checked });
     });
+  }
+
+  function paintColorSlider(mode) {
+    const slider = $("color-slider");
+    if (slider) slider.dataset.color = mode === "light" || mode === "dark" ? mode : "system";
   }
 
   function paintSizeSlider(size) {

@@ -3940,9 +3940,9 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
   font-weight: 700;
 }
 #tax-archive .hide-auto { color: #17324d; }
-@media (prefers-color-scheme: dark) {
-  #tax-archive .hide-auto { color: #e8eef4; }
-}
+
+  html.theme-dark #tax-archive .hide-auto { color: #e8eef4; }
+
 .hide-auto input {
   width: 18px;
   height: 18px;
@@ -4047,8 +4047,8 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
 .day-head .day-total { margin-left: auto; font-size: 13px; font-weight: 800; }
 .device-login { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
 .device-login.person-line { display: inline-flex; }
-@media (prefers-color-scheme: dark) {
-  :root {
+
+  html.theme-dark {
     --paper: #12181f;
     --card: #1b242e;
     --ink: #e8eef4;
@@ -4056,49 +4056,49 @@ img.acct-photo, img.roster-photo, .account-photo img { cursor: pointer; }
     --line: #31404e;
     color-scheme: dark;
   }
-  html, body, .app, main, .page, .side-page, .archive, .archive-body { background: #12181f; color: var(--ink); }
-  .page, .side-page, .archive, .sheet-card, .panel, .acct, .bank-capacity, .bank-flags, .settings-list, .backup-panel, .note-card, .tax-file, .tax-swipe, .spend-row, .session-card, .session-row, .request, .facts-table, .session-facts, .resort-stats, .play-table, .tax-key, .account-flow, .account-flow-col, .flow-chart, .pull-search input, .log-row, .log-swipe, .resort-row, .device-row, .dealer-chosen, .attend-row, .lock-row, .mark-row, #play-sheet.archive, #play-sheet .archive-head {
+  html.theme-dark, html.theme-dark body, html.theme-dark .app, html.theme-dark main, html.theme-dark .page, html.theme-dark .side-page, html.theme-dark .archive, html.theme-dark .archive-body { background: #12181f; color: var(--ink); }
+  html.theme-dark .page, html.theme-dark .side-page, html.theme-dark .archive, html.theme-dark .sheet-card, html.theme-dark .panel, html.theme-dark .acct, html.theme-dark .bank-capacity, html.theme-dark .bank-flags, html.theme-dark .settings-list, html.theme-dark .backup-panel, html.theme-dark .note-card, html.theme-dark .tax-file, html.theme-dark .tax-swipe, html.theme-dark .spend-row, html.theme-dark .session-card, html.theme-dark .session-row, html.theme-dark .request, html.theme-dark .facts-table, html.theme-dark .session-facts, html.theme-dark .resort-stats, html.theme-dark .play-table, html.theme-dark .tax-key, html.theme-dark .account-flow, html.theme-dark .account-flow-col, html.theme-dark .flow-chart, html.theme-dark .pull-search input, html.theme-dark .log-row, html.theme-dark .log-swipe, html.theme-dark .resort-row, html.theme-dark .device-row, html.theme-dark .dealer-chosen, html.theme-dark .attend-row, html.theme-dark .lock-row, html.theme-dark .mark-row, html.theme-dark #play-sheet.archive, html.theme-dark #play-sheet .archive-head {
     background: var(--card);
     color: var(--ink);
   }
-  #rows .acct, #rows .acct:active, #rows .acct:focus, .acct.bank-capacity, .bank-flags, #balances .acct, .cols {
+  html.theme-dark #rows .acct, html.theme-dark #rows .acct:active, html.theme-dark #rows .acct:focus, html.theme-dark .acct.bank-capacity, html.theme-dark .bank-flags, html.theme-dark #balances .acct, html.theme-dark .cols {
     background: var(--card);
     color: var(--ink);
   }
-  .facts-table th, .session-facts th, .resort-stats th, .gov-detail th, .play-table th, .tax-key th {
+  html.theme-dark .facts-table th, html.theme-dark .session-facts th, html.theme-dark .resort-stats th, html.theme-dark .gov-detail th, html.theme-dark .play-table th, html.theme-dark .tax-key th {
     background: #243140;
     color: var(--muted);
   }
-  .facts-table td, .session-facts td, .resort-stats td, .gov-detail td, .play-table td, .tax-key td, .acct-name, .side-page h1, .archive-head h1, h1, h2, .log-row, .resort-row, .device-name, .account-flow-col strong, .account-growth-text, #play-sheet h1, #play-sheet .archive-back {
+  html.theme-dark .facts-table td, html.theme-dark .session-facts td, html.theme-dark .resort-stats td, html.theme-dark .gov-detail td, html.theme-dark .play-table td, html.theme-dark .tax-key td, html.theme-dark .acct-name, html.theme-dark .side-page h1, html.theme-dark .archive-head h1, html.theme-dark h1, html.theme-dark h2, html.theme-dark .log-row, html.theme-dark .resort-row, html.theme-dark .device-name, html.theme-dark .account-flow-col strong, html.theme-dark .account-growth-text, html.theme-dark #play-sheet h1, html.theme-dark #play-sheet .archive-back {
     color: var(--ink);
   }
-  .request.is-pending { background: #3d3420; color: var(--ink); }
-  .request.is-denied, .log-swipe.is-interest .log-row, .resort-row.is-wait { background: #2a333c; color: #9aabba; }
-  .request.is-whole, .request.is-disbursed { background: #1d3328; color: var(--ink); }
-  .request.is-part { background: #3d3420; color: var(--ink); }
-  .account-flow-bar { background: #243140; }
-  .bank-flag { background: #243140; color: #d5e4f2; }
-  .bank-flag.is-low { background: #3d3420; }
-  .bank-flag.is-spend { background: #3d2424; }
-  .bank-flag.is-report { background: #2d2740; }
-  input, textarea, select { background: #12181f; color: var(--ink); border-color: var(--line); }
-  .search-hit { background: #8a6d1f; color: #fff6d8; }
-  .tabs, .tabs button { background: #15202b; color: var(--muted); }
-  .tabs button.is-active { color: #d5e4f2; }
-  .tabs button.is-active::before { background: rgba(158, 193, 230, 0.18); filter: none; }
-  .tab-badge { box-shadow: 0 0 0 1.5px #15202b; }
-  .btn.ghost, .account-print-btn { background: #243140; color: #d5e4f2; }
-  .account-hero { color: #9ec1e6; }
-  .picker-btn, .picker-menu { background: #1b242e; color: var(--ink); border-color: var(--line); }
-  .picker-item { color: var(--ink); }
-  .picker-item.is-on { background: #243140; color: #d5e4f2; }
-  .picker-detail { color: var(--muted); }
-  .picker-btn::after { content: none; }
-  .account-photo-edit { background: #243140; color: #d5e4f2; }
-  .attend-panel, #session-attend .attend-row, .attend-row { background: var(--card); color: var(--ink); }
-  .day-group .session-exchanges-back { color: #9ec1e6; }
-  .hide-auto input { background: #243140; accent-color: #9ec1e6; }
-}
+  html.theme-dark .request.is-pending { background: #3d3420; color: var(--ink); }
+  html.theme-dark .request.is-denied, html.theme-dark .log-swipe.is-interest .log-row, html.theme-dark .resort-row.is-wait { background: #2a333c; color: #9aabba; }
+  html.theme-dark .request.is-whole, html.theme-dark .request.is-disbursed { background: #1d3328; color: var(--ink); }
+  html.theme-dark .request.is-part { background: #3d3420; color: var(--ink); }
+  html.theme-dark .account-flow-bar { background: #243140; }
+  html.theme-dark .bank-flag { background: #243140; color: #d5e4f2; }
+  html.theme-dark .bank-flag.is-low { background: #3d3420; }
+  html.theme-dark .bank-flag.is-spend { background: #3d2424; }
+  html.theme-dark .bank-flag.is-report { background: #2d2740; }
+  html.theme-dark input, html.theme-dark textarea, html.theme-dark select { background: #12181f; color: var(--ink); border-color: var(--line); }
+  html.theme-dark .search-hit { background: #8a6d1f; color: #fff6d8; }
+  html.theme-dark .tabs, html.theme-dark .tabs button { background: #15202b; color: var(--muted); }
+  html.theme-dark .tabs button.is-active { color: #d5e4f2; }
+  html.theme-dark .tabs button.is-active::before { background: rgba(158, 193, 230, 0.18); filter: none; }
+  html.theme-dark .tab-badge { box-shadow: 0 0 0 1.5px #15202b; }
+  html.theme-dark .btn.ghost, html.theme-dark .account-print-btn { background: #243140; color: #d5e4f2; }
+  html.theme-dark .account-hero { color: #9ec1e6; }
+  html.theme-dark .picker-btn, html.theme-dark .picker-menu { background: #1b242e; color: var(--ink); border-color: var(--line); }
+  html.theme-dark .picker-item { color: var(--ink); }
+  html.theme-dark .picker-item.is-on { background: #243140; color: #d5e4f2; }
+  html.theme-dark .picker-detail { color: var(--muted); }
+  html.theme-dark .picker-btn::after { content: none; }
+  html.theme-dark .account-photo-edit { background: #243140; color: #d5e4f2; }
+  html.theme-dark .attend-panel, html.theme-dark #session-attend .attend-row, html.theme-dark .attend-row { background: var(--card); color: var(--ink); }
+  html.theme-dark .day-group .session-exchanges-back { color: #9ec1e6; }
+  html.theme-dark .hide-auto input { background: #243140; accent-color: #9ec1e6; }
+
 .display-tick { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-weight: 700; }
 .display-tick input { width: 22px; height: 22px; }
 #set-display .field, #set-recycle .recycle-row { margin: 12px 0; }
@@ -4294,15 +4294,15 @@ body.publish-mode #repair-phone, body.publish-mode #install-hint { display: none
 .statement-range-switch button[aria-selected="true"] { color: #fff; }
 #see-roster .roster-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 #see-roster li { align-items: center; }
-@media (prefers-color-scheme: dark) {
-  .cal-grid button, .cal-grid span { background: #243140; color: #e8eef4; }
-  .cal-grid button.has-session { background: #3d6f9c; color: #fff; }
-  .account-tool-btn, .account-tools .icon-btn, .unarchive { background: #243140; color: #d5e4f2; }
-  .exchange-switch { background: #243140; }
-  .exchange-switch button { color: #d5e4f2; }
-  .exchange-switch button[aria-selected="true"] { color: #fff; }
-  .exchange-switch-pill { background: #3d6f9c; }
-}
+
+  html.theme-dark .cal-grid button, html.theme-dark .cal-grid span { background: #243140; color: #e8eef4; }
+  html.theme-dark .cal-grid button.has-session { background: #3d6f9c; color: #fff; }
+  html.theme-dark .account-tool-btn, html.theme-dark .account-tools .icon-btn, html.theme-dark .unarchive { background: #243140; color: #d5e4f2; }
+  html.theme-dark .exchange-switch { background: #243140; }
+  html.theme-dark .exchange-switch button { color: #d5e4f2; }
+  html.theme-dark .exchange-switch button[aria-selected="true"] { color: #fff; }
+  html.theme-dark .exchange-switch-pill { background: #3d6f9c; }
+
 .attend-switch {
   position: relative;
   display: grid;

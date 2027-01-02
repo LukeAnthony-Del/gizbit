@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.79.000";
+const VERSION = "3.80.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -742,8 +742,30 @@ function setLink(on) {
   mark.setAttribute("aria-label", on ? "Connected" : "Not connected");
   const banner = $("offline-banner");
   if (banner) banner.hidden = on || $("bank")?.hidden !== false;
+  applyTerminalColor();
+}
+
+const TERMINAL_COLOR = "gizbit-terminal-color";
+
+function terminalColorMode() {
+  try {
+    const value = localStorage.getItem(TERMINAL_COLOR);
+    return value === "light" || value === "dark" ? value : "system";
+  } catch {
+    return "system";
+  }
+}
+
+function applyTerminalColor(mode) {
+  const chosen = mode === "light" || mode === "dark" || mode === "system" ? mode : terminalColorMode();
+  if (mode === "light" || mode === "dark" || mode === "system") {
+    try { localStorage.setItem(TERMINAL_COLOR, chosen); } catch { /* The page still follows the choice for this visit. */ }
+  }
+  const dark = chosen === "dark" || (chosen === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("theme-dark", dark);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta && window.matchMedia("(prefers-color-scheme: dark)").matches) meta.content = "#12181f";
+  if (meta) meta.content = dark ? "#12181f" : "#1f4d76";
 }
 
 function buzz(ms) {
@@ -6032,6 +6054,10 @@ document.querySelectorAll(".ver").forEach((node) => {
 });
 ["gizbit-terminal-name", "gizbit-terminal-trust", "gizbit-terminal-banks", "gizbit-terminal-books", "gizbit-terminal-device"].forEach((key) => {
   localStorage.removeItem(key);
+});
+applyTerminalColor();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (terminalColorMode() === "system") applyTerminalColor("system");
 });
 showLogin();
 restoreTerminalPlace();

@@ -40,6 +40,7 @@
       soundVolume: Number.isFinite(volume) ? volume : 100,
       vibrationOn: value?.vibrationOn !== false,
       textSize: size,
+      colorMode: ["light", "dark", "system"].includes(value?.colorMode) ? value.colorMode : "system",
       clock24: value?.clock24 === true,
       publishMode: value?.publishMode === true,
       lateTaxPenalty: penalty,
@@ -1059,6 +1060,7 @@
   }
 
   function paintChrome() {
+    if (typeof applyColorMode === "function") applyColorMode(state.settings.colorMode);
     document.body.classList.toggle("text-large", state.settings.textSize === "large");
     document.body.classList.toggle("text-xlarge", state.settings.textSize === "xlarge");
     document.body.classList.toggle("publish-mode", state.settings.publishMode === true);
@@ -1147,6 +1149,28 @@
     }
   }
 
+  function paintColorModePicker() {
+    const select = $("set-color-mode");
+    if (!select || typeof mountPicker !== "function") return;
+    let root = $("set-color-mode-pick");
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "set-color-mode-pick";
+      root.className = "picker";
+      select.hidden = true;
+      select.after(root);
+    }
+    const value = ["light", "dark", "system"].includes(select.value) ? select.value : "system";
+    mountPicker(root, [
+      { value: "light", label: "Light" },
+      { value: "dark", label: "Dark" },
+      { value: "system", label: "System" },
+    ], value, (picked) => {
+      select.value = picked;
+      select.dispatchEvent(new Event("change"));
+    });
+  }
+
   function paintDisplaySettings() {
     const sound = $("set-sound");
     if (sound) sound.checked = state.settings.soundOn !== false;
@@ -1156,6 +1180,9 @@
     if (vib) vib.checked = state.settings.vibrationOn !== false;
     const size = $("set-text-size");
     if (size) size.value = state.settings.textSize || "normal";
+    const color = $("set-color-mode");
+    if (color) color.value = state.settings.colorMode || "system";
+    paintColorModePicker();
     const clock = $("set-clock24");
     if (clock) clock.checked = state.settings.clock24 === true;
     const publish = $("set-publish");
@@ -1203,6 +1230,7 @@
     state.settings.soundVolume = $("set-volume") ? Math.max(0, Math.min(100, Number($("set-volume").value) || 0)) : 100;
     state.settings.vibrationOn = $("set-vibration") ? $("set-vibration").checked : true;
     state.settings.textSize = $("set-text-size") ? $("set-text-size").value : "normal";
+    state.settings.colorMode = $("set-color-mode") && ["light", "dark", "system"].includes($("set-color-mode").value) ? $("set-color-mode").value : "system";
     state.settings.clock24 = $("set-clock24") ? $("set-clock24").checked : false;
     state.settings.publishMode = $("set-publish") ? $("set-publish").checked : false;
     state.settings.passcodeOn = $("set-passcode-on") ? $("set-passcode-on").checked : false;
@@ -1314,12 +1342,13 @@
       page.id = "set-display";
       page.className = "side-page";
       page.setAttribute("aria-hidden", "true");
-      page.innerHTML = `<div class="archive-head"><button type="button" id="display-back" class="side-back">Back</button></div><div class="archive-body"><h1>Display and sound</h1><label class="display-tick"><input id="set-passcode-on" type="checkbox" /><span>Network passcode</span></label><label class="field"><span>New passcode</span><input id="set-passcode" type="password" maxlength="12" autocomplete="off" /></label><button type="button" id="set-passcode-save" class="btn">Save passcode</button><label class="display-tick"><input id="set-sound" type="checkbox" /><span>Sound</span></label><label class="field"><span>Volume</span><input id="set-volume" type="range" min="0" max="100" /></label><label class="display-tick"><input id="set-vibration" type="checkbox" /><span>Vibration</span></label><label class="field"><span>Text size</span><select id="set-text-size"><option value="normal">Normal</option><option value="large">Large</option><option value="xlarge">Extra large</option></select></label><label class="display-tick"><input id="set-clock24" type="checkbox" /><span>24-hour clock</span></label><label class="display-tick"><input id="set-publish" type="checkbox" /><span>Publish mode</span></label><p class="quiet">Publish mode hides Refresh Files and the install hint.</p></div>`;
+      page.innerHTML = `<div class="archive-head"><button type="button" id="display-back" class="side-back">Back</button></div><div class="archive-body"><h1>Display and sound</h1><label class="display-tick"><input id="set-passcode-on" type="checkbox" /><span>Network passcode</span></label><label class="field"><span>New passcode</span><input id="set-passcode" type="password" maxlength="12" autocomplete="off" /></label><button type="button" id="set-passcode-save" class="btn">Save passcode</button><label class="display-tick"><input id="set-sound" type="checkbox" /><span>Sound</span></label><label class="field"><span>Volume</span><input id="set-volume" type="range" min="0" max="100" /></label><label class="display-tick"><input id="set-vibration" type="checkbox" /><span>Vibration</span></label><label class="field"><span>Text size</span><select id="set-text-size"><option value="normal">Normal</option><option value="large">Large</option><option value="xlarge">Extra large</option></select></label><label class="field"><span>Appearance</span><select id="set-color-mode"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><label class="display-tick"><input id="set-clock24" type="checkbox" /><span>24-hour clock</span></label><label class="display-tick"><input id="set-publish" type="checkbox" /><span>Publish mode</span></label><p class="quiet">Publish mode hides Refresh Files and the install hint.</p></div>`;
       (document.querySelector(".app") || document.body).append(page);
       $("display-back").addEventListener("click", () => setSide("set-display", false));
-      ["set-sound", "set-vibration", "set-clock24", "set-publish", "set-passcode-on", "set-text-size"].forEach((id) => {
+      ["set-sound", "set-vibration", "set-clock24", "set-publish", "set-passcode-on", "set-text-size", "set-color-mode"].forEach((id) => {
         $(id)?.addEventListener("change", saveDisplay);
       });
+      paintColorModePicker();
       $("set-volume")?.addEventListener("input", saveDisplay);
       $("set-passcode-save")?.addEventListener("click", async () => {
         const typed = String($("set-passcode").value || "").trim();

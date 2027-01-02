@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.14.000";
+const VERSION = "3.15.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -759,6 +759,7 @@ function defaultSettings() {
     soundVolume: 100,
     vibrationOn: true,
     textSize: "normal",
+    colorMode: "system",
     clock24: false,
     publishMode: false,
     lateTaxPenalty: "0",
@@ -854,6 +855,7 @@ function normalizeSettings(value) {
     })(),
     vibrationOn: value?.vibrationOn !== false,
     textSize: ["normal", "large", "xlarge"].includes(value?.textSize) ? value.textSize : "normal",
+    colorMode: ["light", "dark", "system"].includes(value?.colorMode) ? value.colorMode : "system",
     clock24: value?.clock24 === true,
     publishMode: value?.publishMode === true,
     lateTaxPenalty: moneyText(value?.lateTaxPenalty, false) || "0",
@@ -1932,8 +1934,20 @@ function paintLink() {
   const balances = $("balances");
   if (document.body.classList.contains("gov-theme")) meta.content = "#3a3a3a";
   else if (balances && balances.classList.contains("is-over") && balances.classList.contains("is-active")) meta.content = "#c0392b";
-  else if (window.matchMedia("(prefers-color-scheme: dark)").matches) meta.content = "#12181f";
+  else if (document.documentElement.classList.contains("theme-dark")) meta.content = "#12181f";
   else meta.content = "#1f4d76";
+}
+
+function colorModeChoice(value) {
+  return value === "light" || value === "dark" ? value : "system";
+}
+
+function applyColorMode(value) {
+  const mode = colorModeChoice(value == null ? state.settings?.colorMode : value);
+  const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("theme-dark", dark);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  paintLink();
 }
 
 function publishPong(id) {
@@ -15654,6 +15668,10 @@ try {
   if (versionNode) versionNode.textContent = VERSION;
   paintLock();
   absorbStoredSigns();
+  applyColorMode();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (colorModeChoice(state.settings.colorMode) === "system") applyColorMode("system");
+  });
   render();
   showTab("balances");
   restorePlace();

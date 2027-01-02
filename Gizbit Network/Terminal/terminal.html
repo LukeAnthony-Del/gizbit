@@ -14,6 +14,18 @@
     <link rel="manifest" href="terminal-manifest.json" />
     <link rel="icon" href="terminal-icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="terminal-apple-touch-icon.png" />
+    <script>
+      (function () {
+        var mode = "system";
+        try {
+          var value = localStorage.getItem("gizbit-terminal-color");
+          if (value === "light" || value === "dark" || value === "system") mode = value;
+        } catch (err) {}
+        var dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("theme-dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
     <link rel="stylesheet" href="terminal.css" />
   </head>
   <body>
