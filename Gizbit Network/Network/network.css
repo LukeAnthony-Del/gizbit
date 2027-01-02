@@ -1570,6 +1570,8 @@ textarea {
 .call-card .btn.danger { background: #8e3a3a; color: #fff; }
 .call-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 .decision-actions { display: grid; gap: 8px; }
+#counter-box { display: grid; gap: 8px; margin-top: 8px; }
+#counter-box .btn { width: 100%; }
 .btn.green { background: #1f7a45; }
 .btn.red { background: #a33b3b; }
 .btn.yellow { background: #e0b000; color: #1b2c3a; }
