@@ -600,9 +600,14 @@
 
   function paintButtonMarks() {
     document.querySelectorAll(".exchange-switch .btn-mark, .tax-switch .btn-mark, .asset-switch .btn-mark, [role='tablist'] .btn-mark, .picker-btn .btn-mark, .picker-item .btn-mark, .terms-link .btn-mark, .toast-undo .btn-mark, .spend-row .btn-mark, .tax-fold-main .btn-mark, .game-open .btn-mark, #casino-undo .btn-mark").forEach((mark) => mark.remove());
-    document.querySelectorAll("button").forEach((button) => {
+    const buttons = document.querySelectorAll("button");
+    buttons.forEach((button) => {
+      if (button.dataset.marked === "1" && button.querySelector(".btn-mark")) return;
       if (button.classList.contains("fab") || button.classList.contains("picker-btn") || button.classList.contains("picker-item") || button.classList.contains("terms-link") || button.classList.contains("gov-figure") || button.classList.contains("resort-figure") || button.classList.contains("search-clear") || button.classList.contains("icon-btn") || button.classList.contains("account-photo") || button.classList.contains("account-photo-edit") || button.classList.contains("session-pen") || button.classList.contains("toast-undo") || button.classList.contains("spend-row") || button.classList.contains("tax-fold-main") || button.classList.contains("game-open") || button.classList.contains("attend-panel") || button.closest(".exchange-switch, .tax-switch, .asset-switch, .attend-switch, [role='tablist']")) return;
-      if (button.querySelector(".btn-mark")) return;
+      if (button.querySelector(".btn-mark")) {
+        button.dataset.marked = "1";
+        return;
+      }
       const settingsRow = button.classList.contains("settings-row");
       if (!settingsRow && button.querySelector("svg, img, .doc-icon, .exchange-tab-icon, .pl-mark, .gov-mark")) return;
       const label = (button.textContent || "").replace(/\s+/g, " ").trim();
@@ -613,9 +618,11 @@
         const span = button.querySelector("span");
         if (span) span.insertAdjacentHTML("afterbegin", mark);
         else button.insertAdjacentHTML("afterbegin", mark);
+        button.dataset.marked = "1";
         return;
       }
       button.insertAdjacentHTML("afterbegin", mark);
+      button.dataset.marked = "1";
     });
   }
 
@@ -626,8 +633,9 @@
   fileMissedCasinoDays();
   scheduleMidnightTax();
   let markQueued = false;
-  new MutationObserver(() => {
-    if (markQueued) return;
+  new MutationObserver((records) => {
+    const onlyMarks = records.every((record) => [...record.addedNodes, ...record.removedNodes].every((node) => node.nodeType !== 1 || node.classList?.contains("btn-mark") || node.classList?.contains("back-arrow")));
+    if (onlyMarks || markQueued) return;
     markQueued = true;
     requestAnimationFrame(() => {
       markQueued = false;

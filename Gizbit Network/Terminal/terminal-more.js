@@ -419,8 +419,9 @@
     window.setTimeout(applyLook, 0);
   });
   let markQueued = false;
-  new MutationObserver(() => {
-    if (markQueued) return;
+  new MutationObserver((records) => {
+    const onlyMarks = records.every((record) => [...record.addedNodes, ...record.removedNodes].every((node) => node.nodeType !== 1 || node.classList?.contains("btn-mark")));
+    if (onlyMarks || markQueued) return;
     markQueued = true;
     requestAnimationFrame(() => {
       markQueued = false;

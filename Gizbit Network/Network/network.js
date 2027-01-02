@@ -60,7 +60,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.16.000";
+const VERSION = "3.16.001";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1849,11 +1849,13 @@ function activityPages(key, rows) {
 }
 
 function publishActivity(force) {
+  const full = force === true;
+  const settled = requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt");
   const requestRows = requests.filter((item) => item.status === "pending" || item.status === "pending-debt")
-    .concat(requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt"))
+    .concat(full ? settled : settled.slice(0, 24))
     .filter((item, index, rows) => rows.findIndex((row) => row.id === item.id) === index)
     .map(activityRequestRow);
-  const playRows = plays.map((item) => ({
+  const playRows = (full ? plays : plays.slice(0, 8)).map((item) => ({
     id: item.id,
     accountId: item.accountId,
     name: item.name,
@@ -1865,7 +1867,7 @@ function publishActivity(force) {
     status: item.status,
     ts: item.ts,
   }));
-  const interestRows = requests.filter((item) => item.op === "interest").map((item) => ({
+  const interestRows = requests.filter((item) => item.op === "interest").slice(0, full ? requests.length : 8).map((item) => ({
     id: item.id,
     accountId: item.accountId,
     name: item.name,
@@ -1877,8 +1879,8 @@ function publishActivity(force) {
     toName: item.toName || "",
     ts: item.ts,
   }));
-  const keep = requests.map((item) => item.id);
-  const mark = JSON.stringify({ requestRows, playRows, interestRows, keep });
+  const keep = full ? requests.map((item) => item.id) : [];
+  const mark = JSON.stringify({ full, requestRows, playRows, interestRows, keep });
   if (cloudOn() && !force && mark === activityMark) return;
   activityMark = mark;
   const send = (body) => publish("Activity", body).catch(() => { activityMark = ""; });
@@ -1894,6 +1896,10 @@ function publishActivity(force) {
   });
   const keepPages = [];
   let keepPage = [];
+  if (!full) {
+    Promise.all(jobs).catch(() => { activityMark = ""; });
+    return;
+  }
   keep.forEach((id) => {
     const trial = keepPage.concat([id]);
     const probe = { v: 1, kind: "activity", replace: false, keep: trial, keepStart: true, keepEnd: true, ts: 0 };
@@ -3129,6 +3135,7 @@ function passesExchangeFilter(item) {
 }
 
 function renderActivity() {
+  if ($("moves")?.hidden) return;
   paintExchangeSwitch();
   const list = $("activity");
   list.replaceChildren();
@@ -11547,7 +11554,7 @@ async function catchUp() {
   if (bucket.sync) showSyncing();
   try {
     await publishLedger(bucket.applied, bucket.ping || "");
-    if (bucket.ping || bucket.sync) publishActivity();
+    if (bucket.ping || bucket.sync) publishActivity(Boolean(bucket.sync || bucket.hello));
     if (bucket.sync) publishTaxSnapshot().catch(() => {});
   } finally {
     if (bucket.sync) hideSyncing();
@@ -11587,13 +11594,13 @@ function takeLive(data) {
     // On the Firebase link the shared ledger already holds the newest accounts, so a routine ping needs only the pong.
     if (!work && !bucket.hello && cloudOn()) {
       refreshCloudLedger();
-      publishActivity();
+      publishActivity(Boolean(bucket.hello));
       return;
     }
     if (bucket.sync) showSyncing();
     try {
       await publishLedger(bucket.applied, bucket.ping || "");
-      if (bucket.ping || bucket.sync) publishActivity(true);
+      if (bucket.ping || bucket.sync) publishActivity(Boolean(bucket.sync || bucket.hello));
       if (bucket.sync) publishTaxSnapshot().catch(() => {});
       lastAnnounce = Date.now();
       if (streamOpen) setStatus("Listening for the other phone");
@@ -12799,6 +12806,7 @@ function undoCasinoCashOut() {
   render();
   paintCasinoUndo();
   publishLedger([]).catch(() => {});
+  publishActivity(true);
   toast("Cash out undone");
 }
 
@@ -12866,7 +12874,7 @@ function deletePlay(id) {
   }
   renderGaming();
   renderGovernment();
-  publishActivity();
+  publishActivity(true);
   publish("Play removed", { v: 1, kind: "play-delete", id, ts: Date.now() }).catch(() => {});
 }
 
@@ -16504,7 +16512,11 @@ document.addEventListener("input", (event) => {
   placeGroupedCaret(input);
 });
 function hushFields(root) {
-  (root || document).querySelectorAll("input, textarea").forEach((field) => {
+  const scope = root || document;
+  const fields = scope.matches?.("input, textarea") ? [scope] : [...scope.querySelectorAll("input, textarea")];
+  fields.forEach((field) => {
+    if (field.dataset.hushed) return;
+    field.dataset.hushed = "1";
     field.setAttribute("autocomplete", "off");
     field.setAttribute("autocorrect", "off");
     field.setAttribute("autocapitalize", "off");
@@ -16517,7 +16529,13 @@ function hushFields(root) {
   });
 }
 hushFields(document);
-new MutationObserver(() => hushFields(document)).observe(document.body, { childList: true, subtree: true });
+new MutationObserver((records) => {
+  records.forEach((record) => {
+    record.addedNodes.forEach((node) => {
+      if (node.nodeType === 1) hushFields(node);
+    });
+  });
+}).observe(document.body, { childList: true, subtree: true });
 document.querySelectorAll("#network-exchange-slider button").forEach((button) => {
   button.addEventListener("click", () => {
     networkExchangeOp = button.dataset.op === "transfer" ? "transfer" : "withdraw";
