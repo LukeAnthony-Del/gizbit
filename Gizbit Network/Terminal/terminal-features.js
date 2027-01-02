@@ -194,6 +194,7 @@
     if (lockedOut()) {
       const left = Math.max(1, Math.ceil((Number(lockState().until) - Date.now()) / 1000));
       message.textContent = `Too many tries. Wait ${left} seconds.`;
+      paintLockFinger();
       return;
     }
     await baseLogin(password);
@@ -223,6 +224,7 @@
         const left = MAX_TRIES - state.fails;
         message.textContent = `That password does not match. ${left} ${left === 1 ? "try" : "tries"} left.`;
       }
+      paintLockFinger();
     }
   };
 
@@ -491,6 +493,9 @@
   showLogin = function (keepKeyboard) {
     baseShowLogin(keepKeyboard);
     paintLoginName();
+    paintLoginLook();
+    paintLockFinger();
+    if ($("account-pick-page")) $("account-pick-page").hidden = true;
   };
 
   function paintLoginName() {
@@ -502,11 +507,20 @@
       $("login")?.querySelector(".login-brand")?.append(node);
     }
     const named = localStorage.getItem("gizbit-terminal-name") || ledger?.deviceName || "";
-    node.textContent = named || "Gizbit Terminal";
-    node.hidden = false;
+    node.textContent = named;
+    node.hidden = !named;
+  }
+
+  function paintLoginLook() {
+    document.body.classList.remove("text-large", "text-xlarge", "high-contrast", "reduce-motion", "buttons-big");
+    document.documentElement.style.setProperty("--text-scale", "1");
   }
 
   function paintPrefs() {
+    if (!sessionPh) {
+      paintLoginLook();
+      return;
+    }
     const data = prefs();
     const size = data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.text === "large" || data.large === true ? "large" : "normal";
     document.body.classList.toggle("text-large", size === "large");
@@ -551,6 +565,10 @@
     document.addEventListener("input", groupAmountFields);
     paintPrefs();
     paintLoginName();
+    paintLoginLook();
+    paintLockFinger();
+    bindLoginHold();
+    bindStaffComing();
     const zoomPane = $("prefs-pane");
     if (zoomPane) {
       zoomPane.addEventListener("gesturestart", (event) => event.preventDefault());
@@ -709,6 +727,149 @@
         basePlay();
       };
     }
+  }
+
+  const FINGER = "gizbit-terminal-finger";
+  let loginHeld = false;
+  let loginHoldTimer = 0;
+
+  function bytesToText(bytes) {
+    let text = "";
+    new Uint8Array(bytes).forEach((value) => { text += String.fromCharCode(value); });
+    return btoa(text);
+  }
+
+  function textToBytes(text) {
+    return Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+  }
+
+  async function askFingerprint() {
+    if (!window.PublicKeyCredential || !navigator.credentials) throw new Error("This phone cannot use a fingerprint.");
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const saved = localStorage.getItem(FINGER);
+    if (!saved) {
+      const created = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: "Gizbit Terminal" },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "luke", displayName: "Luke" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+          timeout: 60000,
+        },
+      });
+      if (!created) throw new Error("The fingerprint did not match.");
+      localStorage.setItem(FINGER, bytesToText(created.rawId));
+      return;
+    }
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{ type: "public-key", id: textToBytes(saved) }],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    });
+    if (!assertion) throw new Error("The fingerprint did not match.");
+  }
+
+  function paintLockFinger() {
+    const button = $("login-finger");
+    if (!button) return;
+    button.hidden = !lockedOut();
+  }
+
+  function openAccountPick() {
+    const page = $("account-pick-page");
+    const list = $("account-pick-list");
+    if (!page || !list) return;
+    $("login").hidden = true;
+    page.hidden = false;
+    list.innerHTML = "";
+    const accounts = (ledger?.accounts || []).filter((account) => account && !isClosedAccount(account));
+    if (!accounts.length) {
+      const empty = document.createElement("p");
+      empty.className = "quiet";
+      empty.textContent = "No accounts are ready to open.";
+      list.append(empty);
+      return;
+    }
+    accounts.forEach((account) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.textContent = account.name || "Account";
+      button.addEventListener("click", () => {
+        if (accountIsLocked(account.id)) {
+          toast("This account is locked.");
+          return;
+        }
+        if (frozen(account.id)) {
+          toast("This account is frozen.");
+          return;
+        }
+        if (!enterAccount(account)) {
+          toast("This account cannot log in on Terminal.");
+          return;
+        }
+        clearFails();
+        showCourtNotice();
+        paintHomeExtras();
+        paintPrefs();
+      });
+      list.append(button);
+    });
+  }
+
+  function bindLoginHold() {
+    const button = $("login-go");
+    const form = $("login-form");
+    if (!button || button.dataset.hold) return;
+    button.dataset.hold = "1";
+    const stopHold = () => {
+      window.clearTimeout(loginHoldTimer);
+      loginHoldTimer = 0;
+    };
+    button.addEventListener("pointerdown", () => {
+      loginHeld = false;
+      stopHold();
+      loginHoldTimer = window.setTimeout(async () => {
+        loginHoldTimer = 0;
+        loginHeld = true;
+        try {
+          await askFingerprint();
+          openAccountPick();
+        } catch (error) {
+          $("login-msg").textContent = error && error.message ? error.message : "The fingerprint did not match.";
+        }
+      }, 1500);
+    });
+    button.addEventListener("pointerup", stopHold);
+    button.addEventListener("pointercancel", stopHold);
+    button.addEventListener("pointerleave", stopHold);
+    form?.addEventListener("submit", (event) => {
+      if (!loginHeld) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      loginHeld = false;
+    }, true);
+    $("login-finger")?.addEventListener("click", async () => {
+      try {
+        await askFingerprint();
+        clearFails();
+        paintLockFinger();
+        $("login-msg").textContent = "The lock is cleared.";
+      } catch (error) {
+        $("login-msg").textContent = error && error.message ? error.message : "The fingerprint did not match.";
+      }
+    });
+    $("account-pick-back")?.addEventListener("click", () => showLogin());
+  }
+
+  function bindStaffComing() {
+    $("staff-coming-ok")?.addEventListener("click", () => {
+      if ($("staff-coming")) $("staff-coming").hidden = true;
+    });
   }
 
   mount();

@@ -961,19 +961,55 @@
     toast("Pending exchange cancelled");
   }
 
+  let helpRingTimer = 0;
+  let helpCall = null;
+
+  function hideHelpBanner() {
+    const node = $("incoming");
+    if (!node || node.dataset.help !== "1") return;
+    node.classList.remove("is-down");
+    node.setAttribute("aria-hidden", "true");
+    node.dataset.help = "";
+    node.dataset.goto = "";
+  }
+
+  function stopHelpRing() {
+    window.clearTimeout(helpRingTimer);
+    helpRingTimer = 0;
+    if (typeof stopRingtone === "function") stopRingtone();
+    hideHelpBanner();
+  }
+
   function takeHelp(body) {
     if (!body || !body.id || !remember(`help:${body.id}`)) return;
     const account = state.accounts.find((item) => item.id === body.accountId);
     const name = account ? account.name : "A Terminal";
+    helpCall = { id: body.id, accountId: body.accountId || "", name };
     logActivity(`${name} asked staff for help.`);
-    showIncoming(`${name} asked staff for help.`, "balances");
-    toast(`${name} asked staff for help`);
-    if (typeof playRingtone === "function") {
-      playRingtone();
-      window.setTimeout(() => { if (typeof stopRingtone === "function") stopRingtone(); }, 12000);
+    const node = $("incoming");
+    if (node) {
+      node.textContent = `${name} asked staff for help.`;
+      node.dataset.goto = "help";
+      node.dataset.help = "1";
+      node.setAttribute("aria-hidden", "false");
+      node.classList.add("is-down");
+      clearTimeout(bannerTimer);
     }
+    toast(`${name} asked staff for help`);
+    if (typeof playRingtone === "function") playRingtone();
+    window.clearTimeout(helpRingTimer);
+    helpRingTimer = window.setTimeout(() => stopHelpRing(), 12000);
     publish("Help received", { v: 1, kind: "help-ack", id: body.id, ts: Date.now() }).catch(() => {});
   }
+
+  window.takeHelp = takeHelp;
+  window.answerHelpCall = function () {
+    const call = helpCall;
+    stopHelpRing();
+    helpCall = null;
+    if (!call) return;
+    publish("Staff is coming", { v: 1, kind: "help-coming", id: call.id, accountId: call.accountId, ts: Date.now() }).catch(() => {});
+  };
 
   const baseRender = render;
   render = function () {

@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.10.000";
+const VERSION = "3.11.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -11195,7 +11195,10 @@ async function catchUp() {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {
-      await handleMessage(JSON.parse(trimmed), bucket);
+      const data = JSON.parse(trimmed);
+      const body = decode(typeof data?.message === "string" ? data.message : "");
+      if (body && body.v === 1 && body.kind === "help" && typeof window.takeHelp === "function") window.takeHelp(body);
+      await handleMessage(data, bucket);
     } catch {
       /* Skip a line that is not a message. */
     }
@@ -11234,6 +11237,12 @@ function markStreamAlive() {
 // One message from the other phone, whichever link carried it. Messages are handled strictly in order.
 let inbound = Promise.resolve();
 function takeLive(data) {
+  try {
+    const body = decode(typeof data?.message === "string" ? data.message : "");
+    if (body && body.v === 1 && body.kind === "help" && typeof window.takeHelp === "function") window.takeHelp(body);
+  } catch {
+    /* The ordered handler still reads the message. */
+  }
   inbound = inbound.then(async () => {
     const bucket = { ping: false, applied: [] };
     await handleMessage(data, bucket);
@@ -14156,6 +14165,10 @@ $("incoming").addEventListener("click", () => {
   const dest = $("incoming").dataset.goto || "";
   $("incoming").classList.remove("is-down");
   $("incoming").dataset.goto = "";
+  if (dest === "help" && typeof answerHelpCall === "function") {
+    answerHelpCall();
+    return;
+  }
   if (typeof stopRingtone === "function") stopRingtone();
   if (dest === "gaming") {
     showTab("resort");
@@ -15041,8 +15054,12 @@ function stopRingtone() {
 function playRingtone() {
   const audio = $("ringtone");
   if (!audio) return;
+  audio.muted = false;
+  audio.volume = 1;
+  audio.loop = true;
   audio.currentTime = 0;
-  audio.play().catch(() => {});
+  const played = audio.play();
+  if (played && typeof played.catch === "function") played.catch(() => {});
 }
 
 function showCall(which) {

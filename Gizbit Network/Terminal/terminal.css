@@ -2044,6 +2044,10 @@ body.text-large { font-size: 18px; }
 body.high-contrast { --ink: #000; --paper: #fff; --card: #fff; --muted: #111; --line: #000; }
 body.high-contrast .btn { background: #000; color: #fff; }
 body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation: none !important; transition: none !important; }
+.account-pick-list { display: grid; gap: 8px; margin: 12px 0; }
+.account-pick-list button { width: 100%; text-align: left; }
+#staff-coming { position: fixed; inset: 0; z-index: 32; display: grid; place-items: center; background: rgba(16, 28, 40, 0.55); padding: 20px; }
+#staff-coming[hidden] { display: none; }
 #court-notice { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(16, 28, 40, 0.55); padding: 20px; }
 #court-notice[hidden] { display: none; }
 @media (min-width: 800px) {

@@ -48,8 +48,18 @@
               </span>
             </label>
             <button type="submit" class="btn" id="login-go">Login</button>
+            <button type="button" class="btn ghost" id="login-finger" hidden>Clear lock with fingerprint</button>
             <p id="login-msg" class="error" role="status"></p>
           </form>
+        </section>
+
+        <section id="account-pick-page" class="login" hidden>
+          <div class="login-brand">
+            <h1>Choose an account</h1>
+            <p class="lead">Tap an account to log in.</p>
+          </div>
+          <div id="account-pick-list" class="account-pick-list"></div>
+          <button type="button" class="btn ghost" id="account-pick-back">Back</button>
         </section>
 
         <section id="bank" class="bank" hidden>
@@ -692,6 +702,14 @@
         <h2 id="reply-title">Network reply</h2>
         <div id="reply-list" class="reply-list"></div>
         <button type="button" id="reply-ok" class="btn">OK</button>
+      </div>
+    </div>
+
+    <div id="staff-coming" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="staff-coming-title">
+        <h2 id="staff-coming-title">Staff is coming</h2>
+        <p>A staff member is on the way.</p>
+        <button type="button" class="btn" id="staff-coming-ok">OK</button>
       </div>
     </div>
 

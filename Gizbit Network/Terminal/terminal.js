@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.77.000";
+const VERSION = "3.78.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1375,6 +1375,7 @@ async function handleMessage(data) {
   if (body.kind === "loans") acceptLoans(body);
   if (body.kind === "call") takeTerminalCall(body);
   if (body.kind === "play") acceptPlay(body);
+  if (body.kind === "help-coming") showStaffComing(body);
   if (body.kind === "note-reply") takeNoteReply(body);
   if (body.kind === "tax-delete" && body.id) {
     const stored = networkTaxes().filter((item) => item.id !== body.id);
@@ -1551,12 +1552,29 @@ function paintHeader(name) {
   else brand.textContent = name || "Gizbit Terminal";
 }
 
+function showStaffComing(body) {
+  if (!body || !body.id) return;
+  if (showStaffComing.seen && showStaffComing.seen.has(body.id)) return;
+  showStaffComing.seen = showStaffComing.seen || new Set();
+  showStaffComing.seen.add(body.id);
+  let sheet = $("staff-coming");
+  if (!sheet) {
+    sheet = document.createElement("div");
+    sheet.id = "staff-coming";
+    sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="staff-coming-title"><h2 id="staff-coming-title">Staff is coming</h2><p>A staff member is on the way.</p><button type="button" class="btn" id="staff-coming-ok">OK</button></div>`;
+    document.body.append(sheet);
+    sheet.querySelector("#staff-coming-ok").addEventListener("click", () => { sheet.hidden = true; });
+  }
+  sheet.hidden = false;
+}
+
 function showLogin(keepKeyboard) {
   document.body.classList.remove("is-bank");
   paintHeader("Gizbit Terminal");
   if ($("sign-warn")) $("sign-warn").hidden = true;
   $("settings").hidden = true;
   $("login").hidden = false;
+  if ($("account-pick-page")) $("account-pick-page").hidden = true;
   const password = $("password");
   if (keepKeyboard) password.focus();
   $("bank").hidden = true;
@@ -1704,6 +1722,29 @@ function waitNewerLedger(beforeTs, ms) {
 function currentAccount() {
   const list = matching(sessionPh);
   return list.find((item) => item.id === accountId) || list[0] || null;
+}
+
+function enterAccount(account) {
+  if (!account || isClosedAccount(account) || accountIsLocked(account.id)) return false;
+  sessionPh = account.ph;
+  accountId = account.id;
+  welcomePick = Math.floor(Math.random() * WELCOME_LINES.length);
+  document.body.classList.add("is-bank");
+  $("settings").hidden = true;
+  $("login").hidden = true;
+  if ($("account-pick-page")) $("account-pick-page").hidden = true;
+  $("bank").hidden = false;
+  $("logout").hidden = false;
+  showHome();
+  resetCalculator();
+  resetExchange();
+  resetSend();
+  renderBank();
+  bumpIdle();
+  checkExchangeResult();
+  checkSendResult();
+  showAccountReplies();
+  return true;
 }
 
 function bindAccountMenu(select) {
@@ -3012,23 +3053,7 @@ async function login(password) {
       message.textContent = "This account is locked.";
       return;
     }
-    sessionPh = account.ph;
-    accountId = account.id;
-    welcomePick = Math.floor(Math.random() * WELCOME_LINES.length);
-    document.body.classList.add("is-bank");
-    $("settings").hidden = true;
-    $("login").hidden = true;
-    $("bank").hidden = false;
-    $("logout").hidden = false;
-    showHome();
-    resetCalculator();
-    resetExchange();
-    resetSend();
-    renderBank();
-    bumpIdle();
-    checkExchangeResult();
-    checkSendResult();
-    showAccountReplies();
+    enterAccount(account);
     message.textContent = "";
   } catch {
     message.textContent = "This page needs a secure connection before it can check a password.";

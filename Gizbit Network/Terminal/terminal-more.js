@@ -29,6 +29,11 @@
   }
 
   function applyLook() {
+    if (!sessionPh) {
+      document.body.classList.remove("text-large", "text-xlarge", "high-contrast", "reduce-motion", "buttons-big");
+      document.documentElement.style.setProperty("--text-scale", "1");
+      return;
+    }
     const data = prefs();
     const size = data.textSize === "xlarge" ? "xlarge" : data.textSize === "large" || data.large === true ? "large" : "normal";
     document.body.classList.toggle("text-large", size === "large");
@@ -358,9 +363,9 @@
   }
 
   function paintButtonMarks() {
-    document.querySelectorAll("[role='tablist'] .btn-mark, .terms-link .btn-mark, .type-slider .btn-mark, .account-menu .btn-mark").forEach((mark) => mark.remove());
+    document.querySelectorAll("[role='tablist'] .btn-mark, .terms-link .btn-mark, .type-slider .btn-mark, .account-menu .btn-mark, .kiosk-btn .btn-mark").forEach((mark) => mark.remove());
     document.querySelectorAll("button").forEach((button) => {
-      if (button.classList.contains("terms-link") || button.classList.contains("peek") || button.classList.contains("pad-clear") || button.classList.contains("app-tile") || button.classList.contains("account-menu-btn") || button.classList.contains("account-menu-item") || button.closest(".type-slider, [role='tablist'], .account-menu, .gov-tabs, .game-tabs")) return;
+      if (button.classList.contains("terms-link") || button.classList.contains("peek") || button.classList.contains("pad-clear") || button.classList.contains("app-tile") || button.classList.contains("account-menu-btn") || button.classList.contains("account-menu-item") || button.classList.contains("kiosk-btn") || button.closest(".type-slider, [role='tablist'], .account-menu, .gov-tabs, .game-tabs")) return;
       if (button.querySelector(".btn-mark")) return;
       if (button.querySelector("svg, img")) return;
       const label = (button.textContent || "").replace(/\s+/g, " ").trim();
