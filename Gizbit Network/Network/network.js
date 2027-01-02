@@ -59,7 +59,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.13.000";
+const VERSION = "3.14.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -752,6 +752,28 @@ function defaultSettings() {
     lockedDevices: [],
     kickedDevices: [],
     backupRemind: "5",
+    frozenAccounts: [],
+    passcodeOn: false,
+    passcodeHash: "",
+    soundOn: true,
+    soundVolume: 100,
+    vibrationOn: true,
+    textSize: "normal",
+    clock24: false,
+    publishMode: false,
+    lateTaxPenalty: "0",
+    noteAmount: "0",
+    defaultPlace: "",
+    streaksOn: true,
+    signScoreMin: 70,
+    chips: [
+      { id: "a", name: "White", value: "1000000000" },
+      { id: "b", name: "Red", value: "5000000000" },
+    ],
+    chipAName: "White",
+    chipAValue: "1000000000",
+    chipBName: "Red",
+    chipBValue: "5000000000",
   };
 }
 
@@ -822,6 +844,50 @@ function normalizeSettings(value) {
     lockedDevices: cleanDeviceList(value?.lockedDevices),
     kickedDevices: cleanDeviceList(value?.kickedDevices),
     backupRemind: ["1", "5", "7", "30"].includes(String(value?.backupRemind || "")) ? String(value.backupRemind) : "5",
+    frozenAccounts: cleanIdList(value?.frozenAccounts, 40),
+    passcodeOn: value?.passcodeOn === true,
+    passcodeHash: typeof value?.passcodeHash === "string" && /^[0-9a-f]{64}$/.test(value.passcodeHash) ? value.passcodeHash : "",
+    soundOn: value?.soundOn !== false,
+    soundVolume: (() => {
+      const volume = Math.max(0, Math.min(100, Math.round(Number(value?.soundVolume))));
+      return Number.isFinite(volume) ? volume : 100;
+    })(),
+    vibrationOn: value?.vibrationOn !== false,
+    textSize: ["normal", "large", "xlarge"].includes(value?.textSize) ? value.textSize : "normal",
+    clock24: value?.clock24 === true,
+    publishMode: value?.publishMode === true,
+    lateTaxPenalty: moneyText(value?.lateTaxPenalty, false) || "0",
+    noteAmount: moneyText(value?.noteAmount, false) || "0",
+    defaultPlace: String(value?.defaultPlace || "").trim().slice(0, 40),
+    streaksOn: value?.streaksOn !== false,
+    signScoreMin: (() => {
+      const n = Math.round(Number(value?.signScoreMin));
+      return Number.isFinite(n) ? Math.max(40, Math.min(100, n)) : 70;
+    })(),
+    ...savedChipSettings(value),
+  };
+}
+
+function savedChipSettings(value) {
+  const fallback = [
+    { id: "a", name: String(value?.chipAName || "White").trim().slice(0, 20) || "White", value: moneyText(value?.chipAValue, false) || "1000000000" },
+    { id: "b", name: String(value?.chipBName || "Red").trim().slice(0, 20) || "Red", value: moneyText(value?.chipBValue, false) || "5000000000" },
+  ];
+  const source = Array.isArray(value?.chips) && value.chips.length ? value.chips : fallback;
+  const chips = source.map((chip, index) => {
+    const amount = moneyText(chip?.value, false) || "1000000000";
+    return {
+      id: String(chip?.id || `chip-${index + 1}`).slice(0, 24),
+      name: String(chip?.name || `Chip ${index + 1}`).trim().slice(0, 20) || `Chip ${index + 1}`,
+      value: amount === "0" ? "1000000000" : amount,
+    };
+  }).slice(0, 12);
+  return {
+    chips,
+    chipAName: chips[0]?.name || "White",
+    chipAValue: chips[0]?.value || "1000000000",
+    chipBName: chips[1]?.name || "Red",
+    chipBValue: chips[1]?.value || "5000000000",
   };
 }
 
@@ -3727,6 +3793,7 @@ function setSide(id, on) {
   if (on) node.removeAttribute("inert");
   else node.setAttribute("inert", "");
   if (!on) pinAppScroll();
+  queuePlace();
 }
 
 function closeArchives() {
@@ -5415,6 +5482,98 @@ function setGovTheme(on) {
   }, 320);
 }
 
+const PLACE_KEY = "gizbit-network-place";
+const PLACE_SIDES = ["order-new", "law-edit", "spend-new", "tax-new", "set-presets", "set-taxes", "set-terms", "set-roles", "set-lock", "set-display", "set-connections", "set-backups"];
+let placeReady = false;
+let placeTimer = 0;
+
+function currentPlaceTab() {
+  const on = document.querySelector(".page.is-active");
+  return on && on.id ? on.id : "balances";
+}
+
+function openPlaceSide() {
+  return PLACE_SIDES.find((id) => $(id)?.classList.contains("is-open")) || "";
+}
+
+function readPlaceFields(side) {
+  const fields = {};
+  const root = side ? $(side) : null;
+  if (!root) return fields;
+  root.querySelectorAll("input, textarea, select").forEach((node) => {
+    if (!node.id || node.type === "file" || node.type === "password" || node.type === "hidden") return;
+    fields[node.id] = node.type === "checkbox" ? node.checked : node.value;
+  });
+  root.querySelectorAll(".picker[id]").forEach((node) => {
+    fields[node.id] = node.dataset.value || "";
+  });
+  return fields;
+}
+
+function savePlace() {
+  if (!placeReady) return;
+  const side = openPlaceSide();
+  const place = {
+    tab: currentPlaceTab(),
+    side,
+    fields: readPlaceFields(side),
+    orderCharges: side === "order-new" ? orderCharges.map((row) => ({ ...row })) : [],
+    lawId: side === "law-edit" ? lawEditId : "",
+  };
+  try { localStorage.setItem(PLACE_KEY, JSON.stringify(place)); } catch { /* The open page still works if storage is full. */ }
+}
+
+function queuePlace() {
+  if (!placeReady) return;
+  clearTimeout(placeTimer);
+  placeTimer = window.setTimeout(savePlace, 200);
+}
+
+function writePlaceFields(fields) {
+  if (!fields || typeof fields !== "object") return;
+  Object.keys(fields).forEach((id) => {
+    const node = $(id);
+    if (!node) return;
+    if (node.classList.contains("picker")) {
+      node.dataset.value = String(fields[id] || "");
+      return;
+    }
+    if (node.type === "checkbox") node.checked = fields[id] === true;
+    else if ("value" in node) node.value = String(fields[id] ?? "");
+  });
+}
+
+function restorePlace() {
+  let place = null;
+  try { place = JSON.parse(localStorage.getItem(PLACE_KEY) || "null"); } catch { place = null; }
+  placeReady = true;
+  if (!place || typeof place !== "object") return;
+  const tab = ["balances", "sessions", "moves", "government", "resort", "settings"].includes(place.tab) ? place.tab : "balances";
+  showTab(tab);
+  const side = PLACE_SIDES.includes(place.side) ? place.side : "";
+  if (!side) return;
+  if (side === "order-new") {
+    openOrderForm("");
+    if (Array.isArray(place.orderCharges)) orderCharges = place.orderCharges.filter((row) => row && row.name);
+    writePlaceFields(place.fields);
+    fillOrderAccountPicker();
+    fillOrderChargePicker();
+    fillOrderDegreePicker();
+    renderOrderChargeList();
+    paintOrderTotals();
+    return;
+  }
+  if (side === "law-edit") {
+    openLawEdit(place.lawId || "");
+    writePlaceFields(place.fields);
+    return;
+  }
+  if (side === "spend-new" && typeof openSpendForm === "function") openSpendForm("");
+  else if (side.startsWith("set-") && typeof openSetting === "function") openSetting(side);
+  else setSide(side, true);
+  writePlaceFields(place.fields);
+}
+
 function showTab(name) {
   const tab = name === "home" ? "balances" : name;
   closePickers();
@@ -5458,6 +5617,7 @@ function showTab(name) {
   paintTabBadges();
   hideIdlePullSearches();
   if ($("main")) $("main").scrollTop = 0;
+  queuePlace();
 }
 
 function openSheet() {
@@ -8179,7 +8339,7 @@ function rewriteCasinoTaxOwners() {
   });
   if (!changed) return false;
   saveTaxes();
-  publishTaxSnapshot().catch(() => {});
+  if (typeof publishTaxSnapshot === "function") publishTaxSnapshot().catch(() => {});
   return true;
 }
 
@@ -10152,6 +10312,7 @@ function fillOrderChargePicker() {
     root.dataset.value = picked;
     if ($("order-degree")) $("order-degree").dataset.value = "";
     fillOrderDegreePicker();
+    paintOrderPenaltyFields();
     paintOrderCompField();
   });
 }
@@ -10171,8 +10332,23 @@ function fillOrderDegreePicker() {
   const value = options.some((item) => item.value === root.dataset.value) ? root.dataset.value : "";
   mountPicker(root, options, value, (picked) => {
     root.dataset.value = picked;
+    paintOrderPenaltyFields();
     paintOrderCompField();
   });
+}
+
+function paintOrderPenaltyFields() {
+  const law = laws.find((item) => item.id === ($("order-charge")?.dataset.value || ""));
+  const degree = law ? findLawDegree(law, $("order-degree")?.dataset.value || "") : null;
+  const fine = $("order-charge-fine");
+  const minutes = $("order-charge-minutes");
+  if (!degree || !($("order-degree")?.dataset.value)) {
+    if (fine) fine.value = "";
+    if (minutes) minutes.value = "";
+    return;
+  }
+  if (fine) fine.value = !degree.fine || degree.fine === "0" ? "0" : formatFull(degree.fine);
+  if (minutes) minutes.value = String(degree.minutes || 0);
 }
 
 function fillOrderCompPicker() {
@@ -10272,6 +10448,7 @@ function resetOrderChargeEditor() {
   orderCompPays = [];
   fillOrderChargePicker();
   fillOrderDegreePicker();
+  paintOrderPenaltyFields();
   paintOrderCompField();
   paintOrderChargeButtons();
 }
@@ -10332,14 +10509,30 @@ function readOrderCharge() {
     }
     compensation = payoutTotal(payouts).toString();
   }
+  const fineRaw = String($("order-charge-fine")?.value || "").trim();
+  const minutesRaw = String($("order-charge-minutes")?.value || "").trim();
+  const fine = fineRaw === "" || fineRaw === "0" ? "0" : parseAmount(fineRaw);
+  if (fine == null) {
+    if (error) error.textContent = "Add a fine, or enter 0 if there is no fine.";
+    return null;
+  }
+  if (minutesRaw && !/^\d+$/.test(minutesRaw)) {
+    if (error) error.textContent = "Enter the time served in whole minutes.";
+    return null;
+  }
+  const minutes = minutesRaw ? Math.min(MAX_SERVED_MINUTES, Number(minutesRaw)) : 0;
+  if (fine === "0" && minutes <= 0 && !law.compensate) {
+    if (error) error.textContent = "Add a fine or time served for this charge.";
+    return null;
+  }
   return {
     lawId: law.id,
     degreeId: degree.id,
     name: law.name,
     degree: degree.name,
     note: degree.note || "",
-    fine: degree.fine,
-    minutes: degree.minutes,
+    fine,
+    minutes,
     compensation,
     payouts,
   };
@@ -10461,6 +10654,8 @@ function editOrderCharge(index) {
   fillOrderChargePicker();
   if ($("order-degree")) $("order-degree").dataset.value = charge.degreeId || "";
   fillOrderDegreePicker();
+  if ($("order-charge-fine")) $("order-charge-fine").value = !charge.fine || charge.fine === "0" ? "0" : formatFull(charge.fine);
+  if ($("order-charge-minutes")) $("order-charge-minutes").value = String(charge.minutes || 0);
   orderCompPays = cleanOrderPayouts(charge.payouts);
   if ($("order-comp-amount")) $("order-comp-amount").value = "";
   if ($("order-comp-account")) $("order-comp-account").dataset.value = "";
@@ -14737,6 +14932,7 @@ if ($("gov-tab-order")) $("gov-tab-order").addEventListener("click", () => {
 });
 if ($("order-add")) $("order-add").addEventListener("click", openOrderForm);
 if ($("order-new-back")) $("order-new-back").addEventListener("click", () => setSide("order-new", false));
+if ($("order-charge-fine")) $("order-charge-fine").addEventListener("input", () => placeGroupedCaret($("order-charge-fine")));
 if ($("order-add-charge")) $("order-add-charge").addEventListener("click", addOrderCharge);
 if ($("order-photo-add")) $("order-photo-add").addEventListener("click", () => $("order-photos")?.click());
 if ($("order-photos")) $("order-photos").addEventListener("change", (event) => {
@@ -15401,6 +15597,20 @@ $("exchange-trash").addEventListener("click", () => {
   renderActivity();
   if (viewingSession && $("session-view").classList.contains("is-open")) fillSessionView(viewingSession);
 });
+  // Async functions declared inside this block stay hidden from the rest of the app.
+  window.publishTaxSnapshot = publishTaxSnapshot;
+  window.runFullSync = runFullSync;
+  window.publishLockState = publishLockState;
+  window.setPhoneLock = setPhoneLock;
+  window.flushCallIce = flushCallIce;
+  window.openCallMedia = openCallMedia;
+  window.answerCall = answerCall;
+  document.addEventListener("input", queuePlace);
+  document.addEventListener("change", queuePlace);
+  window.addEventListener("pagehide", savePlace);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") savePlace();
+  });
 } catch (err) {
   console.error(err);
 }
@@ -15446,6 +15656,7 @@ try {
   absorbStoredSigns();
   render();
   showTab("balances");
+  restorePlace();
   maybeOpenLinked();
   foldAccountPasswords().catch(() => {});
 } catch (err) {

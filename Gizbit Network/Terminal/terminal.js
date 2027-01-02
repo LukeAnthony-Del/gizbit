@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.78.002";
+const VERSION = "3.79.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1067,13 +1067,13 @@ function markNetworkTax(item) {
 }
 
 function networkTaxes() {
-  return loadTaxes().filter((item) => item && item.network === true && typeof item.id === "string");
+  return loadTaxes().filter((item) => item && item.network === true && typeof item.id === "string" && typeof item.accountId === "string" && item.accountId);
 }
 
 function acceptTaxSync(body) {
   if (!body || !Array.isArray(body.taxes)) return;
   const incoming = body.taxes
-    .filter((item) => item && typeof item.id === "string")
+    .filter((item) => item && typeof item.id === "string" && typeof item.accountId === "string" && item.accountId)
     .map(markNetworkTax);
   if (!incoming.length && body.replace !== true && body.full !== true) return;
   // Only Network tax-sync rows are kept — never merge with Terminal-invented stubs.
@@ -1744,6 +1744,46 @@ function currentAccount() {
   return list.find((item) => item.id === accountId) || list[0] || null;
 }
 
+const TERMINAL_PLACE = "gizbit-terminal-place";
+
+function terminalPaneNow() {
+  return ["exchange", "activity", "calc", "prefs", "gov", "tax", "board", "game", "note", "inbox"].find((name) => $(`${name}-pane`)?.classList.contains("is-front")) || "";
+}
+
+function saveTerminalPlace() {
+  try {
+    if (!sessionPh || !accountId) {
+      sessionStorage.removeItem(TERMINAL_PLACE);
+      return;
+    }
+    const pane = terminalPaneNow();
+    const fields = {};
+    const root = pane ? $(`${pane}-pane`) : $("bank");
+    root?.querySelectorAll("input, textarea, select").forEach((node) => {
+      if (!node.id || node.type === "password" || node.type === "file" || node.type === "hidden") return;
+      fields[node.id] = node.type === "checkbox" ? node.checked : node.value;
+    });
+    sessionStorage.setItem(TERMINAL_PLACE, JSON.stringify({ ph: sessionPh, accountId, pane, fields }));
+  } catch { /* The open page still works if session storage is blocked. */ }
+}
+
+function restoreTerminalPlace() {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(TERMINAL_PLACE) || "null"); } catch { saved = null; }
+  if (!saved || typeof saved.ph !== "string" || typeof saved.accountId !== "string") return;
+  const account = (ledger?.accounts || []).find((item) => item.id === saved.accountId && item.ph === saved.ph);
+  if (!account || !enterAccount(account)) return;
+  if (saved.pane) showSide(saved.pane);
+  const fields = saved.fields && typeof saved.fields === "object" ? saved.fields : {};
+  Object.keys(fields).forEach((id) => {
+    const node = $(id);
+    if (!node || node.type === "password") return;
+    if (node.type === "checkbox") node.checked = fields[id] === true;
+    else if ("value" in node) node.value = String(fields[id] ?? "");
+  });
+  saveTerminalPlace();
+}
+
 function enterAccount(account) {
   if (!account || isClosedAccount(account) || accountIsLocked(account.id)) return false;
   sessionPh = account.ph;
@@ -1760,6 +1800,7 @@ function enterAccount(account) {
   resetExchange();
   resetSend();
   renderBank();
+  saveTerminalPlace();
   bumpIdle();
   checkExchangeResult();
   checkSendResult();
@@ -2576,6 +2617,8 @@ function checkIdle() {
   if (Date.now() < idleUntil) return;
   idleUntil = 0;
   sessionPh = "";
+  accountId = "";
+  saveTerminalPlace();
   showHome();
   showLogin();
   $("login-msg").textContent = "Timer ran out, log in again.";
@@ -2614,6 +2657,7 @@ function showHome() {
     $("logout").hidden = false;
     bumpIdle();
   }
+  saveTerminalPlace();
 }
 
 function showSide(name) {
@@ -2630,6 +2674,7 @@ function showSide(name) {
   if (pane) pane.scrollTop = 0;
   if (name === "gov") clearIdle();
   else if (sessionPh) bumpIdle();
+  saveTerminalPlace();
 }
 
 function showExchangePage() {
@@ -3503,6 +3548,7 @@ $("peek").addEventListener("click", () => {
 $("logout").addEventListener("click", () => {
   sessionPh = "";
   accountId = "";
+  saveTerminalPlace();
   lastPing = 0;
   publishPing().catch(() => {});
   showHome();
@@ -5988,6 +6034,13 @@ document.querySelectorAll(".ver").forEach((node) => {
   localStorage.removeItem(key);
 });
 showLogin();
+restoreTerminalPlace();
+document.addEventListener("input", saveTerminalPlace);
+document.addEventListener("change", saveTerminalPlace);
+window.addEventListener("pagehide", saveTerminalPlace);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveTerminalPlace();
+});
 setInterval(refreshStatus, 5000);
 
 if ("serviceWorker" in navigator) {

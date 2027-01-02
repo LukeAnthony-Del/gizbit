@@ -630,4 +630,5 @@
     paintButtonMarks();
   }).observe(document.body, { childList: true, subtree: true });
   paintFabs();
+  if (typeof restorePlace === "function") restorePlace();
 })();
