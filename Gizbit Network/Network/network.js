@@ -5,6 +5,7 @@ const NTFY = "https://ntfy.envs.net";
 const STORAGE = "gizbit-accounts";
 const ACTIVITY = "gizbit-activity";
 const REQUESTS = "gizbit-requests";
+const REQUEST_KEEP = 400;
 const PASSNOTES = "gizbit-pass-notes";
 const TAXES = "gizbit-taxes";
 const USUAL = "gizbit-usual";
@@ -59,7 +60,7 @@ const DEFAULT_GAME_TERMS = "A cash in is recorded on the main phone. You confirm
 const DEFAULT_TAX_TERMS = "This tax return is filed with the National Gizbit Government centre. The amounts are correct and the VAT and profit tax are accepted.";
 const DEFAULT_BANK_LIMIT = "30000000000000000";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.15.000";
+const VERSION = "3.16.000";
 const SESSION_WARN_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1372,7 +1373,18 @@ function stampRoleSigns() {
 
 function saveRequests() {
   stampRoleSigns();
-  localStorage.setItem(REQUESTS, JSON.stringify(requests.slice(0, 40)));
+  if (requests.length > REQUEST_KEEP) requests.splice(REQUEST_KEEP);
+  let keep = requests.slice();
+  while (keep.length) {
+    try {
+      localStorage.setItem(REQUESTS, JSON.stringify(keep));
+      break;
+    } catch {
+      if (keep.length <= 40) break;
+      keep = keep.slice(0, Math.max(40, Math.floor(keep.length * 0.75)));
+    }
+  }
+  if (keep.length < requests.length) requests.splice(keep.length);
   mirrorData();
 }
 
@@ -1803,31 +1815,45 @@ function ledgerPayload(applied, answered) {
 }
 
 let activityMark = "";
+function activityRequestRow(item) {
+  const row = {
+    id: item.id,
+    accountId: item.accountId,
+    name: item.name,
+    op: item.op,
+    amount: item.amount,
+    status: item.status,
+    applied: item.applied || "",
+    ts: item.ts,
+  };
+  if (item.toId) row.toId = item.toId;
+  if (item.toName) row.toName = item.toName;
+  if (item.memo) row.memo = String(item.memo).slice(0, 40);
+  if (item.counter) row.counter = item.counter;
+  if (item.counterStatus) row.counterStatus = item.counterStatus;
+  return row;
+}
+
+function activityPages(key, rows) {
+  const pages = [];
+  let page = [];
+  rows.forEach((row) => {
+    const trial = { v: 1, kind: "activity", replace: false, requests: [], plays: [], interest: [], ts: 0, [key]: page.concat([row]) };
+    if (page.length && encode("Activity", trial).length > 3900) {
+      pages.push(page);
+      page = [row];
+    } else page.push(row);
+  });
+  if (page.length) pages.push(page);
+  return pages;
+}
+
 function publishActivity(force) {
   const requestRows = requests.filter((item) => item.status === "pending" || item.status === "pending-debt")
     .concat(requests.filter((item) => item.op !== "interest" && item.status !== "pending" && item.status !== "pending-debt"))
     .filter((item, index, rows) => rows.findIndex((row) => row.id === item.id) === index)
-    .slice(0, 16)
-    .map((item) => {
-    const row = {
-      id: item.id,
-      accountId: item.accountId,
-      name: item.name,
-      op: item.op,
-      amount: item.amount,
-      status: item.status,
-      applied: item.applied || "",
-      ts: item.ts,
-    };
-    if (item.toId) row.toId = item.toId;
-    if (item.toName) row.toName = item.toName;
-    if (item.memo) row.memo = String(item.memo).slice(0, 40);
-    if (item.signScore != null) row.signScore = item.signScore;
-    if (item.counter) row.counter = item.counter;
-    if (item.counterStatus) row.counterStatus = item.counterStatus;
-    return row;
-  });
-  const playRows = plays.slice(0, 16).map((item) => ({
+    .map(activityRequestRow);
+  const playRows = plays.map((item) => ({
     id: item.id,
     accountId: item.accountId,
     name: item.name,
@@ -1839,7 +1865,7 @@ function publishActivity(force) {
     status: item.status,
     ts: item.ts,
   }));
-  const interestRows = requests.filter((item) => item.op === "interest").slice(0, 12).map((item) => ({
+  const interestRows = requests.filter((item) => item.op === "interest").map((item) => ({
     id: item.id,
     accountId: item.accountId,
     name: item.name,
@@ -1851,32 +1877,49 @@ function publishActivity(force) {
     toName: item.toName || "",
     ts: item.ts,
   }));
-  const body = {
-    v: 1,
-    kind: "activity",
-    replace: true,
-    requests: requestRows,
-    plays: playRows,
-    interest: interestRows,
-    ts: Date.now(),
-  };
-  while (encode("Activity", body).length > 3900 && (body.requests.length || body.plays.length || body.interest.length)) {
-    const longest = body.requests.length >= body.plays.length && body.requests.length >= body.interest.length
-      ? body.requests
-      : body.plays.length >= body.interest.length ? body.plays : body.interest;
-    longest.pop();
-  }
-  if (!body.requests.length && !body.plays.length && !body.interest.length) return;
-  if (cloudOn()) {
-    // Routine pings arrive every few seconds; only send the history again when it has changed.
-    const { ts, ...rest } = body;
-    const mark = JSON.stringify(rest);
-    if (!force && mark === activityMark) return;
-    activityMark = mark;
-  }
-  publish("Activity", body).catch(() => {
-    activityMark = "";
+  const keep = requests.map((item) => item.id);
+  const mark = JSON.stringify({ requestRows, playRows, interestRows, keep });
+  if (cloudOn() && !force && mark === activityMark) return;
+  activityMark = mark;
+  const send = (body) => publish("Activity", body).catch(() => { activityMark = ""; });
+  const jobs = [];
+  activityPages("requests", requestRows).forEach((page) => {
+    jobs.push(send({ v: 1, kind: "activity", replace: false, requests: page, plays: [], interest: [], ts: Date.now() }));
   });
+  activityPages("plays", playRows).forEach((page) => {
+    jobs.push(send({ v: 1, kind: "activity", replace: false, requests: [], plays: page, interest: [], ts: Date.now() }));
+  });
+  activityPages("interest", interestRows).forEach((page) => {
+    jobs.push(send({ v: 1, kind: "activity", replace: false, requests: [], plays: [], interest: page, ts: Date.now() }));
+  });
+  const keepPages = [];
+  let keepPage = [];
+  keep.forEach((id) => {
+    const trial = keepPage.concat([id]);
+    const probe = { v: 1, kind: "activity", replace: false, keep: trial, keepStart: true, keepEnd: true, ts: 0 };
+    if (keepPage.length && encode("Activity", probe).length > 3900) {
+      keepPages.push(keepPage);
+      keepPage = [id];
+    } else keepPage = trial;
+  });
+  if (keepPage.length || !keepPages.length) keepPages.push(keepPage);
+  const keepGen = Date.now();
+  keepPages.forEach((page, index) => {
+    jobs.push(send({
+      v: 1,
+      kind: "activity",
+      replace: false,
+      keep: page,
+      keepPart: index,
+      keepParts: keepPages.length,
+      keepGen,
+      ts: Date.now(),
+    }));
+  });
+  if (!jobs.length) {
+    jobs.push(send({ v: 1, kind: "activity", replace: false, keep: [], keepStart: true, keepEnd: true, ts: Date.now() }));
+  }
+  Promise.all(jobs).catch(() => { activityMark = ""; });
 }
 
 function publishPlay(play) {
@@ -3260,7 +3303,6 @@ function paintBankFlags() {
   const badges = [
     ["low", "Low balance", counts.low],
     ["spend", "High spend", counts.spend],
-    ["report", "Reported", counts.report],
   ];
   box.replaceChildren();
   box.hidden = false;
@@ -3643,7 +3685,7 @@ function applyInterest() {
       ts: stamp - index,
     });
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   return "paid";
 }
 
@@ -3771,6 +3813,22 @@ function looseBig(value) {
   return BigInt(text);
 }
 
+function sessionCashMove(record, accountId) {
+  const end = record.live ? Date.now() : Number(record.ended) || record.started;
+  let deposits = 0n;
+  let withdrawals = 0n;
+  requests.forEach((item) => {
+    if (!item || item.accountId !== accountId) return;
+    if (!item.status || item.status === "pending" || item.status === "denied" || item.status === "review") return;
+    const ts = Number(item.ts) || 0;
+    if (ts < record.started || ts > end) return;
+    const amount = looseBig(item.applied || item.amount || "0");
+    if (item.op === "deposit") deposits += amount;
+    if (item.op === "withdraw") withdrawals += amount;
+  });
+  return { deposits, withdrawals };
+}
+
 function bookRows(record) {
   const opening = record.opening || [];
   const closing = record.live ? snapshotBooks() : (record.closing || []);
@@ -3783,7 +3841,9 @@ function bookRows(record) {
     const close = closing.find((book) => book.id === row.id);
     const before = looseBig(open ? open.bal : "0");
     const after = looseBig(close ? close.bal : "0");
-    rows.push({ name: (close || open).name, before, after, diff: after - before });
+    const accountId = (close || open).id;
+    const cash = sessionCashMove(record, accountId);
+    rows.push({ id: accountId, name: (close || open).name, before, after, diff: after - before - cash.deposits + cash.withdrawals });
   });
   rows.sort((a, b) => {
     if (a.after > b.after) return -1;
@@ -4928,7 +4988,7 @@ function confirmAssetBuy() {
     note: asset.name,
     ts: Date.now(),
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
   render();
   closeAssetBuy();
@@ -5198,7 +5258,7 @@ function approveLoan(id, raw) {
     memo: "Loan",
     ts: Date.now(),
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveAccounts();
   saveRequests();
   saveLoans();
@@ -5285,7 +5345,7 @@ function takeLoanPay(body) {
     memo: "Loan repayment",
     ts: Date.now(),
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveAccounts();
   saveRequests();
   saveLoans();
@@ -5410,7 +5470,7 @@ function settleContract(id) {
     memo: "Contract",
     ts: Date.now(),
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveAccounts();
   saveRequests();
   saveContracts();
@@ -5848,14 +5908,7 @@ async function handleMessage(data, bucket) {
     takeBirthday(body);
     return;
   }
-  if (body.kind === "sign-report") {
-    if (typeof body.accountId === "string") reportSignature(body.accountId);
-    return;
-  }
-  if (body.kind === "sign-report-seen") {
-    if (typeof body.accountId === "string") clearSignReport(body.accountId);
-    return;
-  }
+  if (body.kind === "sign-report" || body.kind === "sign-report-seen") return;
   if (body.kind === "asset-buy") {
     takeAssetBuy(body);
     return;
@@ -5956,7 +6009,7 @@ function takeTx(tx) {
       applied: "0",
       ts: Date.now(),
     });
-    requests.splice(80);
+    requests.splice(REQUEST_KEEP);
     saveRequests();
     logActivity(`${account.name} withdrew 0 ₲ (pending ${formatAmount(amount)} ₲).`);
     render();
@@ -5975,7 +6028,7 @@ function takeTx(tx) {
     ts: Date.now(),
   };
   requests.unshift(row);
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
   logActivity(
     paid < want
@@ -6782,7 +6835,7 @@ function transferAssetSale(buyer, sink, asset, amount, signs) {
     sign: signs?.buyer || [],
   };
   requests.unshift(row);
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
   asset.claimed = true;
   asset.owner = buyer.name;
@@ -7858,7 +7911,6 @@ function accountFlagKinds(account) {
   const spend = BigInt(state.settings.spendFlag || "0");
   if (low > 0n && BigInt(account.bal || "0") <= low) kinds.push("low");
   if (spend > 0n && accountSpendSince(account, spendWindowStart()) >= spend) kinds.push("spend");
-  if ((state.settings.signReports || []).includes(account.id)) kinds.push("report");
   return kinds;
 }
 
@@ -8790,11 +8842,6 @@ function paintNetworkExchangeSign() {
   if (block) block.hidden = !agreed;
   if (agreed) requestAnimationFrame(() => drawSignature($("network-sign"), networkExchangeInk));
   const fromId = $("network-from")?.dataset.value || "";
-  if (agreed && fromId && (state.settings.signReports || []).includes(fromId) && networkExchangeWarned !== fromId) {
-    networkExchangeWarned = fromId;
-    const warn = $("network-sign-warn");
-    if (warn) warn.hidden = false;
-  }
 }
 
 function openNetworkExchange() {
@@ -8817,7 +8864,7 @@ function openNetworkExchange() {
 
 function recordNetworkExchange(item) {
   requests.unshift(item);
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
 }
 
@@ -8846,12 +8893,6 @@ function runNetworkExchange() {
   const sign = cleanSign(networkExchangeInk);
   if (!sign.length) {
     if (error) error.textContent = "The account sending or withdrawing the gizbits must sign.";
-    return;
-  }
-  if ((state.settings.signReports || []).includes(from.id) && networkExchangeWarned !== from.id) {
-    networkExchangeWarned = from.id;
-    const warn = $("network-sign-warn");
-    if (warn) warn.hidden = false;
     return;
   }
   if (networkExchangeOp === "transfer") {
@@ -11507,7 +11548,7 @@ async function catchUp() {
   try {
     await publishLedger(bucket.applied, bucket.ping || "");
     if (bucket.ping || bucket.sync) publishActivity();
-    if (bucket.sync) await publishTaxSnapshot();
+    if (bucket.sync) publishTaxSnapshot().catch(() => {});
   } finally {
     if (bucket.sync) hideSyncing();
   }
@@ -11553,7 +11594,7 @@ function takeLive(data) {
     try {
       await publishLedger(bucket.applied, bucket.ping || "");
       if (bucket.ping || bucket.sync) publishActivity(true);
-      if (bucket.sync) await publishTaxSnapshot();
+      if (bucket.sync) publishTaxSnapshot().catch(() => {});
       lastAnnounce = Date.now();
       if (streamOpen) setStatus("Listening for the other phone");
     } catch {
@@ -11650,7 +11691,7 @@ function move(op) {
       applied: paid.toString(),
       ts: Date.now(),
     });
-    requests.splice(80);
+    requests.splice(REQUEST_KEEP);
     saveRequests();
   }
   logActivity(
@@ -11689,6 +11730,7 @@ function deleteLog(id) {
   saveSeenDebts();
   saveRequests();
   render();
+  publish("Activity", { v: 1, kind: "activity", replace: false, gone: [id], ts: Date.now() }).catch(() => {});
   publishActivity();
   publishLedger([]).catch(() => {});
   if (pardoned) toast("Pending transfer pardoned");
@@ -11736,6 +11778,7 @@ function paintSignReport(button, accountId, hasSign) {
 }
 
 function reportSignature(accountId) {
+  return;
   const account = state.accounts.find((item) => item.id === accountId);
   if (!account) return;
   if ((state.settings.signReports || []).includes(accountId)) return;
@@ -11764,7 +11807,6 @@ function showSignature(item, fromExchanges) {
   $("sign-title").textContent = "Signature";
   $("sign-empty").textContent = "No signature was saved for this exchange.";
   $("sign-empty").hidden = strokes.length > 0;
-  paintSignReport($("sign-report"), fromExchanges ? item.accountId || "" : "", Boolean(fromExchanges && strokes.length));
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), strokes));
 }
@@ -11774,7 +11816,6 @@ function showUsual(account) {
   $("sign-title").textContent = `Usual signature for ${account.name}`;
   $("sign-empty").textContent = "No signature yet for this account.";
   $("sign-empty").hidden = strokes.length > 0;
-  paintSignReport($("sign-report"), "", false);
   $("sign-sheet").hidden = false;
   requestAnimationFrame(() => drawSignature($("sign-view"), strokes));
 }
@@ -11994,7 +12035,7 @@ function takeTransfer(body) {
     ts: Date.now(),
     sign: cleanSign(body.sign),
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
   noteSign(from.id, body.id, body.sign);
   logActivity(
@@ -12026,7 +12067,7 @@ function takeRequest(req) {
     ts: Date.now(),
     sign: cleanSign(req.sign),
   });
-  requests.splice(40);
+  requests.splice(REQUEST_KEEP);
   saveRequests();
   noteSign(account.id, req.id, req.sign);
   renderRequests();
@@ -12096,7 +12137,7 @@ function archivePayload() {
     spends: spends.slice(0, 80),
     laws: laws.slice(0, 80),
     orders: orders.slice(0, 80),
-    requests: requests.slice(0, 40),
+    requests: requests.slice(0, REQUEST_KEEP),
     activity: activity.slice(0, 80),
     loans: loans.slice(0, 40),
     contracts: contracts.slice(0, 40),
@@ -12277,7 +12318,7 @@ function bankPayload() {
     accounts: state.accounts,
     settings: state.settings,
     plays: plays.slice(0, 40),
-    requests: requests.slice(0, 40),
+    requests: requests.slice(0, REQUEST_KEEP),
     taxes: taxes.slice(0, 80),
     sessions: withoutGoneSessions(sessions).slice(0, 40),
     sessionLive: liveSessionAllowed(sessionLive) ? sessionLive : null,
@@ -12568,7 +12609,7 @@ function disburseChips(id) {
     ts: Date.now(),
     sign: play.sign || [],
   });
-  requests.splice(80);
+  requests.splice(REQUEST_KEEP);
   saveAccounts();
   saveRequests();
   savePlays();
@@ -12710,7 +12751,7 @@ function cashOutPlay(id, typedAmount) {
     }
   }
   if (playerNet > 0n || tax > 0n || tip > 0n || cut > 0n) {
-    requests.splice(80);
+    requests.splice(REQUEST_KEEP);
     saveRequests();
   }
   saveAccounts();
@@ -13506,8 +13547,10 @@ function openDecision(id) {
     });
     actions.append(button);
   };
-  if (item.op === "withdraw") add("Amount disbursed", "green", "disbursed");
-  else {
+  if (item.op === "withdraw") {
+    add("Amount disbursed", "green", "disbursed");
+    add("Deny", "red", "denied");
+  } else {
     add("Received money in whole", "green", "whole");
     add("Did not receive money", "red", "denied");
     add("Received money in part", "yellow", "part");
@@ -13949,6 +13992,7 @@ function commitSettings() {
   state.settings = next;
   saveAccounts();
   paintBankTotal();
+  render();
   publishLedger([]).catch(() => {});
 }
 
@@ -14662,7 +14706,7 @@ async function publishTaxSnapshot() {
       taxes: slice,
       ts: Date.now(),
     });
-    if (index + 3 < taxes.length) await new Promise((resolve) => setTimeout(resolve, 400));
+    if (index + 3 < taxes.length) await new Promise((resolve) => setTimeout(resolve, 80));
   }
 }
 
@@ -15668,6 +15712,11 @@ try {
   if (versionNode) versionNode.textContent = VERSION;
   paintLock();
   absorbStoredSigns();
+  ["network-gov-funds.png", "network-gov-tax.png", "network-gov-safe.png", "network-gov-law.png"].forEach((src) => {
+    const img = new Image();
+    img.src = src;
+    if (img.decode) img.decode().catch(() => {});
+  });
   applyColorMode();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (colorModeChoice(state.settings.colorMode) === "system") applyColorMode("system");

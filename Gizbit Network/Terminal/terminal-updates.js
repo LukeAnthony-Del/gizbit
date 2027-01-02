@@ -240,19 +240,8 @@
     return Math.round(recent.reduce((sum, sample) => sum + compareSigns(strokes, sample), 0) / recent.length);
   }
 
-  function paintScore(canvas, strokes) {
-    if (!canvas) return;
-    let line = canvas.parentElement?.querySelector(".sign-score");
-    if (!line) {
-      line = document.createElement("p");
-      line.className = "sign-score";
-      line.style.fontSize = "12px";
-      canvas.after(line);
-    }
-    const score = scoreNow(strokes);
-    const floor = scoreFloor();
-    if (score == null) line.textContent = "Signature score: not enough earlier signatures yet.";
-    else line.textContent = `Signature score: ${score} · ${scoreWord(score)}${score < floor ? " · Network will review this" : ""}`;
+  function paintScore(canvas) {
+    canvas?.parentElement?.querySelector(".sign-score")?.remove();
   }
 
   function watchPad(canvas, reader) {

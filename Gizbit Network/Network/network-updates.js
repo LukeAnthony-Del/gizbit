@@ -1302,7 +1302,7 @@
     const extra = $("session-extra");
     if (!extra || !record) return;
     extra.innerHTML = `
-      <label class="field"><span>Session photos</span><input id="session-photo-add" type="file" accept="image/*" /></label>
+      <label class="field"><span>Session photos</span><button type="button" id="session-photo-btn" class="btn">Add photo</button><input id="session-photo-add" type="file" accept="image/*" hidden /></label>
       <div id="session-photos" class="session-photos"></div>`;
     $("session-stat-panels")?.remove();
     const photos = $("session-photos");
@@ -1328,6 +1328,15 @@
       });
       wrap.append(img, trash);
       photos?.append(wrap);
+    });
+    $("session-photo-btn")?.addEventListener("click", () => {
+      window.askImageChoice?.((choice) => {
+        const input = $("session-photo-add");
+        if (!input) return;
+        input.removeAttribute("capture");
+        if (choice === "take") input.setAttribute("capture", "environment");
+        input.click();
+      });
     });
     $("session-photo-add")?.addEventListener("change", (event) => {
       const file = event.target.files && event.target.files[0];
@@ -1614,64 +1623,18 @@
     const score = scoreSignature(item.accountId, sign || item.sign, item.id);
     if (score == null) return null;
     item.signScore = score;
-    if (score < scoreFloor()) reportSignature(item.accountId);
+    if (score < scoreFloor()) return score;
     return score;
   }
 
   const baseRequest = takeRequest;
   takeRequest = function (req) {
-    const ok = baseRequest(req);
-    if (ok && requests[0] && requests[0].id === req.id) {
-      applyScore(requests[0], req.sign);
-      saveRequests();
-      publishLedger([]).catch(() => {});
-    }
-    return ok;
+    return baseRequest(req);
   };
 
   const baseTransfer = takeTransfer;
   takeTransfer = function (body) {
-    const score = body ? scoreSignature(body.fromId, body.sign) : null;
-    if (score != null && score < scoreFloor()) {
-      if (!body || !body.id || !remember(body.id)) return false;
-      const from = state.accounts.find((item) => item.id === body.fromId);
-      const to = state.accounts.find((item) => item.id === body.toId);
-      const amount = parseAmount(body.amount);
-      if (!from || !to || from.id === to.id || amount == null || body.ph !== from.ph) {
-        publishReject(body.id, from ? "The password did not match." : "That account was removed.");
-        return false;
-      }
-      requests.unshift({
-        id: body.id,
-        accountId: from.id,
-        name: from.name,
-        op: "transfer",
-        amount,
-        status: "pending",
-        applied: "",
-        toId: to.id,
-        toName: to.name,
-        ts: Date.now(),
-        sign: cleanSign(body.sign),
-        signScore: score,
-        memo: String(body.memo || "").slice(0, 40),
-      });
-      requests.splice(80);
-      saveRequests();
-      reportSignature(from.id);
-      logActivity(`${from.name} transfer needs review because the signature score is ${score}.`);
-      render();
-      notifyPending(requests[0]);
-      publishLedger([]).catch(() => {});
-      return true;
-    }
-    const ok = baseTransfer(body);
-    if (ok && requests[0] && body && requests[0].id === body.id && score != null) {
-      requests[0].signScore = score;
-      saveRequests();
-      publishLedger([]).catch(() => {});
-    }
-    return ok;
+    return baseTransfer(body);
   };
 
   function approvePendingTransfer(item) {
@@ -1701,7 +1664,7 @@
     if (item && item.op === "transfer") {
       decisionId = id;
       $("decision-title").textContent = "Transfer";
-      $("decision-text").textContent = `${item.name} wants to transfer ${formatAmount(item.amount)} ₲ to ${item.toName || "another account"}. Signature score ${item.signScore == null ? "not scored" : item.signScore}.`;
+      $("decision-text").textContent = `${item.name} wants to transfer ${formatAmount(item.amount)} ₲ to ${item.toName || "another account"}.`;
       $("decision-error").textContent = "";
       $("part-wrap").hidden = true;
       $("part-go").hidden = true;
@@ -1734,10 +1697,20 @@
     if (!box) {
       box = document.createElement("div");
       box.id = "counter-box";
-      box.innerHTML = `<label class="field"><span>Counter amount</span><input id="counter-amount" inputmode="numeric" autocomplete="off" /></label><button type="button" id="counter-send" class="btn ghost">Send counter offer</button><p id="counter-note" class="quiet"></p>`;
+      box.innerHTML = `<button type="button" id="counter-open" class="btn">Send counter offer</button><label class="field" id="counter-amount-wrap" hidden><span>Counter amount</span><input id="counter-amount" inputmode="numeric" autocomplete="off" /></label><button type="button" id="counter-send" class="btn" hidden>Send counter offer</button><p id="counter-note" class="quiet"></p>`;
       $("decision-actions")?.after(box);
+      $("counter-open").addEventListener("click", () => {
+        $("counter-amount-wrap").hidden = false;
+        $("counter-send").hidden = false;
+        $("counter-open").hidden = true;
+        $("counter-amount").focus();
+      });
       $("counter-send").addEventListener("click", sendCounter);
     }
+    const waiting = item.counterStatus === "waiting" || item.counterStatus === "accepted" || item.counterStatus === "declined";
+    $("counter-open").hidden = waiting;
+    $("counter-amount-wrap").hidden = !waiting;
+    $("counter-send").hidden = !waiting;
     $("counter-amount").value = item.counter ? formatFull(item.counter) : "";
     $("counter-note").textContent = item.counterStatus === "waiting"
       ? `Waiting for ${item.name} to answer the counter of ${formatAmount(item.counter)} ₲.`
@@ -1831,45 +1804,82 @@
 
   void paintScoreLine;
 
-  const baseShow = showSignature;
-  showSignature = function (item, fromExchanges) {
-    baseShow(item, fromExchanges);
-    const canvas = $("sign-view");
-    if (!canvas || !item) return;
-    let line = $("sign-score-view");
-    if (!line) {
-      line = document.createElement("p");
-      line.id = "sign-score-view";
-      line.className = "sign-score quiet";
-      canvas.after(line);
+  window.askImageChoice = function (onPick) {
+    let sheet = $("photo-choice");
+    if (!sheet) {
+      sheet = document.createElement("div");
+      sheet.id = "photo-choice";
+      sheet.className = "sheet";
+      sheet.innerHTML = `<div class="sheet-card"><h2>Add image</h2><button type="button" id="photo-take" class="btn">Take photo</button><button type="button" id="photo-choose" class="btn ghost">Choose photo</button><button type="button" id="photo-choice-cancel" class="btn ghost">Cancel</button></div>`;
+      document.body.append(sheet);
     }
-    const score = item.signScore != null ? item.signScore : scoreSignature(item.accountId, item.sign, item.id);
-    line.textContent = score == null ? "Signature score: not enough earlier signatures yet." : `Signature score: ${score} · ${scoreWord(score)}`;
+    const title = sheet.querySelector("h2");
+    if (title) title.textContent = "Add image";
+    const finish = (choice) => {
+      sheet.hidden = true;
+      $("photo-take").onclick = null;
+      $("photo-choose").onclick = null;
+      $("photo-choice-cancel").onclick = null;
+      if (choice) onPick(choice);
+    };
+    $("photo-take").onclick = () => finish("take");
+    $("photo-choose").onclick = () => finish("choose");
+    $("photo-choice-cancel").onclick = () => finish("");
+    sheet.hidden = false;
   };
 
-  const taxes = $("set-taxes")?.querySelector(".archive-body");
-  if (taxes && !$("sign-score-min")) {
-    taxes.insertAdjacentHTML("beforeend", `<label class="field"><span>Signature score needed</span><input id="sign-score-min" type="range" min="40" max="100" step="1" /><span id="sign-score-word" class="quiet"></span></label>`);
-    const paint = () => {
-      const value = Number($("sign-score-min").value) || 70;
-      $("sign-score-word").textContent = `${value} = ${scoreWord(value)}`;
-    };
-    $("sign-score-min").addEventListener("input", paint);
-    $("sign-score-min").addEventListener("change", () => {
-      state.settings.signScoreMin = Math.max(40, Math.min(100, Math.round(Number($("sign-score-min").value) || 70)));
-      saveAccounts();
-      publishLedger([]).catch(() => {});
-      paint();
+  function bindImageButton(buttonId, fileId, cameraId) {
+    const button = $(buttonId);
+    const file = $(fileId);
+    if (!button || !file || button.dataset.choiceReady) return;
+    button.dataset.choiceReady = "1";
+    let camera = $(cameraId);
+    if (!camera) {
+      camera = document.createElement("input");
+      camera.id = cameraId;
+      camera.type = "file";
+      camera.accept = "image/*";
+      camera.capture = "environment";
+      camera.hidden = true;
+      if (file.multiple) camera.multiple = false;
+      document.body.append(camera);
+      camera.addEventListener("change", () => {
+        const transfer = new DataTransfer();
+        [...(camera.files || [])].forEach((picked) => transfer.items.add(picked));
+        file.files = transfer.files;
+        file.dispatchEvent(new Event("change"));
+        camera.value = "";
+      });
+    }
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      window.askImageChoice((choice) => {
+        if (choice === "take") camera.click();
+        else file.click();
+      });
     });
   }
 
-  const baseFill = fillSettings;
-  fillSettings = function () {
-    baseFill();
-    if ($("sign-score-min")) {
-      $("sign-score-min").value = String(scoreFloor());
-      $("sign-score-word").textContent = `${scoreFloor()} = ${scoreWord(scoreFloor())}`;
-    }
-  };
+  bindImageButton("order-photo-add", "order-photos", "order-photo-camera");
+  bindImageButton("asset-photo-add", "asset-photos", "asset-photo-camera");
+  bindImageButton("asset-edit-photo-add", "asset-edit-photos", "asset-edit-photo-camera");
+
+  const receipt = $("spend-receipt");
+  if (receipt && !$("spend-receipt-btn")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "spend-receipt-btn";
+    button.className = "btn";
+    button.textContent = "Add receipt photo";
+    receipt.hidden = true;
+    receipt.after(button);
+    button.addEventListener("click", () => {
+      window.askImageChoice((choice) => {
+        receipt.removeAttribute("capture");
+        if (choice === "take") receipt.setAttribute("capture", "environment");
+        receipt.click();
+      });
+    });
+  }
 })();
 

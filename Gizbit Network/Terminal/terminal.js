@@ -23,7 +23,7 @@ const LOCAL_BIZ = "gizbit-terminal-businesses";
 const LOCAL_ASSETS = "gizbit-terminal-assets";
 const SOT_MARK = "gizbit-terminal-sot-v3";
 // Versions start at 1.00.000. A small fix adds 0.00.001, a feature adds 0.01.000, and a large change adds 1.00.000.
-const VERSION = "3.80.001";
+const VERSION = "3.81.000";
 const REPLIES = "gizbit-terminal-replies";
 const DEFAULT_LOAN_TERMS = "A loan is approved by the Gizbit Financial Group. You agree to the interest rate and the payments for the amount that is approved.";
 const DEFAULT_LOAN_BANDS = [
@@ -1049,27 +1049,46 @@ function prunePendingRequests(networkRows) {
   savePendingLocal();
 }
 
+let activityGone = new Set();
+let activityKeep = null;
+
 function acceptActivity(body, forceReplace) {
   if (!ledger || !body) return;
-  // Network owns activity/gaming history — replace on activity snapshots and replace-flagged sync slices.
-  const replace = forceReplace === true || body.replace === true || body.kind === "activity";
-  if (Array.isArray(body.requests)) {
+  // A full snapshot can replace history. Paged snapshots merge so older exchanges stay.
+  const replace = body.replace === true && body.complete === true;
+  if (Array.isArray(body.gone)) {
+    body.gone.forEach((id) => { if (typeof id === "string") activityGone.add(id); });
+    ledger.requests = (ledger.requests || []).filter((item) => !activityGone.has(item.id));
+  }
+  if (Array.isArray(body.requests) && body.requests.length) {
+    const incoming = body.requests.filter((item) => item && !activityGone.has(item.id));
     ledger.requests = replace
-      ? body.requests.slice(0, 40)
-      : mergeById(ledger.requests, body.requests, 40);
+      ? incoming.slice(0, 400)
+      : mergeById(ledger.requests, incoming, 400);
     prunePendingRequests(ledger.requests);
   }
-  if (Array.isArray(body.interest)) {
-    const interest = body.interest.slice(0, 40);
-    ledger.requests = replace && !Array.isArray(body.requests)
-      ? interest
-      : mergeById(ledger.requests, interest, 40);
+  if (Array.isArray(body.interest) && body.interest.length) {
+    const interest = body.interest.filter((item) => item && !activityGone.has(item.id));
+    ledger.requests = mergeById(ledger.requests, interest, 400);
     prunePendingRequests(ledger.requests);
   }
-  if (Array.isArray(body.plays)) {
+  if (Array.isArray(body.plays) && body.plays.length) {
     ledger.plays = replace
-      ? sanitizePlays(body.plays).slice(0, 40)
-      : mergeById(ledger.plays, sanitizePlays(body.plays), 40);
+      ? sanitizePlays(body.plays).slice(0, 400)
+      : mergeById(ledger.plays, sanitizePlays(body.plays), 400);
+  }
+  if (Array.isArray(body.keep) && Number.isInteger(body.keepParts) && body.keepParts > 0) {
+    if (!activityKeep || activityKeep.gen !== body.keepGen) {
+      activityKeep = { gen: body.keepGen, ids: new Set(), parts: new Set(), total: body.keepParts };
+    }
+    body.keep.forEach((id) => { if (typeof id === "string") activityKeep.ids.add(id); });
+    activityKeep.parts.add(body.keepPart);
+    if (activityKeep.parts.size === activityKeep.total) {
+      const keep = activityKeep.ids;
+      const pending = new Set((pendingLocalRequests || []).map((item) => item.id));
+      ledger.requests = (ledger.requests || []).filter((item) => keep.has(item.id) || pending.has(item.id));
+      activityKeep = null;
+    }
   }
   if (pendingPlay && (ledger.plays || []).some((item) => item.id === pendingPlay.id)) {
     pendingPlay = null;
@@ -2538,10 +2557,7 @@ function syncSignReports(remote) {
 
 function maybeWarnSignature() {
   const sheet = $("sign-warn");
-  const account = currentAccount();
-  if (!sheet || !account || !sheet.hidden) return;
-  if (!pendingSignReports().includes(account.id)) return;
-  sheet.hidden = false;
+  if (sheet) sheet.hidden = true;
 }
 
 function showSavedSignature(strokes) {

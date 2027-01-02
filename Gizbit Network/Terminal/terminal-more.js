@@ -418,5 +418,13 @@
   $("term-prefs")?.addEventListener("change", () => {
     window.setTimeout(applyLook, 0);
   });
-  new MutationObserver(() => paintButtonMarks()).observe(document.body, { childList: true, subtree: true });
+  let markQueued = false;
+  new MutationObserver(() => {
+    if (markQueued) return;
+    markQueued = true;
+    requestAnimationFrame(() => {
+      markQueued = false;
+      paintButtonMarks();
+    });
+  }).observe(document.body, { childList: true, subtree: true });
 })();

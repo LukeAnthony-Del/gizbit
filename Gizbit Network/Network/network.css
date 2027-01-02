@@ -553,11 +553,25 @@ input[type="radio"] {
 #open-interest, #open-loans, #pay-interest { width: 100%; margin-bottom: 8px; }
 #pay-interest { margin-bottom: 8px; }
 .gov-actions { display: grid; gap: 10px; }
-#gov-centre-tabs { display: none; }
+#gov-centre-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
 body.gov-theme #gov-centre-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
   padding: 8px 12px;
   background: #2a2a2a;
   border-top: 1px solid #111;

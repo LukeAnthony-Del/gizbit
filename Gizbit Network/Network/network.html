@@ -1245,7 +1245,6 @@
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sign-title">
         <div class="sign-head-row">
           <h2 id="sign-title">Signature</h2>
-          <button type="button" id="sign-report" class="sign-report" hidden>Report</button>
         </div>
         <canvas id="sign-view" class="sign-view"></canvas>
         <p id="sign-empty" class="quiet">No signature was saved for this exchange.</p>
@@ -1659,13 +1658,6 @@
       })();
     </script>
     <script src="network-link.js"></script>
-    <div id="network-sign-warn" class="sheet" hidden>
-      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="network-sign-warn-title">
-        <h2 id="network-sign-warn-title">Signature report</h2>
-        <p>This account has been reported for using a false signature or a different signature every time. Please use one valid signature.</p>
-        <button type="button" id="network-sign-warn-ok" class="btn">OK</button>
-      </div>
-    </div>
     <article id="account-statement" hidden></article>
     <article id="exchange-print" hidden></article>
     <article id="tax-print" hidden></article>

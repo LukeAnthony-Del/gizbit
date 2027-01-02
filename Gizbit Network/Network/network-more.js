@@ -625,9 +625,15 @@
   paintButtonMarks();
   fileMissedCasinoDays();
   scheduleMidnightTax();
+  let markQueued = false;
   new MutationObserver(() => {
-    paintBackArrows();
-    paintButtonMarks();
+    if (markQueued) return;
+    markQueued = true;
+    requestAnimationFrame(() => {
+      markQueued = false;
+      paintBackArrows();
+      paintButtonMarks();
+    });
   }).observe(document.body, { childList: true, subtree: true });
   paintFabs();
   if (typeof restorePlace === "function") restorePlace();
