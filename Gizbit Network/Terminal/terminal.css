@@ -2034,6 +2034,7 @@ button.asset-card { width: 100%; text-align: left; cursor: pointer; }
   html.theme-dark .game-tabs button.is-on { color: #d5e4f2; }
   html.theme-dark .gfg-tabs button { background: #243140; color: #d5e4f2; }
   html.theme-dark .gfg-tabs button.is-on { background: #1f4d76; color: #fff; }
+  html.theme-dark .tick { background: var(--card); color: var(--ink); }
 
 .bal-extra, .home-duties, .quiet { margin: 6px 0; color: var(--muted); }
 .home-duties { padding: 10px 12px; border-radius: 14px; background: var(--card); }
