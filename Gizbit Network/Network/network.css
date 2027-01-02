@@ -479,8 +479,6 @@ input[type="radio"] {
   min-height: 40px;
 }
 .side-page .btn { width: 100%; margin-top: 12px; }
-#set-roles .pad-clear { color: var(--navy); }
-#set-roles .sign-block { margin: 4px 0 14px; }
 .interest-back {
   display: inline-flex;
   align-items: center;
